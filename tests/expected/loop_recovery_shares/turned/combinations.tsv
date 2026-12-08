@@ -1,0 +1,2 @@
+recovery_condition	reference_sample	treated_sample	recovery_sample	reference_value	treated_value	recovery_value	recovered_fraction
+kd	stim	veh	kd	1.9	1.2	1.5	0.4285714286

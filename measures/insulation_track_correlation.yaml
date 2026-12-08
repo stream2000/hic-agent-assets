@@ -1,0 +1,41 @@
+name: insulation_track_correlation
+title: Correlation of insulation tracks between samples
+keywords: [domains_and_boundaries]
+question: 'How similar each pair of samples'' whole insulation tracks are (Pearson r over bins), within and between conditions.'
+not_for: 'Boundary sharing (boundary_consensus_retention) or change (tadcompare_boundary_classes); it tests nothing.'
+says: >-
+  For every pair of samples, the Pearson r of their insulation scores (one value per bin) over the bins finite in
+  both, every analysed chromosome pooled, with the number of bins and whether the pair is of one condition. It
+  compares whole tracks, not boundaries, and tests nothing.
+read_first:
+  - 'Tracks correlate partly because every map shares large-scale structure and bad bins; a high r does not say two samples agree at the boundaries.'
+  - 'r falls with depth through the noise of the scores; compare r between pairs of similar depth, and read pairs within a condition as the reference for pairs across conditions.'
+readings:
+  main: {column: r, table: correlation, where: {same_condition: 'False'}, answers: 'correlation of the insulation tracks of pairs across conditions'}
+  also:
+    - {column: r, table: correlation, where: {same_condition: 'True'}, answers: 'the same for pairs within a condition: read the across-condition r against it, at similar depth (n_bins per pair; per chromosome in by_chrom.tsv)'}
+  beside:
+    - {column: r, table: parts, where: {part: autosomes, same_condition: 'False'}, basis: [n_bins], differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same reading on the autosomes. The other chromosome parts are in parts.tsv'}
+per: group
+recipe: track_correlation.py
+image: custardpy-3.6.1
+inputs: {tracks: insulation_track results of the samples (one window and resolution)}
+outputs:
+  correlation: {file: correlation.tsv, columns: {r: correlation coefficient, n_bins: bins finite in both, same_condition: the pair is of one condition}}
+  matrix: {file: matrix.tsv}
+  by_chrom: {file: by_chrom.tsv, columns: {chrom: one chromosome (e.g. one homologue of a phased map), r: the pair's r on that chromosome alone}}
+  parts: {file: parts.tsv, columns: {part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, n_bins: 'the part''s bins finite in both', r: 'the pair''s r pooled over the part''s bins', same_condition: the pair is of one condition}}
+summary: {table: correlation, columns: [sample_a, sample_b, same_condition, n_bins, r]}
+cost: {cores: 1, minutes_per_sample_100kb: 0.1}
+parameters:
+  method:
+    default: pearson
+    choices: [pearson, spearman]
+    level: convention
+    source: 'scipy.stats.pearsonr'
+    alternatives: {spearman: 'when a few deep minima should not dominate r'}
+limits:
+  - r also depends on the window; compare r only at one window.
+sources:
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools insulation)
+reference: compared with a direct run of cooler 0.9.3, cooltools 0.7.0

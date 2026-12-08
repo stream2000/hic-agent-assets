@@ -1,0 +1,84 @@
+name: interval_mark_change
+title: A mark's change per interval, as differential events counted and peak coverage compared (bedtools)
+keywords: [object_association]
+question: 'How much a mark (histone mark, accessibility) changes over each interval between two conditions, as differential events and as peak coverage.'
+not_for: 'A track''s mean over a set of intervals (site_track_profile) or over classes of bins (signal_by_class).'
+says: >-
+  For each interval (a domain, a segment, any BED: one row each, its own columns kept) a mark's change between a
+  reference and a condition, read two ways in one job. Events: the rows of a differential-calling table (diffReps,
+  csaw, DESeq2 over peaks: one row per changed region, optionally selected by a q column and split by a direction
+  column) that overlap the interval by 1 bp or more, counted (n_events, per Mb, n_events_up and _down, net_events)
+  with the bases they cover. Signal: the share of the interval's bases under each replicate's peaks, averaged per
+  side, condition less reference (signal_change, and abs_signal_change). Counted and measured with bedtools coverage.
+  The table (intervals.tsv) joins any per-interval reading in feature_association. Given x (a per-interval table such
+  as object_change's objects for the same intervals), the Spearman association of x with each reading, as
+  feature_association computes it: against the event count, against the event count given log10 span, and against
+  the absolute signal change, each with a position-preserving p_perm and an arm-block interval.
+read_first:
+  - 'A count of events grows with the interval''s span and with the caller''s cut (event_q_max); the signal reading is per base and does not depend on a cut, but peak coverage is not read depth. Read the two, and the count given span, before calling one association the answer.'
+  - 'Events and peaks from another cell type or assembly describe that sample, not this one; give them on the intervals'' assembly.'
+methods: [genomic_objects_not_independent]
+per: group
+references: [arms]
+recipe: interval_marks.py
+image: custardpy-3.6.1
+inputs:
+  intervals: 'a table of intervals (chrom, start, end and any other columns; a BED without a header reads columns 1-3), one row per interval'
+  events: 'optional: a table or BED of differential events (chrom, start, end; event_q_column and direction_column name its columns)'
+  reference_peaks: 'optional: a list of peak BED files of the reference condition, one per replicate (given with condition_peaks)'
+  condition_peaks: 'optional: a list of peak BED files of the condition, one per replicate'
+  x: 'optional: a per-interval table with chrom, start, end and x_column (object_change objects of one condition, a domain score change) to correlate with each reading'
+outputs:
+  intervals:
+    file: intervals.tsv
+    columns: {'<interval columns>': 'as given', length_bp: end - start, n_events: 'events overlapping the interval', event_bp: 'bases under them (merged)', event_fraction: event_bp / length_bp,
+      events_per_mb: 'n_events per Mb of the interval', n_events_up/n_events_down: 'by direction_column (up_value or not)', net_events: up - down,
+      '<side>_cover_r<k>': 'share of the bases under replicate k''s peaks', reference_cover/condition_cover: 'mean over the side''s replicates', signal_change: condition_cover - reference_cover, abs_signal_change: its absolute value}
+  summary:
+    file: summary.tsv
+    columns: {n_intervals: intervals, median_length_bp: their median span, n_events: events kept, intervals_with_events: 'intervals with one or more', mean_events_per_mb: mean density,
+      mean_signal_change/mean_abs_signal_change: 'over the intervals', events_signal_spearman: 'Spearman of events_per_mb with abs_signal_change over the intervals: how far the two readings agree',
+      'spearman_events*': 'rho of x with n_events and its intervals; p_perm_events, n_intervals_events', 'spearman_events_given_span*': 'the same after removing log10 span from both',
+      'spearman_signal*': 'rho of x with abs_signal_change', 'spearman_events_other_scale*': 'rho of the event count with x on the change''s other scale (object_change change_difference or change_log2_ratio, when x carries both)'}
+summary: {table: summary, columns: [n_intervals, median_length_bp, n_events, intervals_with_events, mean_events_per_mb, mean_signal_change, mean_abs_signal_change, events_signal_spearman,
+  spearman_events, spearman_events_low, spearman_events_high, spearman_events_block_low, spearman_events_block_high, p_perm_events, n_intervals_events,
+  spearman_events_given_span, spearman_events_given_span_low, spearman_events_given_span_high, spearman_events_given_span_block_low, spearman_events_given_span_block_high, p_perm_events_given_span,
+  spearman_events_other_scale, spearman_events_other_scale_low, spearman_events_other_scale_high, spearman_events_other_scale_block_low, spearman_events_other_scale_block_high, p_perm_events_other_scale,
+  spearman_signal, spearman_signal_low, spearman_signal_high, spearman_signal_block_low, spearman_signal_block_high, p_perm_signal, n_intervals_signal]}
+p_counts:
+  p_perm_events: 'circular shifts of the reading along each chromosome''s intervals (permutations), not biological units'
+  p_perm_events_given_span: 'circular shifts along each chromosome''s intervals, not biological units'
+  p_perm_signal: 'circular shifts along each chromosome''s intervals, not biological units'
+readings:
+  change: true
+  main: {column: spearman_events, answers: 'rho of x with the number of differential events in each interval: do intervals with a larger x hold more called changes of the mark (the differential-calling reading; a count, so it follows span); p_perm_events and the block interval are its test', absent: 'made only with x= (a per-interval table to correlate with); with no x given, join intervals.tsv (n_events, events_per_mb, abs_signal_change) to the x table on chrom, start, end in feature_association, or give x= here'}
+  beside:
+    - {column: spearman_signal, answers: 'rho of x with the absolute change of the share of bases under peaks: the amount of signal change per base, with no cut, from the peak sets of both sides', differs_by: 'the mark''s change read as differential events or as peak coverage change'}
+    - {column: spearman_events_given_span, answers: 'rho of x with the event count once log10 span is removed from both: events per interval of like span', differs_by: 'whether the intervals'' span is held fixed'}
+    - {column: spearman_events_other_scale, answers: 'rho of the event count with x on the change''s other scale (x object_change''s change: a ratio ranks intervals that started low higher, a difference those that started high)', differs_by: 'the scale of the change (object_change change_difference or change_log2_ratio)'}
+    - {column: events_signal_spearman, answers: 'how far the two readings agree over the intervals (Spearman of events per Mb with the absolute signal change), with or without x'}
+cost: {cores: 1, minutes_per_sample_100kb: 0.05}
+parameters:
+  event_q_column: {default: null, type: str_or_null, level: question, source: 'the column of events holding the adjusted p (diffReps padj); null = every row of events is an event (calls already selected)'}
+  event_q_max:
+    default: 0.05
+    type: float
+    level: convention
+    source: 'a 5 % false discovery rate (Benjamini Y. & Hochberg Y. 1995, J R Stat Soc B 57:289), applied only with event_q_column'
+    decision: 'The count of events moves with this cut and with the caller that made the events, the signal reading does not; a weak association that appears at one cut and not at another is a property of the cut. Report the cut with the count, and read spearman_signal beside it.'
+  direction_column: {default: null, type: str_or_null, level: question, source: 'the column of events giving the direction (diffReps Event); null = no up/down split'}
+  up_value: {default: Up, type: str, level: convention, source: 'diffReps output: Event is Up or Down (treatment over control)'}
+  x_column: {default: change, type: str, level: question, source: 'the column of x correlated with each reading (object_change objects: change; give |change| as its own column to read amounts)'}
+  bootstrap_reps: {default: 1000, type: int, level: convention, source: 'as feature_association (Efron & Tibshirani 1993 ch. 13)'}
+  bootstrap_seed: {default: 714, type: int, level: convention, source: 'as feature_association, only for reproducibility'}
+  permutations: {default: 1000, type: int, level: convention, source: 'as feature_association (genomic_objects_not_independent)'}
+  seed: {default: 0, type: int, level: convention, source: 'seed of the shifts and block resamples, for reproducibility only'}
+limits:
+  - 'An event spanning two intervals counts in both; an interval with no event has 0 events, not a missing value.'
+  - 'Peak coverage is the share of bases under called peaks: it moves with the peak caller and its threshold on each side and is not read depth; a side with unequal peak calls (depth, caller settings) shifts every interval''s signal_change alike.'
+  - 'The association lines take the intervals as the units (the object bootstrap treats them as independent; p_perm and the arm interval keep their positions); the mark''s replicates are averaged, not tested.'
+  - 'log10 span is removed by a straight line; a curved dependence on span stays.'
+sources:
+  - Quinlan A.R. & Hall I.M. 2010, Bioinformatics 26:841-842 (bedtools coverage)
+  - Shen L. et al. 2013, PLoS One 8:e65598 (diffReps differential sites and its Event column)
+  - Geeven G. et al. 2015, Genome Biol 16:289 (differential events per domain set against a per-domain contact change)

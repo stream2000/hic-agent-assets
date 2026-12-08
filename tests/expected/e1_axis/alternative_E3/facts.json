@@ -1,0 +1,113 @@
+{
+ "axis_rule": "gc",
+ "bin_size": 1000,
+ "chroms": [
+  "chr1"
+ ],
+ "eigenvalues_are": "per region (regions: eigvals) the signed eigenvalue of each E<i>_raw (cooltools cis_eig, in |eigenvalue| order); only vectors with a positive one are candidates for the axis",
+ "gc_sources": {
+  "chr1": {
+   "contig": "chr1",
+   "source": "table"
+  }
+ },
+ "ice_nonconverged_chromosomes": [],
+ "ignore_diags": 2,
+ "matrix": "O/E - 1 per region (cooltools cis_eig)",
+ "n_regions": 1,
+ "one_sided_share": 0.1,
+ "orientation": "gc",
+ "orientation_check": "orientation checked only against the selection track (GC), so it cannot fail; give genes= (a gene annotation) for a check against gene density",
+ "orientation_check_track": null,
+ "regions": [
+  {
+   "A_fraction": 0.4583333333333333,
+   "best_gc_vector": "E3",
+   "candidates": [
+    "E1",
+    "E3"
+   ],
+   "chosen": "E3",
+   "chrom": "chr1",
+   "eigvals": {
+    "E1": 2.83544169609637,
+    "E2": -2.644569942612419,
+    "E3": 1.2513184582765993
+   },
+   "end": 24000,
+   "fallback_axis": false,
+   "minority_share": 0.4583333333333333,
+   "n_A_bins": 11,
+   "n_B_bins": 13,
+   "n_bins": 24,
+   "not_checkerboard": false,
+   "one_sided": false,
+   "oriented": true,
+   "region": "chr1",
+   "rho": 0.9999999999999999,
+   "rhos": {
+    "E1": 0.25652173913043474,
+    "E2": 0.004347826086956522,
+    "E3": 0.9999999999999999
+   },
+   "signed": {
+    "E1": true,
+    "E2": true,
+    "E3": true
+   },
+   "start": 0,
+   "step_break": null,
+   "step_fits": {
+    "E1": [
+     null,
+     null
+    ],
+    "E2": [
+     null,
+     null
+    ],
+    "E3": [
+     null,
+     null
+    ]
+   },
+   "step_r2": null,
+   "track_best": {
+    "gc": "E3"
+   },
+   "track_rhos": {
+    "gc": {
+     "E1": 0.25652173913043474,
+     "E2": 0.004347826086956522,
+     "E3": 0.9999999999999999
+    }
+   }
+  }
+ ],
+ "regions_abs_gc_rho_below_0.2": [],
+ "regions_not_E1": [
+  "chr1"
+ ],
+ "regions_one_sided": [],
+ "regions_orientation_unchecked": [],
+ "regions_unoriented": [],
+ "regions_without_gc": [],
+ "rho_is_spearman_with": "GC",
+ "seconds": 0.26,
+ "tool": "cooltools 0.7.0 cis_eig per view region (the eigs_cis routine) (eigenvalue order, seed 42), cooler 0.9.3",
+ "track_rhos_are": "per region (regions: track_rhos, track_best) the signed correlation of each E<i>_raw as written with each per-bin track (gc, gene, pc_gene, trans, reference; axes.tsv <name>_rho_E<i>) and the candidate each follows best",
+ "values": "balanced (weight)",
+ "view": "chrom",
+ "weight_scope": "genome-wide",
+ "weight_used": "weight",
+ "weights": {
+  "cis_only": null,
+  "converged": null,
+  "finite_fraction_by_chrom": {
+   "chr1": 1.0
+  }
+ },
+ "whole_chromosomes": [
+  "chr1"
+ ]
+}

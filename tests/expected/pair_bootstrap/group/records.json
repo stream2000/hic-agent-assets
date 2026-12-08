@@ -1,0 +1,302 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "interval 1.4 to 1.48",
+    "interval 1.37 to 1.45",
+    "interval 1.03 to 1.11",
+    "interval 0.676 to 0.746",
+    "interval 0.669 to 0.748",
+    "interval 0.663 to 0.749",
+    "interval 0.66 to 0.719",
+    "interval 0.659 to 0.752",
+    "interval 0.66 to 0.729",
+    "interval 1.39 to 1.46",
+    "interval 1.01 to 1.08",
+    "interval 0.663 to 0.717",
+    "interval 0.668 to 0.748",
+    "interval 0.652 to 0.726",
+    "interval 0.662 to 0.757",
+    "interval 0.651 to 0.733",
+    "interval 0.688 to 0.753",
+    "interval 1.04 to 1.11",
+    "interval 0.681 to 0.755",
+    "interval 0.681 to 0.747",
+    "interval 0.654 to 0.745",
+    "interval 0.653 to 0.741",
+    "interval 0.642 to 0.738",
+    "interval 0.663 to 0.768",
+    "interval 0.918 to 1.03",
+    "interval 0.886 to 0.976",
+    "interval 0.866 to 0.951",
+    "interval 0.884 to 0.952",
+    "interval 0.895 to 0.981",
+    "interval 0.897 to 1.01",
+    "interval 1.27 to 1.4",
+    "interval 1.29 to 1.44",
+    "interval 1.31 to 1.45",
+    "interval 1.29 to 1.44",
+    "interval 1.27 to 1.44",
+    "interval 1.33 to 1.52",
+    "interval 1.26 to 1.44",
+    "interval 1.28 to 1.42",
+    "interval 1.28 to 1.43",
+    "interval 1.32 to 1.45",
+    "interval 1.35 to 1.52",
+    "interval 1.23 to 1.43",
+    "interval 1.31 to 1.45",
+    "interval 1.34 to 1.48",
+    "interval 1.28 to 1.46"
+   ],
+   "differs_by": "",
+   "name": "oe",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,chrom1=chr1,chrom2=chr2,other_expected=product",
+     1.4487178316743556
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr3,other_expected=product",
+     1.4111411241972325
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr4,other_expected=product",
+     1.0745889102942174
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr5,other_expected=product",
+     0.7093352031077648
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr6,other_expected=product",
+     0.7037280884334007
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr7,other_expected=product",
+     0.7107087097781565
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr8,other_expected=product",
+     0.6878635282782718
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr9,other_expected=product",
+     0.7006859537065518
+    ],
+    [
+     "job=job,chrom1=chr1,chrom2=chr10,other_expected=product",
+     0.68996039812693
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr3,other_expected=product",
+     1.4319043889586343
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr4,other_expected=product",
+     1.042655771099195
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr5,other_expected=product",
+     0.6890817974870663
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr6,other_expected=product",
+     0.7042592373887158
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr7,other_expected=product",
+     0.6917182727619932
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr8,other_expected=product",
+     0.7112532186787346
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr9,other_expected=product",
+     0.6926967478248515
+    ],
+    [
+     "job=job,chrom1=chr2,chrom2=chr10,other_expected=product",
+     0.717295920647004
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr4,other_expected=product",
+     1.075288435811535
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr5,other_expected=product",
+     0.716565072684435
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr6,other_expected=product",
+     0.7170597440792532
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr7,other_expected=product",
+     0.6961149642610794
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr8,other_expected=product",
+     0.7003985118990639
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr9,other_expected=product",
+     0.6872916692716013
+    ],
+    [
+     "job=job,chrom1=chr3,chrom2=chr10,other_expected=product",
+     0.708653998059777
+    ],
+    [
+     "job=job,chrom1=chr4,chrom2=chr5,other_expected=product",
+     0.96827201089858
+    ],
+    [
+     "job=job,chrom1=chr4,chrom2=chr6,other_expected=product",
+     0.936431684845791
+    ],
+    [
+     "job=job,chrom1=chr4,chrom2=chr7,other_expected=product",
+     0.9093878359700078
+    ],
+    [
+     "job=job,chrom1=chr4,chrom2=chr8,other_expected=product",
+     0.9181702472222371
+    ],
+    [
+     "job=job,chrom1=chr4,chrom2=chr9,other_expected=product",
+     0.9376225685621822
+    ],
+    [
+     "job=job,chrom1=chr4,chrom2=chr10,other_expected=product",
+     0.9516649933378631
+    ],
+    [
+     "job=job,chrom1=chr5,chrom2=chr6,other_expected=product",
+     1.3512461806008678
+    ],
+    [
+     "job=job,chrom1=chr5,chrom2=chr7,other_expected=product",
+     1.3660014968801282
+    ],
+    [
+     "job=job,chrom1=chr5,chrom2=chr8,other_expected=product",
+     1.3667619733645304
+    ],
+    [
+     "job=job,chrom1=chr5,chrom2=chr9,other_expected=product",
+     1.3627048632526684
+    ],
+    [
+     "job=job,chrom1=chr5,chrom2=chr10,other_expected=product",
+     1.3428266251970127
+    ],
+    [
+     "job=job,chrom1=chr6,chrom2=chr7,other_expected=product",
+     1.415015231192786
+    ],
+    [
+     "job=job,chrom1=chr6,chrom2=chr8,other_expected=product",
+     1.3344683038372123
+    ],
+    [
+     "job=job,chrom1=chr6,chrom2=chr9,other_expected=product",
+     1.3522652977040035
+    ],
+    [
+     "job=job,chrom1=chr6,chrom2=chr10,other_expected=product",
+     1.3586394107012585
+    ],
+    [
+     "job=job,chrom1=chr7,chrom2=chr8,other_expected=product",
+     1.3814973937365318
+    ],
+    [
+     "job=job,chrom1=chr7,chrom2=chr9,other_expected=product",
+     1.4296039631612845
+    ],
+    [
+     "job=job,chrom1=chr7,chrom2=chr10,other_expected=product",
+     1.3183281950244587
+    ],
+    [
+     "job=job,chrom1=chr8,chrom2=chr9,other_expected=product",
+     1.3859794325781785
+    ],
+    [
+     "job=job,chrom1=chr8,chrom2=chr10,other_expected=product",
+     1.4213890800285627
+    ],
+    [
+     "job=job,chrom1=chr9,chrom2=chr10,other_expected=product",
+     1.3684544345144785
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "interval 1.41 to 1.45",
+    "interval 1.41 to 1.46",
+    "interval 1.39 to 1.44",
+    "interval 1.05 to 1.08",
+    "interval 0.686 to 0.72",
+    "interval 0.69 to 0.728",
+    "interval 0.681 to 0.718",
+    "interval 0.679 to 0.719",
+    "interval 0.668 to 0.717",
+    "interval 0.689 to 0.728"
+   ],
+   "differs_by": "",
+   "name": "oe_with_block",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,chrom=chr1,top_partner_oe=chr2",
+     1.429929477935794
+    ],
+    [
+     "job=job,chrom=chr2,top_partner_oe=chr1",
+     1.440311110316495
+    ],
+    [
+     "job=job,chrom=chr3,top_partner_oe=chr2",
+     1.4215227565779334
+    ],
+    [
+     "job=job,chrom=chr4,top_partner_oe=chr3",
+     1.0641777057349824
+    ],
+    [
+     "job=job,chrom=chr5,top_partner_oe=chr8",
+     0.704994024426422
+    ],
+    [
+     "job=job,chrom=chr6,top_partner_oe=chr7",
+     0.7083490233004565
+    ],
+    [
+     "job=job,chrom=chr7,top_partner_oe=chr9",
+     0.6995139822670763
+    ],
+    [
+     "job=job,chrom=chr8,top_partner_oe=chr10",
+     0.6998384196186901
+    ],
+    [
+     "job=job,chrom=chr9,top_partner_oe=chr7",
+     0.6935581236010014
+    ],
+    [
+     "job=job,chrom=chr10,top_partner_oe=chr8",
+     0.7053034389445703
+    ]
+   ]
+  }
+ ]
+}

@@ -1,0 +1,109 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "genomedisco",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "sample_a=A,sample_b=A2",
+     1.0
+    ],
+    [
+     "sample_a=A,sample_b=B",
+     0.8434999999999999
+    ],
+    [
+     "sample_a=A2,sample_b=B",
+     0.8434999999999999
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "hic_spector",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "sample_a=A,sample_b=A2",
+     1.0
+    ],
+    [
+     "sample_a=A,sample_b=B",
+     0.3965
+    ],
+    [
+     "sample_a=A2,sample_b=B",
+     0.3965
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "quasar_rep",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "sample_a=A,sample_b=A2",
+     1.0
+    ],
+    [
+     "sample_a=A,sample_b=B",
+     0.2538046666666667
+    ],
+    [
+     "sample_a=A2,sample_b=B",
+     0.2538046666666667
+    ]
+   ]
+  },
+  {
+   "base": "quasar_rep",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "genome-wide QuASAR as the tool's mean or the all-chromosome score",
+   "name": "quasar_rep_all_chromosomes",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "sample_a=A,sample_b=A2",
+     1.0
+    ],
+    [
+     "sample_a=A,sample_b=B",
+     0.25378
+    ],
+    [
+     "sample_a=A2,sample_b=B",
+     0.25378
+    ]
+   ]
+  }
+ ]
+}

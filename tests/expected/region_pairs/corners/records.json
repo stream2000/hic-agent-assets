@@ -1,0 +1,122 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "masked_share 0",
+    "masked_share 0"
+   ],
+   "differs_by": "",
+   "name": "oe rows show_on_page=yes",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,class=near,contact=cis",
+     0.8792972571
+    ],
+    [
+     "job=job,class=touching,contact=cis",
+     0.9545591506
+    ]
+   ]
+  },
+  {
+   "base": "oe rows show_on_page=yes",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "enrichment over neighbouring boxes of the same size",
+   "name": "oe_over_corners rows show_on_page=yes",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,class=near,contact=cis",
+     0.8570820543
+    ],
+    [
+     "job=job,class=touching,contact=cis",
+     0.9239671164
+    ]
+   ]
+  },
+  {
+   "base": "oe rows show_on_page=yes",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "share of all contacts in scope",
+   "name": "per_million rows show_on_page=yes",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,class=near,contact=cis",
+     14444.30157
+    ],
+    [
+     "job=job,class=touching,contact=cis",
+     7543.611504
+    ]
+   ]
+  },
+  {
+   "base": "oe rows show_on_page=yes",
+   "basis": [],
+   "differs_by": "contacts relative to the two flank squares",
+   "name": "flank_strength_median rows class=*:across_flanks, show_on_page=yes",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "oe rows show_on_page=yes",
+   "basis": [],
+   "differs_by": "each map\u2019s own pixels",
+   "name": "oe_own_pixels rows show_on_page=yes",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "at": "",
+   "base": "oe rows show_on_page=yes",
+   "differs_by": "ends_bp (the values in ends_by_width.tsv, column ends_bp)",
+   "name": "oe across ends_bp",
+   "other_sign": {},
+   "role": "across",
+   "rows": []
+  },
+  {
+   "at": "",
+   "base": "oe rows show_on_page=yes",
+   "differs_by": "end_sides (the values in ends_by_side.tsv, column end_sides)",
+   "name": "oe across end_sides",
+   "other_sign": {},
+   "role": "across",
+   "rows": []
+  },
+  {
+   "at": "",
+   "base": "oe rows show_on_page=yes",
+   "differs_by": "flank_bp (the values in flanks_by_width.tsv, column flank_bp)",
+   "name": "oe across flank_bp",
+   "other_sign": {},
+   "role": "across",
+   "rows": []
+  },
+  {
+   "at": "",
+   "base": "oe rows show_on_page=yes",
+   "differs_by": "flank_multiple (the values in flanks_by_width.tsv, column flank_multiple)",
+   "name": "oe across flank_multiple",
+   "other_sign": {},
+   "role": "across",
+   "rows": []
+  }
+ ]
+}

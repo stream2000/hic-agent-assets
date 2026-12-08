@@ -1,0 +1,7 @@
+part	chroms	sample_a	sample_b	condition_a	condition_b	n	pearson	frac_switched
+autosomes	chr1, chr2, chr3	c1N	c1D	ctrl	ctrl	900	0.9876807468	0
+autosomes	chr1, chr2, chr3	c1N	c2	ctrl	ctrl	900	0.9881276074	0
+autosomes	chr1, chr2, chr3	c1N	r1	ctrl	rand	900	0.9883860575	0
+autosomes	chr1, chr2, chr3	c1D	c2	ctrl	ctrl	900	0.9872884429	0
+autosomes	chr1, chr2, chr3	c1D	r1	ctrl	rand	900	0.9881702143	0
+autosomes	chr1, chr2, chr3	c2	r1	ctrl	rand	900	0.9875995054	0

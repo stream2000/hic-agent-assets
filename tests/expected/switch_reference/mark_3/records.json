@@ -1,0 +1,37 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "estimate",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "class_a=A,class_b=B,estimate_kind=difference A - B,signal=mark",
+     2.0
+    ]
+   ]
+  },
+  {
+   "base": "estimate",
+   "basis": [
+    "block interval 1 to 1"
+   ],
+   "differs_by": "reference (the rest of the bins instead of the genome median)",
+   "name": "auc",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_a=A,class_b=B,estimate_kind=difference A - B,signal=mark",
+     1.0
+    ]
+   ]
+  }
+ ]
+}

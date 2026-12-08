@@ -1,0 +1,57 @@
+{
+ "axis_match": {
+  "why_not": "fewer than two tracks carry their leading vectors (E1_raw, E2_raw, ...) and their region column"
+ },
+ "bins_all": 900,
+ "bins_any": 900,
+ "consensus_single_sample_conditions": [
+  "late",
+  "noisy"
+ ],
+ "libraries_of_one_unit": "Libraries of one biological unit (the spread between them is the ruler for a difference between units): c1N vs c1D: r 0.988 (per chromosome, median 0.988), another sign in 0.0% of bins.",
+ "linkage": "complete",
+ "method": "pearson",
+ "on_these_data": [
+  "l1: its E1 r with the ctrl samples is 0.018, under 16 % of the variance shared, so its sign differences against them (50.1% of bins) are not read as switches; on its own E1: unlike the reference",
+  "t1 vs c1N on split halves: 180 of 900 bins switch the same way on both halves (A->B 98, B->A 82) against 36 by chance (two halves switching independently within the reference class, n x p1 x p2 per direction: A->B 21 of 468 bins A on both reference halves, B->A 16 of 432; switched on each half 20.0%, 20.0%), 4.98 times chance [4.95, 5.00] (chromosome blocks), above chance: needed for a switch, not enough (bins near E1 0 are noisy on both halves together); own sign disagreement between halves c1N 0.0%, t1 0.0%",
+  "t1 vs c1D on split halves: 180 of 900 bins switch the same way on both halves (A->B 98, B->A 82) against 36 by chance (two halves switching independently within the reference class, n x p1 x p2 per direction: A->B 21 of 468 bins A on both reference halves, B->A 16 of 432; switched on each half 20.0%, 20.0%), 4.98 times chance [4.95, 5.00] (chromosome blocks), above chance: needed for a switch, not enough (bins near E1 0 are noisy on both halves together); own sign disagreement between halves c1D 0.0%, t1 0.0%",
+  "t1 vs c2 on split halves: 180 of 900 bins switch the same way on both halves (A->B 98, B->A 82) against 36 by chance (two halves switching independently within the reference class, n x p1 x p2 per direction: A->B 21 of 468 bins A on both reference halves, B->A 16 of 432; switched on each half 20.0%, 20.0%), 4.98 times chance [4.95, 5.00] (chromosome blocks), above chance: needed for a switch, not enough (bins near E1 0 are noisy on both halves together); own sign disagreement between halves c2 0.0%, t1 0.0%",
+  "t2 vs c1N on split halves: 180 of 900 bins switch the same way on both halves (A->B 98, B->A 82) against 36 by chance (two halves switching independently within the reference class, n x p1 x p2 per direction: A->B 21 of 468 bins A on both reference halves, B->A 16 of 432; switched on each half 20.0%, 20.0%), 4.98 times chance [4.95, 5.00] (chromosome blocks), above chance: needed for a switch, not enough (bins near E1 0 are noisy on both halves together); own sign disagreement between halves c1N 0.0%, t2 0.0%",
+  "t2 vs c1D on split halves: 180 of 900 bins switch the same way on both halves (A->B 98, B->A 82) against 36 by chance (two halves switching independently within the reference class, n x p1 x p2 per direction: A->B 21 of 468 bins A on both reference halves, B->A 16 of 432; switched on each half 20.0%, 20.0%), 4.98 times chance [4.95, 5.00] (chromosome blocks), above chance: needed for a switch, not enough (bins near E1 0 are noisy on both halves together); own sign disagreement between halves c1D 0.0%, t2 0.0%",
+  "n1 vs c1N on split halves: 0 of 900 bins switch the same way on both halves (A->B 0, B->A 0) against 2 by chance (two halves switching independently within the reference class, n x p1 x p2 per direction: A->B 1 of 468 bins A on both reference halves, B->A 1 of 432; switched on each half 4.4%, 4.4%), 0.00 times chance [0.00, 0.00] (chromosome blocks), an interval reaching 1: at the chance level, these switches are the maps' own sign noise; own sign disagreement between halves c1N 0.0%, n1 8.9%",
+  "n1 vs c1D on split halves: 0 of 900 bins switch the same way on both halves (A->B 0, B->A 0) against 2 by chance (two halves switching independently within the reference class, n x p1 x p2 per direction: A->B 1 of 468 bins A on both reference halves, B->A 1 of 432; switched on each half 4.4%, 4.4%), 0.00 times chance [0.00, 0.00] (chromosome blocks), an interval reaching 1: at the chance level, these switches are the maps' own sign noise; own sign disagreement between halves c1D 0.0%, n1 8.9%",
+  "n1 vs c2 on split halves: 0 of 900 bins switch the same way on both halves (A->B 0, B->A 0) against 2 by chance (two halves switching independently within the reference class, n x p1 x p2 per direction: A->B 1 of 468 bins A on both reference halves, B->A 1 of 432; switched on each half 4.4%, 4.4%), 0.00 times chance [0.00, 0.00] (chromosome blocks), an interval reaching 1: at the chance level, these switches are the maps' own sign noise; own sign disagreement between halves c2 0.0%, n1 8.9%",
+  "l1 vs c1N on split halves: 0 of 900 bins switch the same way on both halves (A->B 0, B->A 0) against 0 by chance (two halves switching independently within the reference class, n x p1 x p2 per direction: A->B 0 of 468 bins A on both reference halves, B->A 0 of 432; switched on each half 0.0%, 0.0%), no bin switches on both halves; own sign disagreement between halves c1N 0.0%, l1 0.0%",
+  "l1 vs c1D on split halves: 0 of 900 bins switch the same way on both halves (A->B 0, B->A 0) against 0 by chance (two halves switching independently within the reference class, n x p1 x p2 per direction: A->B 0 of 468 bins A on both reference halves, B->A 0 of 432; switched on each half 0.0%, 0.0%), no bin switches on both halves; own sign disagreement between halves c1D 0.0%, l1 0.0%",
+  "l1 vs c2 on split halves: 0 of 900 bins switch the same way on both halves (A->B 0, B->A 0) against 0 by chance (two halves switching independently within the reference class, n x p1 x p2 per direction: A->B 0 of 468 bins A on both reference halves, B->A 0 of 432; switched on each half 0.0%, 0.0%), no bin switches on both halves; own sign disagreement between halves c2 0.0%, l1 0.0%",
+  "Libraries of one biological unit (the spread between them is the ruler for a difference between units): c1N vs c1D: r 0.988 (per chromosome, median 0.988), another sign in 0.0% of bins.",
+  "late vs ctrl: the condition means differ in sign in 50.1% of bins; per sample against the ctrl samples of other units, another sign in median 50.1% of bins for late (1) and 0.0% among the ctrl samples (3, their own variation): net direction (A->B - B->A) / bins: late +2.78%, ctrl +0.00%. These ranges describe the shared-reference scores.",
+  "noisy vs ctrl: the condition means differ in sign in 0.0% of bins; per sample against the ctrl samples of other units, another sign in median 0.0% of bins for noisy (1) and 0.0% among the ctrl samples (3, their own variation): net direction (A->B - B->A) / bins: noisy +0.00%, ctrl +0.00%. These ranges describe the shared-reference scores.",
+  "treat vs ctrl: the condition means differ in sign in 20.0% of bins; per sample against the ctrl samples of other units, another sign in median 20.0% of bins for treat (2) and 0.0% among the ctrl samples (3, their own variation): net direction (A->B - B->A) / bins: treat +1.78%, ctrl +0.00%. These ranges describe the shared-reference scores.",
+  "treat vs ctrl, condition means: genome-wide (900 bins): A->B 98 of 468 A, B->A 82 of 432 B, (A->B - B->A) / bins +1.78% [+0.67%, +2.67%]; mean delta E1 -0.0372, 441 bins toward A and 459 toward B; genome-wide with |delta E1| >= 1 (180 bins): A->B 98 of 98 A, B->A 82 of 82 B, (A->B - B->A) / bins +8.89% [+3.33%, +13.33%]; mean delta E1 -0.173, 82 bins toward A and 98 toward B; in the 4 given regions (230 bins): A->B 98 of 123 A, B->A 82 of 107 B, (A->B - B->A) / bins +6.96% [+1.82%, +13.33%]; mean delta E1 -0.139, 103 bins toward A and 127 toward B; in the 4 given regions with |delta E1| >= 1 (180 bins): A->B 98 of 98 A, B->A 82 of 82 B, (A->B - B->A) / bins +8.89% [+3.33%, +13.33%]; mean delta E1 -0.173, 82 bins toward A and 98 toward B; outside them (670 bins): A->B 0 of 345 A, B->A 0 of 325 B, (A->B - B->A) / bins +0.00% (no interval: fewer than three chromosomes with switches); mean delta E1 -0.00211, 338 bins toward A and 332 toward B; outside them with |delta E1| >= 1 (0 bins): A->B 0 of 0 A, B->A 0 of 0 B, (A->B - B->A) / bins +nan% (no interval: fewer than three chromosomes with switches); mean delta E1 +nan, 0 bins toward A and 0 toward B (scoped_switching.tsv; the block interval resamples chromosomes, bins of one chromosome are no independent units)",
+  "noisy vs ctrl, condition means: genome-wide (900 bins): A->B 0 of 468 A, B->A 0 of 432 B, (A->B - B->A) / bins +0.00% (no interval: fewer than three chromosomes with switches); mean delta E1 -4.28e-05, 451 bins toward A and 449 toward B; genome-wide with |delta E1| >= 1 (0 bins): A->B 0 of 0 A, B->A 0 of 0 B, (A->B - B->A) / bins +nan% (no interval: fewer than three chromosomes with switches); mean delta E1 +nan, 0 bins toward A and 0 toward B; in the 4 given regions (230 bins): A->B 0 of 123 A, B->A 0 of 107 B, (A->B - B->A) / bins +0.00% (no interval: fewer than three chromosomes with switches); mean delta E1 +0.0022, 121 bins toward A and 109 toward B; in the 4 given regions with |delta E1| >= 1 (0 bins): A->B 0 of 0 A, B->A 0 of 0 B, (A->B - B->A) / bins +nan% (no interval: fewer than three chromosomes with switches); mean delta E1 +nan, 0 bins toward A and 0 toward B; outside them (670 bins): A->B 0 of 345 A, B->A 0 of 325 B, (A->B - B->A) / bins +0.00% (no interval: fewer than three chromosomes with switches); mean delta E1 -0.000811, 330 bins toward A and 340 toward B; outside them with |delta E1| >= 1 (0 bins): A->B 0 of 0 A, B->A 0 of 0 B, (A->B - B->A) / bins +nan% (no interval: fewer than three chromosomes with switches); mean delta E1 +nan, 0 bins toward A and 0 toward B (scoped_switching.tsv; the block interval resamples chromosomes, bins of one chromosome are no independent units)",
+  "late vs ctrl, condition means: genome-wide (900 bins): A->B 238 of 468 A, B->A 213 of 432 B, (A->B - B->A) / bins +2.78% [+0.67%, +4.00%]; mean delta E1 -0.0583, 427 bins toward A and 473 toward B; genome-wide with |delta E1| >= 1 (455 bins): A->B 218 of 240 A, B->A 192 of 215 B, (A->B - B->A) / bins +5.71% [+3.38%, +7.14%]; mean delta E1 -0.0889, 213 bins toward A and 242 toward B; in the 4 given regions (230 bins): A->B 64 of 123 A, B->A 57 of 107 B, (A->B - B->A) / bins +3.04% [+0.91%, +8.33%]; mean delta E1 -0.0429, 108 bins toward A and 122 toward B; in the 4 given regions with |delta E1| >= 1 (117 bins): A->B 57 of 61 A, B->A 51 of 56 B, (A->B - B->A) / bins +5.13% [-3.12%, +19.35%]; mean delta E1 -0.0425, 56 bins toward A and 61 toward B; outside them (670 bins): A->B 174 of 345 A, B->A 156 of 325 B, (A->B - B->A) / bins +2.69% [+0.42%, +5.26%]; mean delta E1 -0.0636, 319 bins toward A and 351 toward B; outside them with |delta E1| >= 1 (338 bins): A->B 161 of 179 A, B->A 141 of 159 B, (A->B - B->A) / bins +5.92% [+3.28%, +10.00%]; mean delta E1 -0.105, 157 bins toward A and 181 toward B (scoped_switching.tsv; the block interval resamples chromosomes, bins of one chromosome are no independent units)"
+ ],
+ "reference_condition": "ctrl",
+ "reference_samples": [
+  "c1N",
+  "c1D",
+  "c2"
+ ],
+ "samples": [
+  "c1N",
+  "c1D",
+  "c2",
+  "t1",
+  "t2",
+  "n1",
+  "l1"
+ ],
+ "scope": {
+  "delta": "condition-mean E1 minus reference-condition mean E1, in the track's units",
+  "min_delta": 1.0,
+  "regions": 4
+ },
+ "seconds": 0.42,
+ "window": null
+}

@@ -1,0 +1,72 @@
+name: boundary_clustering
+title: Insulation change at fixed boundaries with CustardPy's labels and Ward clusters (custardpy_clustering_boundary)
+keywords: [domains_and_boundaries]
+question: 'The lab pipeline''s per-boundary labels (gain, loss, robust) and clusters of insulation change against a reference sample, to reproduce that pipeline.'
+not_for: 'The signed effect per boundary with the design''s test: boundary_per_boundary_change.'
+says: >-
+  The lab's boundary clustering (custardpy_clustering_boundary, CustardPy 3.6.1) on a fixed boundary set: each
+  boundary's CustardPy insulation score in each sample (the mean of multiscale_insulation's 500 kb score over the bins
+  starting inside it), the boundaries whose mean over the samples is above 0.3, each sample's difference from the
+  reference sample (negative = a deeper minimum than the reference, more insulation), the script's label per boundary
+  (Gain: at least half of the other samples, int(n/2), 0.13 or more below the reference; Loss: as many more than 0.13
+  above; Non-boundary: the reference score is 0.8 or more; Robust: the rest; the first rule that matches wins) and
+  Ward clusters of the boundaries' difference vectors (4 by default). The scores are CustardPy's, not the cooltools
+  score of insulation_track; boundary_per_boundary_change gives the per-boundary test over the design on the standard
+  score.
+read_first:
+  - 'custardpy_status is the script''s fixed-threshold label of map differences (no test, no replicate model); with one sample besides the reference the script labels every kept boundary Gain (its majority int(1/2) = 0); here the labels and their counts are left empty, the differences and clusters given. Compare per-boundary scores over samples with hicrun.compare or boundary_per_boundary_change.'
+  - 'Bins without a score count as 0 in a boundary''s mean, as in the script (missing_score=zero); the mean filter (> 0.3) then drops boundaries over masked regions, and missing_score=skip averages scored bins only.'
+readings:
+  main: {column: diff, table: scores, answers: 'per boundary and sample, the insulation score difference from the reference sample; its sign at boundaries with a clear minimum in every sample is the reading that holds across depth and sample sets'}
+  beside:
+    - {column: n_Loss, table: summary, answers: 'boundaries labelled Loss: labels of boundaries near the CustardPy 0.13 threshold move with depth and with the samples included'}
+    - {column: n_Gain, table: summary, answers: 'boundaries labelled Gain (the same caution)'}
+    - {column: n_clusters, table: summary, answers: 'Ward clusters of the difference profiles: the number moves with the samples included'}
+per: group
+recipe: boundary_clustering.py
+image: custardpy-3.6.1
+inputs:
+  tracks: multiscale_insulation results of the samples (distance 500 kb; the reference sample among them)
+  boundaries: 'a fixed boundary set: BED or a headed table with chrom (or chromosome), start, end (multiscale_insulation boundaries of the reference, reference_boundaries, a published set)'
+inputs_at: {tracks: {distance: distance}}
+outputs:
+  boundaries:
+    file: boundaries.tsv
+    columns: {boundary: 'chrom:start-end', chrom: chromosome, start: start, end: end, reference_score: the reference sample's score,
+      custardpy_status: 'the script''s label: Gain, Loss, Non-boundary, Robust', ward_cluster: Ward cluster (1..n_clusters)}
+  scores:
+    file: scores.tsv
+    columns: {boundary: boundary, sample: sample, condition: condition, score: the boundary's mean CustardPy score, diff: score - reference score (0 for the reference)}
+  clusters:
+    file: clusters.tsv
+    columns: {ward_cluster: cluster, n_boundaries: boundaries, 'mean_diff_<sample>': mean difference of a sample over the cluster, 'n_<label>': boundaries per label}
+  summary:
+    file: summary.tsv
+    columns: {reference_sample: reference, n_others: samples compared with it, n_boundaries_given: boundaries on the tracks' chromosomes, n_boundaries_kept: after the mean filter,
+      n_Gain/n_Loss/n_Non_boundary/n_Robust: boundaries per label, n_clusters: clusters}
+summary: {table: summary, columns: [reference_sample, n_others, n_boundaries_given, n_boundaries_kept, n_Gain, n_Loss, n_Non_boundary, n_Robust, n_clusters]}
+cost: {cores: 1, minutes_per_sample_100kb: 0.01}
+parameters:
+  reference_sample: {default: null, type: str_or_null, level: question, source: 'custardpy_clustering_boundary: the first input sample, which every other sample is compared with; required'}
+  distance: {default: 500000, type: int, level: locked, source: 'custardpy_clustering_boundary reads the 500 kb score (getInsulationScore(distance=500000), Insulationscore.<chr>.500k)'}
+  mean_score_min: {default: 0.3, type: float, level: convention, source: 'custardpy_clustering_boundary get_averaged_insulation_score_for_boundaries: keeps boundaries whose mean score over the samples is > 0.3'}
+  delta: {default: 0.13, type: float, level: convention, source: 'custardpy_clustering_boundary annotate_boundary: thre = 0.13 (Loss: diff > 0.13), thre_insu = -0.13 (Gain: diff <= -0.13), with the majority int(n/2) of the n other samples. Intentional deviation from the script: with one other sample (majority 0) the script labels every boundary Gain; the library leaves the labels and their counts empty'}
+  reference_score_max: {default: 0.8, type: float, level: convention, source: 'custardpy_clustering_boundary annotate_boundary: Non-boundary when the reference (control) score >= 0.8'}
+  n_clusters: {default: 4, type: int, level: convention, source: 'custardpy_clustering_boundary --ncluster default 4'}
+  missing_score:
+    default: zero
+    type: str
+    choices: [zero, skip]
+    level: convention
+    source: 'custardpy 0.9.2 InsulationScore.calceach writes 0 where no score is computed and the script averages those zeros'
+    alternatives: {skip: 'average only the bins with a score (a boundary with none is dropped)'}
+limits:
+  - 'Labels are fixed thresholds on single-map differences: replicate noise above 0.13 gives Gain or Loss; they are not tests.'
+  - 'The majority is int(n/2) of the other samples, mixing conditions when several are given; give one condition''s samples per call for labels about that condition.'
+  - 'Ward clusters depend on the boundaries and samples included; their numbers are arbitrary and not comparable between calls.'
+  - 'The boundary set decides what is read: boundaries called on the reference favour the reference.'
+sources:
+  - Nakato R. et al. 2023, Nat Commun 14:5647 (the boundary classes and their clustering, CustardPy)
+  - CustardPy 3.6.1 (custardpy 0.9.2) custardpy_clustering_boundary
+  - Ward J.H. 1963, J Am Stat Assoc 58:236-244 (Ward linkage; scipy.cluster.hierarchy)
+reference: 'compared with a direct run of custardpy_clustering_boundary (CustardPy 3.6.1, custardpy 0.9.2; image custardpy-3.6.1) read from bedGraph tracks: a reference and four other samples on two chromosomes give the same kept boundaries, mean scores, labels and Ward clusters (tests/references/check_custardpy_ports.py)'

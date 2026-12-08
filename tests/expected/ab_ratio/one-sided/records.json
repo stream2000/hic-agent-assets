@@ -1,0 +1,53 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "segregation",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "chroms=chr1,part=autosomes",
+     0.779414
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "A_mean",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "chroms=chr1,part=autosomes",
+     0.32992
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "B_mean",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "chroms=chr1,part=autosomes",
+     -0.449495
+    ]
+   ]
+  }
+ ]
+}

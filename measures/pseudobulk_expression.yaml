@@ -1,0 +1,50 @@
+name: pseudobulk_expression
+title: Pseudobulk log-CPM of single-nucleus counts and its difference between two conditions
+keywords: [object_association]
+question: 'Each gene''s expression from single-nucleus counts summed per condition (log CPM), and its difference between two conditions.'
+not_for: 'Expression by compartment class or at switching bins: expression_by_compartment, expression_change_by_compartment_switch.'
+says: >-
+  Per gene, log2 CPM of each condition's single-nucleus (or single-cell) counts summed into one pseudobulk library
+  (edgeR cpm, prior count 2), and the difference condition - reference (a log2 fold change).
+read_first:
+  - 'One library per condition: no replicate variance and no per-gene test; it describes two libraries.'
+  - 'Every nucleus counts by its reads, so a change of cell-type composition between conditions moves the pseudobulk.'
+per: group
+recipe: pseudobulk.py
+image: custardpy-3.6.1
+inputs:
+  counts: '{condition: Matrix Market archive (.tar.gz) or folder with matrix.mtx, genes.tsv/features.tsv, barcodes.tsv}'
+  genes: 'optional: GTF/GFF or gene table (chrom, start, end, strand, gene_id) for counting lost feature rows by chromosome if an archive is truncated'
+registered_inputs:
+  genes:
+    type: gene_set
+    role: gene_annotation
+    missing: Give genes= to assign missing features to chromosomes.
+outputs:
+  logcpm: {file: logcpm.tsv, columns: {gene_id: first column of genes.tsv, reference_log_cpm: log2 CPM, condition_log_cpm: log2 CPM, log2FoldChange: condition - reference}}
+  recovery: {file: recovery.tsv, columns: {n_dropped: feature rows lost from truncated input libraries, dropped_by_chromosome: condition and counts by chromosome with annotation or unknown without a chromosome assignment, matrix_damage: where the matrix ended or where damage starts and how many bytes were discarded}}
+  dropped_genes: {file: dropped_genes.tsv, columns: {condition: library with truncated counts, chrom: chromosome from the gene annotation or unknown, n_dropped: feature rows lost, n_recovered: complete feature rows on this chromosome}}
+summary: {table: recovery, columns: [n_dropped, dropped_by_chromosome, matrix_damage]}
+problems:
+  - kind: validity
+    when: 'n_dropped > 0'
+    object: feature rows lost from truncated count matrices
+    count: n_dropped
+    facts: [dropped_by_chromosome, matrix_damage]
+    table: dropped_genes.tsv
+    means: Both library sizes and CPM use only shared genes with complete feature rows.
+    action: Supply an intact archive for full coverage.
+    registered_input: genes
+readings:
+  main: {column: log2FoldChange, table: logcpm, answers: 'each gene''s log2 CPM difference between the two pooled libraries: large changes of well-expressed genes; small changes are within the replicate spread this design does not measure'}
+cost: {cores: 1, minutes_per_group: 2}
+parameters:
+  reference: {default: null, type: str, level: question, source: the reference condition (a key of counts)}
+  condition: {default: null, type: str, level: question, source: the compared condition (a key of counts)}
+  prior_count: {default: 2, type: float, level: convention, source: 'edgeR 4.8 cpm documentation, prior.count default 2'}
+limits:
+  - One pseudobulk library per condition; no replicate variance and no per-gene p value (edgeR User's Guide, "What to do if you have no replicates").
+  - Every nucleus counts by its reads; cell-type composition changes between conditions move the pseudobulk.
+sources:
+  - Robinson M.D. et al. 2010, Bioinformatics 26:139-140 (edgeR); edgeR 4.8.2 cpm
+reference: compared with a direct run of edgeR 4.8.2

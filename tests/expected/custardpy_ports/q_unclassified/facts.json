@@ -1,0 +1,10 @@
+{
+ "column": "E1",
+ "missing": "unclassified",
+ "n_bins": 80,
+ "n_no_pc1": 3,
+ "quantiles": "per chromosome, of its finite values (pandas quantile, linear interpolation)",
+ "seconds": 0.03,
+ "share_no_pc1": 0.0375,
+ "tool": "CustardPy 3.6.1 classifyCompartment.py (add_compartment, merge_compartmentfiles: bedtools merge -d 1), ported to read an E1 track of the set; domain annotation: bedtools coverage by class and the annotateTAD.py rule of Nakato et al. 2023 (threshold domain_fraction)"
+}

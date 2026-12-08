@@ -1,0 +1,2 @@
+condition	reference	design	p_counts	n_boundaries	n_with_p	test	n_q_at_or_below_alpha	alpha	p_floor	family_cannot_pass	bh_needs_at_floor	n_at_floor	median_effect	n_effect_positive	n_effect_negative
+B	A	unpaired	units: unit as passed	2	0	none (units unknown)		0.05	0.3333333333	0			-0.3	0	2

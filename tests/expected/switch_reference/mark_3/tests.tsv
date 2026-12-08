@@ -1,0 +1,2 @@
+signal	class_a	class_b	n_a	n_b	mean_a	mean_b	median_a	median_b	median_difference	mean_difference	estimate	estimate_kind	U	p	auc	z	n_blocks	md_block_low	md_block_high	auc_block_low	auc_block_high	p_perm	p_perm_above	p_perm_below	perm_z_mean	perm_z_sd	perm_z_low	perm_z_high	perm_draws	perm_p_floor	q	q_perm
+mark	A	B	15	15	3	1	3	1	2	2	2	difference A - B	225	8.265685662e-08	1	5.385164807	3	2	2	1	1	0.06666666667	0.03333333333	1	-0.3342516087	1.845457744	-3.231098884	3.661912069	29	0.06666666667	8.265685662e-08	0.06666666667

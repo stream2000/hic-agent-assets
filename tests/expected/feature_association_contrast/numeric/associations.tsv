@@ -1,0 +1,4 @@
+x	x_column	y	y_column	scope	stratum	n	n_missing	n_controls	spearman	spearman_low	spearman_high	spearman_p	pearson	pearson_low	pearson_high	pearson_p	bootstrap_valid	not_evaluable
+change	change	signal	signal	all		600	0	0	-0.4250248473			1.022710981e-27	-0.4154499473			1.943729257e-26	0	
+change	change	signal	signal	residual_baseline	reference_mean	600	0	1	0.03729715916			0.3621695714	0.03650925584			0.37240587	0	
+change	change	signal	signal	other_scale	log2_ratio	600	0	0	0.02992313868			0.4644130101	0.03597233241			0.3790837233	0	

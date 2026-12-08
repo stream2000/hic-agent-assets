@@ -1,0 +1,37 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "block interval 3.5 to 3.5"
+   ],
+   "differs_by": "",
+   "name": "median_difference",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "class_a=A,class_b=B",
+     3.5
+    ]
+   ]
+  },
+  {
+   "base": "median_difference",
+   "basis": [
+    ""
+   ],
+   "differs_by": "the unit: one gene, or one bin with the sum of its genes",
+   "name": "bin_median_difference",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_a=A,class_b=B",
+     4.0
+    ]
+   ]
+  }
+ ]
+}

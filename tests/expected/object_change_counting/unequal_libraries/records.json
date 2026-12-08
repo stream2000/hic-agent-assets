@@ -1,0 +1,158 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "median_change rows stratum=all",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,change=log2_ratio,condition=KO,reference_condition=WT,stratum=all",
+     -0.7283543
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "fraction_decreased rows within_stratum=1",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "same_sign_share rows stratum=all",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,change=log2_ratio,condition=KO,reference_condition=WT",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "same_sign_expected rows stratum=all",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,change=log2_ratio,condition=KO,reference_condition=WT",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "block interval 0.714 to 0.714; fraction_decreased_counting 0.544; fraction_decreased_minus_counting 0.17 (block interval 0.17 to 0.17)"
+   ],
+   "differs_by": "",
+   "name": "fraction_decreased rows stratum=all",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,change=log2_ratio,condition=KO,reference_condition=WT",
+     0.7142857143
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "aggregate_log2_ratio rows stratum=all",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,change=log2_ratio,condition=KO,reference_condition=WT",
+     -0.5550226971
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "n_objects 28"
+   ],
+   "differs_by": "",
+   "name": "n_decreased_fdr rows stratum=all",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,change=log2_ratio,condition=KO,reference_condition=WT",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "block interval 0.143 to 0.286; fraction_decreased_fold_counting 0.0823; fraction_decreased_fold_minus_counting 0.132 (block interval 0.0606 to 0.203)"
+   ],
+   "differs_by": "",
+   "name": "fraction_decreased_fold rows stratum=all",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,change=log2_ratio,condition=KO,reference_condition=WT",
+     0.2142857143
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "block interval 0 to 0.143; fraction_increased_fold_counting 0.11; fraction_increased_fold_minus_counting -0.0382 (block interval -0.11 to 0.0332)"
+   ],
+   "differs_by": "",
+   "name": "fraction_increased_fold rows stratum=all",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,change=log2_ratio,condition=KO,reference_condition=WT",
+     0.07142857143
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "objects_signed_rank_p rows stratum=all",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,change=log2_ratio,condition=KO,reference_condition=WT",
+     0.001416526735
+    ]
+   ]
+  }
+ ]
+}

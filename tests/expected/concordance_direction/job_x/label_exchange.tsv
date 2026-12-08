@@ -1,0 +1,2 @@
+condition	reference_condition	units_exchanged	units	labelings	exact	bins	switched_share	null_median_share	p_share	direction	null_median_direction	p_direction	smallest_p_share	smallest_p_direction	labelings_distinct
+treat	ctrl	6	u0,u1,u2,u3,u4,u5	64	True	600	0.095	0	0.015625	-0.095	0	0.015625	0.015625	0.015625	64

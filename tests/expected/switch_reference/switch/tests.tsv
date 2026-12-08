@@ -1,0 +1,3 @@
+reference	condition	class_a	class_b	n_a	n_b	n_missing	n_unclassified	median_a	median_b	mean_a	mean_b	median_difference	mean_difference	U	p	auc	n_b_all_stable	median_difference_all_stable	auc_all_stable	p_all_stable	between_stable	n_a_consensus	n_b_consensus	median_difference_consensus	auc_consensus	p_consensus
+ref	cond	A-to-B	A-to-A	2	3	0	5	-1.1	-0.5	-1.1	-0.5	-0.6	-0.6	0	0.2	0	6	-1.3	0	0.07142857143	0	2	3	-0.6	0	0.2
+ref	cond	B-to-A	B-to-B	2	3	0	5	0.25	1	0.25	1	-0.75	-0.75	0	0.2	0	6	0.05	0.5	1	1	2	3	-0.75	0	0.2

@@ -1,0 +1,5 @@
+contact	class_name	n_bins	within_oe	with_other_oe	enrichment	null_draws	end_band_bin_share	enrichment_end_matched	end_matched_pixel_share	end_matched_why_empty	enrichment_centromere_matched	centromere_matched_pixel_share	centromere_matched_why_empty	expected_self_share
+cis	X	10	1.821489573	0.921032169	1.977661187	0	0	1.977132641	1				centromere positions were not supplied	0.1106349894
+cis	chromosome_end	16	0.9914852977	1.013405887	0.9783693886	0	0.375	1.028359065	0.6145833333				centromere positions were not supplied	0.4566379228
+trans	X	10	1.760693359	0.897230072	1.962365523	0	0	1.949492003	1				centromere positions were not supplied	
+trans	chromosome_end	16	1.105458196	0.9994347	1.106083465	0	0.375	1.068398011	0.6333333333				centromere positions were not supplied	

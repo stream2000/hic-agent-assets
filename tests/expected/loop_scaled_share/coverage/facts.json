@@ -1,0 +1,58 @@
+{
+ "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible loops (Juicer APA, coolpup.py 0.9.5 --expected and 1.1.0 --not_ooe sum before dividing); center_oe_median = median of the per-loop centre O/E",
+ "bin_size": 1000,
+ "center_window": 3,
+ "choices": {
+  "selected_on": {
+   "chosen": {
+    "unknown": 3
+   },
+   "means": "it is not known on which maps these loops were selected (no selected_on column, or unknown in it): give selected_on= (the labels of the maps they were called or chosen on, ;-joined, :low for chosen low, the component maps of a pooled map; none for a set chosen on no map read here)",
+   "of": 3,
+   "unit": "loops",
+   "value": "auto"
+  }
+ },
+ "chromosome_names": "as given",
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "common_support": "a loop counts where its centre is finite in every map",
+ "distance_range": "10,000 bp to 40,000 bp",
+ "donut": {
+  "center_over_donut": "empty: the window (flank 3,000 bp) is narrower than the donut (7 bins a side)"
+ },
+ "flank": 3000,
+ "lowest_anchor_coverage": {
+  "chrom": "chr1",
+  "end": 23000,
+  "estimated_from": "balancing weights (a weight is about 1 / coverage): per anchor bin read with a weight on every map, the median weight over the maps over this map's, over the median of that ratio on this map's anchor bins",
+  "line": "lowest anchor coverage: 0.0702 of the other maps (D, chr1:22,000-23,000; estimated from the balancing weights; a finite weight says only that the bin took part in balancing)",
+  "map": "D",
+  "start": 22000,
+  "value": 0.07015088167951211
+ },
+ "n_duplicate_coordinates": 0,
+ "n_given": 9,
+ "n_measured": 7,
+ "n_rows_on_unknown_chromosome": 0,
+ "n_rows_read": 9,
+ "near_diagonal_mask": [
+  "bins/weight.ignore_diags=2",
+  "ignore_diags not recorded on bins/weight; cooltools default 2"
+ ],
+ "removed_longer_than_max": 0,
+ "removed_not_analysed_chromosome": 0,
+ "removed_shorter_than_min": 1,
+ "removed_trans": 1,
+ "seconds": 2.31,
+ "selected_on_from": "unknown",
+ "selected_on_read": {
+  "A": "none of 3 loops",
+  "D": "none of 3 loops",
+  "E": "none of 3 loops"
+ },
+ "view": "chrom",
+ "window_bins": 7
+}

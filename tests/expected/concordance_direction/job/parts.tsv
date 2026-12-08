@@ -1,0 +1,16 @@
+part	chroms	sample_a	sample_b	condition_a	condition_b	n	pearson	frac_switched
+autosomes	chr1	ctrl1	ctrl2	ctrl	ctrl	600	0.9947078379	0.025
+autosomes	chr1	ctrl1	ctrl3	ctrl	ctrl	600	0.9952560359	0.02
+autosomes	chr1	ctrl1	treat1	ctrl	treat	600	0.8185947299	0.1116666667
+autosomes	chr1	ctrl1	treat2	ctrl	treat	600	0.8171819787	0.1083333333
+autosomes	chr1	ctrl1	treat3	ctrl	treat	600	0.8190637237	0.1116666667
+autosomes	chr1	ctrl2	ctrl3	ctrl	ctrl	600	0.9944947218	0.02166666667
+autosomes	chr1	ctrl2	treat1	ctrl	treat	600	0.8226748335	0.1233333333
+autosomes	chr1	ctrl2	treat2	ctrl	treat	600	0.821778466	0.11
+autosomes	chr1	ctrl2	treat3	ctrl	treat	600	0.8232922087	0.1166666667
+autosomes	chr1	ctrl3	treat1	ctrl	treat	600	0.8224615797	0.1116666667
+autosomes	chr1	ctrl3	treat2	ctrl	treat	600	0.8210920052	0.1083333333
+autosomes	chr1	ctrl3	treat3	ctrl	treat	600	0.8230042753	0.115
+autosomes	chr1	treat1	treat2	treat	treat	600	0.9948211185	0.02333333333
+autosomes	chr1	treat1	treat3	treat	treat	600	0.995162912	0.02
+autosomes	chr1	treat2	treat3	treat	treat	600	0.9948948709	0.02

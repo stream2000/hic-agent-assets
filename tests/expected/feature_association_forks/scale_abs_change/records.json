@@ -1,0 +1,191 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "block interval 0.0286 to 0.246; p_perm 0.0398; p_perm_q 0.0398"
+   ],
+   "differs_by": "",
+   "name": "spearman",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "other_scale=log2_ratio,scope=all,x=abs_change,x_column=abs_change,y=feature,y_column=feature",
+     0.11489096806855043
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "odds_ratio rows line=x",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "auc rows line=x",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "spearman rows scope=x_stratum",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "spearman rows scope=stratum",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "spearman",
+   "basis": [
+    "block interval -0.092 to 0.0864; p_perm_pearson 0.597; p_perm_pearson_q 0.597"
+   ],
+   "differs_by": "ranks or values",
+   "name": "pearson",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "other_scale=log2_ratio,scope=all,x=abs_change,x_column=abs_change,y=feature,y_column=feature",
+     0.022986354414716973
+    ]
+   ]
+  },
+  {
+   "base": "spearman",
+   "basis": [
+    "block interval 0.0154 to 0.176; p_perm_given_baseline 0.0398; p_perm_given_baseline_q 0.0398"
+   ],
+   "differs_by": "whether the starting value is held fixed (baseline_column)",
+   "name": "spearman_given_baseline",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "other_scale=log2_ratio,scope=all,x=abs_change,x_column=abs_change,y=feature,y_column=feature",
+     0.10465771661072881
+    ]
+   ]
+  },
+  {
+   "base": "spearman",
+   "basis": [
+    "block interval -0.125 to 0.0423; p_perm_other_scale 0.597; p_perm_other_scale_q 0.597"
+   ],
+   "differs_by": "the scale of the change (object_change change_difference or change_log2_ratio)",
+   "name": "spearman_other_scale",
+   "other_sign": [
+    "other_scale=log2_ratio,scope=all,x=abs_change,x_column=abs_change,y=feature,y_column=feature"
+   ],
+   "role": "beside",
+   "rows": [
+    [
+     "other_scale=log2_ratio,scope=all,x=abs_change,x_column=abs_change,y=feature,y_column=feature",
+     -0.030459377871111696
+    ]
+   ]
+  },
+  {
+   "base": "spearman",
+   "basis": [
+    "block interval 0.0144 to 0.218; p_perm_given_span 0.0796; p_perm_given_span_q 0.0796"
+   ],
+   "differs_by": "whether the objects' span is held fixed",
+   "name": "spearman_given_span",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "other_scale=log2_ratio,scope=all,x=abs_change,x_column=abs_change,y=feature,y_column=feature",
+     0.07654679091744324
+    ]
+   ]
+  },
+  {
+   "base": "spearman_given_span",
+   "basis": [
+    ""
+   ],
+   "differs_by": "events read as shares per quantile of x (span kept) or as a rank correlation given span",
+   "name": "y_share_difference",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "other_scale=log2_ratio,scope=all,x=abs_change,x_column=abs_change,y=feature,y_column=feature",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "size_share_difference",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "other_scale=log2_ratio,scope=all,x=abs_change,x_column=abs_change,y=feature,y_column=feature",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "odds_ratio rows line=x",
+   "basis": [],
+   "differs_by": "whether the starting value is held fixed (baseline_column)",
+   "name": "odds_ratio_given_baseline rows line=x",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "auc rows line=x",
+   "basis": [],
+   "differs_by": "whether the starting value is held fixed (baseline_column)",
+   "name": "auc_given_baseline rows line=x",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "odds_ratio rows line=x",
+   "basis": [],
+   "differs_by": "the scale of the change (object_change change_difference or change_log2_ratio)",
+   "name": "odds_ratio rows line=other_scale",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "auc rows line=x",
+   "basis": [],
+   "differs_by": "the scale of the change (object_change change_difference or change_log2_ratio)",
+   "name": "auc rows line=other_scale",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  }
+ ]
+}

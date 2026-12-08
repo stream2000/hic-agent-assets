@@ -1,0 +1,34 @@
+{
+ "axis_match": {
+  "why_not": "fewer than two tracks carry their leading vectors (E1_raw, E2_raw, ...) and their region column"
+ },
+ "bins_all": 900,
+ "bins_any": 900,
+ "consensus_single_sample_conditions": [
+  "rand"
+ ],
+ "libraries_of_one_unit": "Libraries of one biological unit (the spread between them is the ruler for a difference between units): c1N vs c1D: r 0.988 (per chromosome, median 0.988), another sign in 0.0% of bins.",
+ "linkage": "complete",
+ "method": "pearson",
+ "on_these_data": [
+  "r1 vs c1N on split halves: 247 of 900 bins switch the same way on both halves (A->B 127, B->A 120) against 235 by chance (two halves switching independently within the reference class, n x p1 x p2 per direction: A->B 126 of 468 bins A on both reference halves, B->A 109 of 432; switched on each half 50.1%, 52.2%), 1.05 times chance [0.94, 1.15] (chromosome blocks), an interval reaching 1: at the chance level, these switches are the maps' own sign noise; own sign disagreement between halves c1N 0.0%, r1 47.4%",
+  "r1 vs c1D on split halves: 247 of 900 bins switch the same way on both halves (A->B 127, B->A 120) against 235 by chance (two halves switching independently within the reference class, n x p1 x p2 per direction: A->B 126 of 468 bins A on both reference halves, B->A 109 of 432; switched on each half 50.1%, 52.2%), 1.05 times chance [0.94, 1.15] (chromosome blocks), an interval reaching 1: at the chance level, these switches are the maps' own sign noise; own sign disagreement between halves c1D 0.0%, r1 47.4%",
+  "r1 vs c2 on split halves: 247 of 900 bins switch the same way on both halves (A->B 127, B->A 120) against 235 by chance (two halves switching independently within the reference class, n x p1 x p2 per direction: A->B 126 of 468 bins A on both reference halves, B->A 109 of 432; switched on each half 50.1%, 52.2%), 1.05 times chance [0.94, 1.15] (chromosome blocks), an interval reaching 1: at the chance level, these switches are the maps' own sign noise; own sign disagreement between halves c2 0.0%, r1 47.4%",
+  "Libraries of one biological unit (the spread between them is the ruler for a difference between units): c1N vs c1D: r 0.988 (per chromosome, median 0.988), another sign in 0.0% of bins.",
+  "rand vs ctrl: the condition means differ in sign in 0.0% of bins; per sample against the ctrl samples of other units, another sign in median 0.0% of bins for rand (1) and 0.0% among the ctrl samples (3, their own variation): net direction (A->B - B->A) / bins: rand +0.00%, ctrl +0.00%. These ranges describe the shared-reference scores."
+ ],
+ "reference_condition": "ctrl",
+ "reference_samples": [
+  "c1N",
+  "c1D",
+  "c2"
+ ],
+ "samples": [
+  "c1N",
+  "c1D",
+  "c2",
+  "r1"
+ ],
+ "seconds": 0.25,
+ "window": null
+}

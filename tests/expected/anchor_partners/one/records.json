@@ -1,0 +1,35 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "score",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "score",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "reading (one map's strongest window, or the change between conditions)",
+   "name": "top_trans_oe",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=mut,sample=mut_r1,top_window=chr3:48000-50000",
+     4.199207212
+    ],
+    [
+     "condition=mut,sample=mut_r2,top_window=chr3:42000-44000",
+     4.012166235
+    ]
+   ]
+  }
+ ]
+}

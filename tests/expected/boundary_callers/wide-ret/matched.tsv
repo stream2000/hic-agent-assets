@@ -1,0 +1,70 @@
+chrom	start	end	caller	sample_a	sample_b	retained	first_bin	last_bin
+chr1	10000	11000	insulation	A1	A2	True		
+chr1	20000	21000	insulation	A1	A2	True		
+chr1	30000	31000	insulation	A1	A2	True		
+chr1	40000	41000	insulation	A1	A2	True		
+chr1	45000	46000	insulation	A1	A2	False		
+chr1	10000	11000	insulation	A1	B1	True		
+chr1	20000	21000	insulation	A1	B1	True		
+chr1	30000	31000	insulation	A1	B1	False		
+chr1	40000	41000	insulation	A1	B1	False		
+chr1	45000	46000	insulation	A1	B1	False		
+chr1	10000	11000	insulation	A1	B2	True		
+chr1	20000	21000	insulation	A1	B2	True		
+chr1	30000	31000	insulation	A1	B2	False		
+chr1	40000	41000	insulation	A1	B2	False		
+chr1	45000	46000	insulation	A1	B2	False		
+chr1	10000	11000	insulation	A2	A1	True		
+chr1	20000	21000	insulation	A2	A1	True		
+chr1	30000	31000	insulation	A2	A1	True		
+chr1	40000	41000	insulation	A2	A1	True		
+chr1	10000	11000	insulation	A2	B1	True		
+chr1	20000	21000	insulation	A2	B1	True		
+chr1	30000	31000	insulation	A2	B1	False		
+chr1	40000	41000	insulation	A2	B1	False		
+chr1	10000	11000	insulation	A2	B2	True		
+chr1	20000	21000	insulation	A2	B2	True		
+chr1	30000	31000	insulation	A2	B2	False		
+chr1	40000	41000	insulation	A2	B2	False		
+chr1	10000	11000	insulation	B1	A1	True		
+chr1	20000	21000	insulation	B1	A1	True		
+chr1	50000	51000	insulation	B1	A1	False		
+chr1	10000	11000	insulation	B1	A2	True		
+chr1	20000	21000	insulation	B1	A2	True		
+chr1	50000	51000	insulation	B1	A2	False		
+chr1	10000	11000	insulation	B1	B2	True		
+chr1	20000	21000	insulation	B1	B2	True		
+chr1	50000	51000	insulation	B1	B2	True		
+chr1	10000	11000	insulation	B2	A1	True		
+chr1	20000	21000	insulation	B2	A1	True		
+chr1	50000	51000	insulation	B2	A1	False		
+chr1	10000	11000	insulation	B2	A2	True		
+chr1	20000	21000	insulation	B2	A2	True		
+chr1	50000	51000	insulation	B2	A2	False		
+chr1	10000	11000	insulation	B2	B1	True		
+chr1	20000	21000	insulation	B2	B1	True		
+chr1	50000	51000	insulation	B2	B1	True		
+chr1	25000	26000	dihmm_domains	A1	A2	True	20000	29000
+chr1	40000	41000	dihmm_domains	A1	A2	True	40000	40000
+chr1	25000	26000	dihmm_domains	A1	B1	True	20000	29000
+chr1	40000	41000	dihmm_domains	A1	B1	False	40000	40000
+chr1	25000	26000	dihmm_domains	A1	B2	True	20000	29000
+chr1	40000	41000	dihmm_domains	A1	B2	False	40000	40000
+chr1	25000	26000	dihmm_domains	A2	A1	True	21000	29000
+chr1	40000	41000	dihmm_domains	A2	A1	True	40000	40000
+chr1	25000	26000	dihmm_domains	A2	B1	True	21000	29000
+chr1	40000	41000	dihmm_domains	A2	B1	False	40000	40000
+chr1	25000	26000	dihmm_domains	A2	B2	True	21000	29000
+chr1	40000	41000	dihmm_domains	A2	B2	False	40000	40000
+chr1	31000	32000	dihmm_domains	B1	A1	True	31000	31000
+chr1	43000	44000	dihmm_domains	B1	A1	False	43000	43000
+chr1	31000	32000	dihmm_domains	B1	A2	True	31000	31000
+chr1	43000	44000	dihmm_domains	B1	A2	False	43000	43000
+chr1	31000	32000	dihmm_domains	B1	B2	True	31000	31000
+chr1	43000	44000	dihmm_domains	B1	B2	True	43000	43000
+chr1	31000	32000	dihmm_domains	B2	A1	True	31000	31000
+chr1	43000	44000	dihmm_domains	B2	A1	False	43000	43000
+chr1	31000	32000	dihmm_domains	B2	A2	True	31000	31000
+chr1	43000	44000	dihmm_domains	B2	A2	False	43000	43000
+chr1	31000	32000	dihmm_domains	B2	B1	True	31000	31000
+chr1	43000	44000	dihmm_domains	B2	B1	True	43000	43000

@@ -1,0 +1,7 @@
+sample	condition	against	n	median_r	min_r	max_r
+ctrl1	ctrl	ctrl	1	0.9945449624	0.9945449624	0.9945449624
+ctrl1	ctrl	kd	0			
+ctrl2	ctrl	ctrl	1	0.9945449624	0.9945449624	0.9945449624
+ctrl2	ctrl	kd	0			
+kd1	kd	ctrl	0			
+kd1	kd	kd	0			

@@ -1,0 +1,72 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "score",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,chrom=chr3,end=54000,mask=common,start=38000,stretch=chr3:38000-54000",
+     2.584530583
+    ],
+    [
+     "job=job,chrom=chr2,end=20000,mask=common,start=12000,stretch=chr2:12000-20000",
+     0.4985933682
+    ],
+    [
+     "job=job,chrom=chr1,end=118000,mask=common,start=112000,stretch=chr1:112000-118000",
+     0.4373550731
+    ],
+    [
+     "job=job,chrom=chr2,end=102000,mask=common,start=98000,stretch=chr2:98000-102000",
+     0.4143050161
+    ],
+    [
+     "job=job,chrom=chr2,end=66000,mask=common,start=62000,stretch=chr2:62000-66000",
+     0.3382170575
+    ]
+   ]
+  },
+  {
+   "base": "score",
+   "basis": [
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "reading (one map's strongest window, or the change between conditions)",
+   "name": "top_trans_oe",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=wt,sample=wt_r1,top_window=chr3:0-2000",
+     1.21609191
+    ],
+    [
+     "condition=wt,sample=wt_r2,top_window=chr3:94000-96000",
+     1.205513297
+    ],
+    [
+     "condition=mut,sample=mut_r1,top_window=chr2:62000-64000",
+     1.24073323
+    ],
+    [
+     "condition=mut,sample=mut_r2,top_window=chr1:114000-116000",
+     1.263623221
+    ]
+   ]
+  }
+ ]
+}

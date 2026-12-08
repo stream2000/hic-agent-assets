@@ -1,0 +1,209 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "enrichment",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "class_name=X,contact=cis",
+     2.103505513214166
+    ],
+    [
+     "class_name=X,contact=trans",
+     2.164269056730265
+    ]
+   ]
+  },
+  {
+   "base": "enrichment",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "map-expected background or class-outside background",
+   "name": "within_oe",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=X,contact=cis",
+     2.236288070678711
+    ],
+    [
+     "class_name=X,contact=trans",
+     2.3257691519601003
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "with_other_oe",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=X,contact=cis",
+     1.063124416185462
+    ],
+    [
+     "class_name=X,contact=trans",
+     1.0746210803724314
+    ]
+   ]
+  },
+  {
+   "base": "enrichment",
+   "basis": [
+    "end_matched_pixel_share 1; end_band_bin_share 0.182",
+    "end_matched_pixel_share 1; end_band_bin_share 0.182"
+   ],
+   "differs_by": "all class-outside pixels or the same end-distance bands",
+   "name": "enrichment_end_matched",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=X,contact=cis",
+     2.041986341087344
+    ],
+    [
+     "class_name=X,contact=trans",
+     2.1542195230318866
+    ]
+   ]
+  },
+  {
+   "base": "enrichment",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "all class-outside pixels or the same centromere-distance bands",
+   "name": "enrichment_centromere_matched",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=X,contact=cis",
+     ""
+    ],
+    [
+     "class_name=X,contact=trans",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "enrichment",
+   "basis": [],
+   "differs_by": "all class-outside pixels or matched strata",
+   "name": "enrichment_strata_matched",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "enrichment",
+   "basis": [],
+   "differs_by": "class bins near chromosome ends and centromeres kept or left out",
+   "name": "enrichment_interior",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "expected_self_share",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=X,contact=cis",
+     0.18209445645697397
+    ],
+    [
+     "class_name=X,contact=trans",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "enrichment",
+   "basis": [
+    "n_bins_own_pixels 14",
+    "n_bins_own_pixels 14"
+   ],
+   "differs_by": "pixels read (common or this map\u2019s own)",
+   "name": "enrichment_own_pixels",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=X,contact=cis",
+     2.0732849039367385
+    ],
+    [
+     "class_name=X,contact=trans",
+     2.079817997865798
+    ]
+   ]
+  },
+  {
+   "base": "within_oe",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "pixels read (common or this map\u2019s own)",
+   "name": "within_oe_own_pixels",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "class_name=X,contact=cis",
+     2.1475337437220983
+    ],
+    [
+     "class_name=X,contact=trans",
+     2.150618489583333
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "null_mean",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "at": "",
+   "base": "enrichment",
+   "differs_by": "ends_bp (the values in ends_by_width.tsv, column ends_bp)",
+   "name": "enrichment across ends_bp",
+   "other_sign": {},
+   "role": "across",
+   "rows": []
+  }
+ ]
+}

@@ -1,0 +1,27 @@
+{
+ "axis_match": {
+  "why_not": "fewer than two tracks carry their leading vectors (E1_raw, E2_raw, ...) and their region column"
+ },
+ "bins_all": 900,
+ "bins_any": 900,
+ "consensus_single_sample_conditions": [
+  "ctrl",
+  "treat"
+ ],
+ "linkage": "complete",
+ "method": "pearson",
+ "on_these_data": [
+  "t1 vs c1N on split halves: 60 of 300 bins switch the same way on both halves (A->B 34, B->A 26) against 12 by chance (two halves switching independently within the reference class, n x p1 x p2 per direction: A->B 7 of 155 bins A on both reference halves, B->A 5 of 145; switched on each half 20.0%, 20.0%), 4.95 times chance on 1 chromosomes, too few for a chromosome-block interval: whether it is above chance cannot be told; own sign disagreement between halves c1N 0.0%, t1 0.0%",
+  "treat vs ctrl: the condition means differ in sign in 20.0% of bins; fewer than two ctrl samples of other units read the samples' own variation, so a split-half floor (compartment_split_half) is the only floor for this share"
+ ],
+ "reference_condition": "ctrl",
+ "reference_samples": [
+  "c1N"
+ ],
+ "samples": [
+  "c1N",
+  "t1"
+ ],
+ "seconds": 0.16,
+ "window": null
+}

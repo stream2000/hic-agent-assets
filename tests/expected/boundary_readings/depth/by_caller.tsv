@@ -1,0 +1,7 @@
+calling_sample	sample	condition	n_calls	n_positions	median_depth	mean_depth	median_local_depth	median_flank_level	n_selected_high	n_selected_low	n_selected_on_read	n_selected_unknown	selected_on_read_mixed
+A1	A2	A	2	2	0.8	0.8	0.8	0	0	0	0	0	0
+A1	B1	B	2	2	0.5	0.5	1	0.5	0	0	0	0	0
+A1	B2	B	2	2	0.5	0.5	1	0.5	0	0	0	0	0
+A2	A1	A	2	2	0.8	0.8	0.8	0	0	0	0	0	0
+A2	B1	B	2	2	0.5	0.5	1	0.5	0	0	0	0	0
+A2	B2	B	2	2	0.5	0.5	1	0.5	0	0	0	0	0

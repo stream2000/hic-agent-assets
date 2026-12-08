@@ -1,0 +1,62 @@
+name: class_contact_change
+title: Contact change between conditions by A/B class pair
+keywords: [compartments]
+question: 'How contacts within A, within B and between A and B change between two conditions: each map''s mean observed over expected in A-A, B-B and A-B pixels, and the fold change of the conditions'' mean maps.'
+not_for: 'Segregation within one map (compartment_strength) or contacts between other classes of intervals (interval_class_contacts).'
+says: >-
+  How contacts between and within compartment classes change between two conditions, under one or more fixed class
+  tracks: per map, the mean observed/expected (each map over its own per-diagonal mean, so depth and distance decay do
+  not enter) of its A-A, B-B and A-B pixels and (AA + BB) / (2 AB), genome-wide and per chromosome; and the per-pixel
+  log2 fold change of the conditions' mean O/E maps by class pair, with a figure of one chromosome.
+read_first:
+  - 'The classes decide which pixels are A-A, B-B or A-B: read the change under the reference''s classes and under the condition''s classes side by side; a change that holds under only one set comes from where the classes differ.'
+  - 'Mean O/E over all cis distances is dominated by the many long-distance pixels, and copy-number changes along a chromosome are not removed.'
+per: group
+recipe: class_contacts.py
+image: custardpy-3.6.1
+inputs:
+  maps: the samples' balanced maps (built from `samples` and `resolution`)
+  classes: '{name: track} one or more class tracks (compartment_baseline results or E1 tables)'
+outputs:
+  blocks: {file: blocks.tsv, columns: {classes_from: class track, block: A-A / B-B / A-B, mean_log2fc: mean log2 fold change over the block's pixels, fraction_up: fraction of pixels with log2FC > 0}}
+  per_sample: {file: per_sample.tsv, columns: {A-A_OE: mean O/E of A-A pixels, A-B_OE: A-B, B-B_OE: B-B, segregation_ratio: (AA + BB) / (2 AB)}}
+  per_sample_by_chrom: {file: per_sample_by_chrom.tsv}
+  parts: {file: parts.tsv, columns: {part: 'selected autosomes or one sex chromosome (phased copies separate)', segregation_ratio: per-sample segregation, A-A_n/B-B_n/A-B_n: valid corner pixels}}
+summary: {table: per_sample, columns: [classes_from, A-A_OE, B-B_OE, A-B_OE, segregation_ratio]}
+readings:
+  main: {column: A-A_OE, table: per_sample, answers: 'per map and class track (classes_from), the mean O/E of the A-A pixels: how much contact the A-A pairs hold in that map over its own per-diagonal mean (a map''s value; the units of a comparison). The classes are a fork the data do not settle: a direction that holds under the reference''s and the condition''s class tracks does not rest on the class choice'}
+  also:
+    - {column: B-B_OE, table: per_sample, answers: 'the same of the B-B pixels'}
+    - {column: A-B_OE, table: per_sample, answers: 'the same of the A-B pixels'}
+  beside:
+    - {column: mean_log2fc, table: blocks, answers: 'the mean over a block''s pixels of the log2 fold change of the two conditions'' mean O/E maps (the figure''s values): every pixel weighs alike, so the many sparse long-distance pixels and their noise lead it, and its sign can differ from the per-map means; pooled maps, no unit', differs_by: 'statistic: per-pixel log fold change of pooled maps'}
+    - {column: fraction_up, table: blocks, answers: 'the share of the block''s pixels with log2FC > 0: whether the mean follows most pixels or a few'}
+cost: {cores: 8, minutes_per_group: 1}
+parameters:
+  resolution: {default: 100000, type: int, level: question, source: 'the common compartment layer, as compartment_eigenvector'}
+  chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: as compartment_eigenvector}
+  plot_chrom: {default: first, type: str, level: question, source: 'a display choice: first = the first chosen chromosome; name the one the question asks for (the numbers cover every chosen chromosome)'}
+  reference: {default: null, type: str, level: question, source: the caller's reference condition}
+  condition: {default: null, type: str, level: question, source: the caller's compared condition}
+  weight: {default: weight, type: str, level: convention, source: stored ICE weights}
+  balance_scope:
+    default: stored
+    choices: [stored, cis-only]
+    level: convention
+    source: >-
+      stored: the map's stored ICE weights (cooler balance; Imakaev et al. 2012), recovered once per map by hicrun
+      (map_weights) when unusable or unconverged: with the recorded settings; then genome-wide with the contigs outside
+      the nuclear chromosomes masked and up to 1000 iterations; then per chromosome (cooler balance --cis-only). The
+      run log entry names each recovered map and the scope read
+    alternatives: {cis-only: 'per-chromosome ICE for every map (cooler balance --cis-only). hicrun sets it for every map of a call when one map has only cis-only weights, so that the compared maps share one balancing; the run log entry says so'}
+  ignore_diags: {default: null, type: int_or_null, level: convention, source: 'null = the ignore_diags the maps were balanced with'}
+  class_column:
+    default: E1
+    type: str
+    level: convention
+    source: compartment_baseline output
+    decision: 'Which classes decide the A-A, B-B and A-B pixels is set by the classes input: a fork the data do not settle. Under one condition''s classes a change can come from where the classes of the two conditions differ; give the reference''s and the condition''s class tracks together (classes={name: track}), and a track pooled over both where possible, and read a direction that holds under each (classes_from rows) as the reading; say which track a claim uses.'
+limits:
+  - The condition means weight every map the same; a deep and a shallow map count alike.
+sources:
+  - Johnstone S.E. et al. 2020, Cell 182:1474-1489, Fig. 2C and S4 (chr1 tumour/normal log2 fold change read with normal and tumour classes)

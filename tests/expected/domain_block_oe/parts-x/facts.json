@@ -1,0 +1,34 @@
+{
+ "bin_size": 1000,
+ "choices": {
+  "selected_on": {
+   "chosen": {
+    "unknown": 6
+   },
+   "means": "it is not known on which maps these domains were selected (no selected_on column, or unknown in it): give selected_on= (the labels of the maps they were called or chosen on, ;-joined, :low for chosen low, the component maps of a pooled map; none for a set chosen on no map read here)",
+   "of": 6,
+   "unit": "domains",
+   "value": "auto"
+  }
+ },
+ "chromosome_names": "as given",
+ "chroms": [
+  "chr1",
+  "chrX"
+ ],
+ "domains_kind": "intervals",
+ "domains_source": "the given intervals",
+ "ignore_diags": 2,
+ "inside_over_between_undefined": "",
+ "n_dropped_crossing": 0,
+ "n_regions": 2,
+ "neighbours": "consecutive domains in start order within one view region; 0 neighbour pairs with a gap between them",
+ "nested": false,
+ "on_these_data": "the main reading weighs each distance by the smaller of its two pixel pair counts: 0 of its weight lies at 2 Mb and more, and half of it at 0.026 Mb and more (weight_share in by_distance.tsv)",
+ "seconds": 0.08,
+ "selected_on_from": "not known: the domains table has no selected_on column",
+ "selected_on_read": "not known for any of 6 domains",
+ "tool": "cooler 0.9.3 pixels read once per chromosome; cis expected as cooltools expected_cis (chrom view, balanced.avg, smooth off; _domains.diagonal_expected); O/E per distance inside and between (_domains.matched_sums) and per domain (_domains.block_oe); domain_score with scipy.sparse (_domains.incident_sums)",
+ "view": "chrom",
+ "weight": "weight"
+}

@@ -1,0 +1,3 @@
+branch	sample_a	sample_b	chrom	scc	chrom_length	not_evaluable	left_out
+main	a	b	chr1	1	24000		
+main	a	b	ALL	1	24000		

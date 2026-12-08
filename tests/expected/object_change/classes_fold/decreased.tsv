@@ -1,0 +1,14 @@
+chrom1	start1	end1	chrom2	start2	end2	condition	selected_on	reference_count	condition_count	n_reference_units	n_condition_units	ratio_log2	change	change_difference	change_log2_ratio	change_scale	rank_change	rank_abs_change	change_sign	fold_call	called_by
+chr1	2000	3000	chr1	8000	9000	KO	WT_u1;WT_u2;KO_u1;KO_u2;KO_u1:low	87	20	1	1	-1.933808892	-1.933808892	-248.8006723	-1.933808892	log2_ratio	5	5	decreased	decreased	fold
+chr1	5000	6000	chr1	11000	12000	KO	WT_u1;WT_u2;KO_u1;KO_u2;KO_u1:low	106	20	1	1	-2.217307401	-2.217307401	-321.9133081	-2.217307401	log2_ratio	2	2	decreased	decreased	fold
+chr1	14000	15000	chr1	20000	21000	KO	WT_u1;WT_u2;KO_u1;KO_u2;KO_u1:low	88	20	1	1	-1.95020333	-1.95020333	-252.6487058	-1.95020333	log2_ratio	4	4	decreased	decreased	fold
+chr1	17000	18000	chr1	23000	24000	KO	WT_u1;WT_u2;KO_u1;KO_u2;KO_u1:low	75	27	1	1	-1.297194811	-1.297194811	-172.5318872	-1.297194811	log2_ratio	10	10	decreased	decreased	fold
+chr1	20000	21000	chr1	26000	27000	KO	WT_u1;WT_u2;KO_u1;KO_u2;KO_u1:low	128	22	1	1	-2.353921238	-2.353921238	-397.9722204	-2.353921238	log2_ratio	1	1	decreased	decreased	fold
+chr1	23000	24000	chr1	29000	30000	KO	WT_u1;WT_u2;KO_u1;KO_u2;KO_u1:low	84	33	1	1	-1.174940031	-1.174940031	-181.3707167	-1.174940031	log2_ratio	12	12	decreased	decreased	fold
+chr1	26000	27000	chr1	32000	33000	KO	WT_u1;WT_u2;KO_u1;KO_u2;KO_u1:low	75	32	1	1	-1.056186711	-1.056186711	-151.0373274	-1.056186711	log2_ratio	13	13	decreased	decreased	fold
+chr1	29000	30000	chr1	35000	36000	KO	WT_u1;WT_u2;KO_u1;KO_u2;KO_u1:low	68	22	1	1	-1.446328772	-1.446328772	-167.0902127	-1.446328772	log2_ratio	9	9	decreased	decreased	fold
+chr1	32000	33000	chr1	38000	39000	KO	WT_u1;WT_u2;KO_u1;KO_u2;KO_u1:low	80	21	1	1	-1.744801908	-1.744801908	-217.5655261	-1.744801908	log2_ratio	7	7	decreased	decreased	fold
+chr1	35000	36000	chr1	41000	42000	KO	WT_u1;WT_u2;KO_u1;KO_u2;KO_u1:low	108	28	1	1	-1.768811003	-1.768811003	-295.2180795	-1.768811003	log2_ratio	6	6	decreased	decreased	fold
+chr1	38000	39000	chr1	44000	45000	KO	WT_u1;WT_u2;KO_u1;KO_u2;KO_u1:low	98	29	1	1	-1.579558555	-1.579558555	-252.4388329	-1.579558555	log2_ratio	8	8	decreased	decreased	fold
+chr1	44000	45000	chr1	50000	51000	KO	WT_u1;WT_u2;KO_u1;KO_u2;KO_u1:low	85	33	1	1	-1.191913109	-1.191913109	-185.2187501	-1.191913109	log2_ratio	11	11	decreased	decreased	fold
+chr1	47000	48000	chr1	53000	54000	KO	WT_u1;WT_u2;KO_u1;KO_u2;KO_u1:low	81	17	1	1	-2.059594922	-2.059594922	-238.6092074	-2.059594922	log2_ratio	3	3	decreased	decreased	fold

@@ -1,0 +1,13 @@
+{
+ "condition_replicates": 1,
+ "event_rows": 1983,
+ "event_selection": "every row of events",
+ "events": 1983,
+ "intervals_with_x": 240,
+ "n_intervals": 240,
+ "other_scale": "log2_ratio",
+ "reference_replicates": 1,
+ "seconds": 2.05,
+ "tool": "bedtools 2.31.0 coverage",
+ "x_column": "change"
+}

@@ -1,0 +1,40 @@
+{
+ "bin_size": 10000,
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "distance_bp": 500000,
+ "not_computed": "bins within distance/resolution bins of a chromosome end, and bins whose square holds a masked (NaN) pixel, have no score (CustardPy writes 0 there; the chromosome mean the score is divided by includes those zeros, as in the script)",
+ "per_chrom": {
+  "chr1": {
+   "bins": 260,
+   "boundaries": 0,
+   "domains": 0,
+   "evaluable": 109
+  },
+  "chr2": {
+   "bins": 220,
+   "boundaries": 0,
+   "domains": 0,
+   "evaluable": 79
+  }
+ },
+ "rpm_total": 10000000,
+ "scales_bp": [
+  100000,
+  200000,
+  300000,
+  400000,
+  500000,
+  600000,
+  700000,
+  800000,
+  900000,
+  1000000
+ ],
+ "seconds": 0.15,
+ "threshold": 0.7,
+ "tool": "custardpy 0.9.2 InsulationScore.calceach / MultiInsulationScore (1 Mb, step 100 kb), getBoundaryfromInsulationScore, bedtools complement -L (CustardPy 3.6.1 makeInsulationScore.sh), ported unchanged to read a cooler",
+ "weight": "weight"
+}

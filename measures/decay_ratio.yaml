@@ -1,0 +1,68 @@
+name: decay_ratio
+title: Raw P(s) per log distance bin and cis share per distance band
+keywords: [contact_decay]
+question: 'What share of each map''s cis contacts falls in each distance band, how far its contacts reach (the distances within which a quarter, half, three quarters of them lie), and its raw P(s) per distance bin, to compare conditions.'
+not_for: 'Local against distal contacts per bin along the genome: distal_local_ratio, open_chromatin_index.'
+says: >-
+  Per sample, P(s) pools raw counts in each log bin over the selected chromosomes, divided by the sample's
+  raw cis total and the valid pixels in that log bin. Band shares use raw cis counts and keep balanced
+  shares in the output tables. The distance quantiles start at one bin apart and read how far cis contacts
+  reach. The ratio between conditions is hic.compare's, over replicates.
+read_first:
+  - 'Shares of one total: a rise at one distance is a fall elsewhere, and a change of the trans share moves the cis total; read bins and bands together.'
+per: sample
+recipe: decay_ratio.py
+image: custardpy-3.6.1
+inputs: {map: the sample's map (raw counts; bins without a weight are left out)}
+outputs:
+  bins: {file: bins.tsv, columns: {logbin: floor(bins_per_decade log10 s), low_bp/high_bp: bin edges, probability: 'pooled raw contacts / pooled raw cis total / valid pixels (all possible pixels with weight NONE)'}}
+  chroms_bins: {file: chroms_bins.tsv, columns: {chrom: chromosome, probability: raw contacts / chromosome cis total / possible pixels}}
+  shares: {file: shares.tsv, columns: {low_bp/high_bp: the band, fraction: raw contacts in the band / raw cis total, balanced_fraction: the same on balanced contacts, n_distances: diagonals in the band}}
+  chroms_shares: {file: chroms_shares.tsv}
+  chroms_quantiles: {file: chroms_quantiles.tsv, columns: {chrom: chromosome, distance_q25/distance_q50/distance_q75: 'the distance quantiles from one bin apart within the chromosome (one row per sample and chromosome: a table for compare pair_by=chrom)'}}
+  parts: {file: parts.tsv, id_columns: [part], columns: {part: 'autosomes, a sex chromosome or other contigs', chroms: its chromosomes, share_1/share_2: raw cis band shares within the part, distance_q50: median separation within the part, quantiles_from_bp: first bin separation included, cis_per_mb_vs_autosomes: 'raw cis contacts per Mb relative to autosomes, using the same weight mask and diagonals as the shares'}}
+  summary: {file: summary.tsv}
+summary: {table: summary, columns: [share_1, band_1, share_2, band_2, balanced_share_1, balanced_share_2, distance_q25, distance_q50, distance_q75, n_bins, quantiles_from_bp]}
+readings:
+  main: {column: share_1, answers: 'the share of the raw cis contacts in band_1, compared over replicates (hic.compare); share_2 is another band of the same total, read with it. Balanced P(s) is decay_curve'}
+  beside:
+    - {column: share_1, table: parts, where: {part: autosomes}, differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the raw cis share of band_1 within autosomes'}
+  also:
+    - {column: share_2, answers: 'the share of the raw cis contacts in band_2, read with share_1'}
+    - {column: distance_q50, basis: [quantiles_from_bp], answers: 'the distance within which half of the raw cis contacts between bins at least one bin apart lie. quantiles_from_bp is the start in bin separations, and also gives the resolution in bp. The quantiles move with that start and with resolution. Read maps at one resolution and report the start'}
+    - {column: share_1, table: parts, where: {part: ['*X*', '*x*', '*Z*', '*z*']}, basis: [cis_per_mb_vs_autosomes], answers: 'the raw cis share in band_1 within X or Z'}
+    - {column: share_2, table: parts, where: {part: ['*X*', '*x*', '*Z*', '*z*']}, basis: [cis_per_mb_vs_autosomes], answers: 'the raw cis share in band_2 within X or Z'}
+    - {column: distance_q50, table: parts, where: {part: ['*X*', '*x*', '*Z*', '*z*']}, basis: [quantiles_from_bp, cis_per_mb_vs_autosomes], answers: 'the median raw cis bin separation within X or Z'}
+cost: {cores: 2, minutes_per_sample_100kb: 1}
+parameters:
+  resolution: {default: 10000, type: int, level: question, source: 'as decay_slope: the lowest distance should be about 10 bins or more'}
+  chroms:
+    default: all_nuclear
+    choices: [all, autosomes, autosomes+X, all_nuclear]
+    level: question
+    source: 'every nuclear chromosome (no Y, W, M or unplaced contigs)'
+    decision: 'X is read with the autosomes. Its share of a map varies with sex, cell type and an inactive X, so where the selected chromosomes hold X the pooled readings are also given for the autosomes and for X apart (parts.tsv). The autosome row reads the comparison without X. The X rows show its cis contacts per Mb relative to autosomes in the same counting mask.'
+  weight:
+    default: weight
+    type: str
+    level: convention
+    source: 'cooltools expected_cis on the stored weights counts raw pixels where both bins have a weight and records n_valid and n_total.'
+    alternatives: {NONE: 'raw counts over all possible pixels'}
+  bins_per_decade: {default: 10, type: int, level: locked, source: 'cooltools 0.7.0 logbin_expected default spacing; edges floor(10 log10 s), the same for every sample'}
+  ratio_range:
+    default: [100000, 10000000]
+    type: list
+    level: question
+    source: 'library: the distances whose log bins are reported, 100 kb-10 Mb; set it for shorter or longer distances'
+  slope_ranges:
+    default: [[100000, 1000000], [1000000, 10000000]]
+    type: list
+    level: question
+    source: 'library: decay_slope''s library ranges (the loop and compartment scales of mammalian maps; its auto cuts them at the chromosome-length tail); on short chromosomes set bands inside their lengths'
+limits:
+  - The quantile start is a separation between bin indices. Read-pair distances can vary within a bin pair.
+  - Raw counts carry each sample's own biases; the division by the sample's cis total makes samples of different depth comparable.
+sources:
+  - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (contact probability versus distance)
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools expected_cis)
+reference: 'In custardpy-3.6.1, direct pixel sums for the raw log bins, raw and balanced band shares, cumulative-distance quantiles and chromosome parts, with pooled P(s) also checked against cooltools 0.7.0.'

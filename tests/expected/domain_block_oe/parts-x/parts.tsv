@@ -1,0 +1,3 @@
+part	chroms	inside_over_between	n_pairs_inside	n_pairs_between	n_domains	domain_score	why_empty
+autosomes	chr1	0.7958237457	2799	2871	4	0.2889302817	
+chrX	chrX	1.048153623	1461	1235	2	0.4515258122	

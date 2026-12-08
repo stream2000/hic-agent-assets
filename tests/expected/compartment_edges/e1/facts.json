@@ -1,0 +1,14 @@
+{
+ "chromosomes": 1,
+ "condition_track": true,
+ "edges": 2,
+ "junctions": 7,
+ "near_bp": 0,
+ "null_draws": 50,
+ "objects_left_out": {
+  "a": 1
+ },
+ "seconds": 0.12,
+ "track_bin_bp": 1000,
+ "track_bins_classified": 9
+}

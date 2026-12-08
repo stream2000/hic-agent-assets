@@ -1,0 +1,31 @@
+{
+ "conditions": [
+  "KO"
+ ],
+ "key": [
+  "chrom",
+  "start",
+  "end"
+ ],
+ "mode": "tables",
+ "on_these_data": [
+  "KO against WT: no count test from tables= (objects= on raw-count maps with two units a side tests each object); counting noise not given: tables= holds no counts."
+ ],
+ "reference_condition": "WT",
+ "samples": [
+  "w1",
+  "k1"
+ ],
+ "seconds": 0.06,
+ "stratum_field": "auto",
+ "table": "the result's first table",
+ "units": {
+  "KO": [
+   "k1"
+  ],
+  "WT": [
+   "w1"
+  ]
+ },
+ "value": "domain_score"
+}

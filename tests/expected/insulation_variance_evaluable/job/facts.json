@@ -1,0 +1,9 @@
+{
+ "bins": 400,
+ "bins_not_evaluable": 40,
+ "ddof": 0,
+ "definition": "cooltools log2 insulation scores of the track's evaluable bins, every analysed chromosome pooled: residual_iqr = IQR of each score minus the centred mean over 2001000 bp (at least half of it evaluable); iqr = IQR of the scores; variance with ddof 0; bins outside the track's evaluable mask are left out",
+ "seconds": 0.05,
+ "slow_window_bp": 2001000,
+ "window_bp": 10000
+}

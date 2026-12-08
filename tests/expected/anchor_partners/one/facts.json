@@ -1,0 +1,19 @@
+{
+ "anchors": [
+  "a1",
+  "a2",
+  "a3"
+ ],
+ "background_bp": 1000000,
+ "bin_size": 1000,
+ "chroms": [
+  "chr1",
+  "chr2",
+  "chr3"
+ ],
+ "mask": "common",
+ "seconds": 2.78,
+ "tool": "cooltools 0.7.0 expected_trans, cooler matrix fetch",
+ "weight": "weight",
+ "window_bp": 2000
+}

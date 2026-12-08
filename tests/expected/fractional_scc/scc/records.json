@@ -1,0 +1,30 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "scc rows branch=depth, chrom=ALL",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "scc rows branch=main, chrom=ALL",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,sample_a=a,sample_b=b",
+     1.0
+    ]
+   ]
+  }
+ ]
+}

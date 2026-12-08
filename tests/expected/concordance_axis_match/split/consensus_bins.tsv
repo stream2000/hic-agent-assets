@@ -1,0 +1,301 @@
+chrom	start	end	class_ctrl	mean_E1_ctrl	class_kd	mean_E1_kd	part	primary_part
+chr1	0	1000	mixed	-0.00108021	A	0.0258443	autosomes	True
+chr1	1000	2000	A	0.173762	A	0.16331	autosomes	True
+chr1	2000	3000	A	0.317967	A	0.337211	autosomes	True
+chr1	3000	4000	A	0.38458	A	0.407503	autosomes	True
+chr1	4000	5000	A	0.498873	A	0.495187	autosomes	True
+chr1	5000	6000	A	0.648698	A	0.605863	autosomes	True
+chr1	6000	7000	A	0.739491	A	0.796832	autosomes	True
+chr1	7000	8000	A	0.796861	A	0.846844	autosomes	True
+chr1	8000	9000	A	0.892798	A	0.927132	autosomes	True
+chr1	9000	10000	A	1.01319	A	0.919003	autosomes	True
+chr1	10000	11000	A	0.977991	A	0.996963	autosomes	True
+chr1	11000	12000	A	0.998454	A	1.01095	autosomes	True
+chr1	12000	13000	A	1.05055	A	1.02056	autosomes	True
+chr1	13000	14000	A	0.965562	A	0.886201	autosomes	True
+chr1	14000	15000	A	0.826407	A	0.870938	autosomes	True
+chr1	15000	16000	A	0.87426	A	0.927247	autosomes	True
+chr1	16000	17000	A	0.755128	A	0.735499	autosomes	True
+chr1	17000	18000	A	0.697352	A	0.649926	autosomes	True
+chr1	18000	19000	A	0.508644	A	0.519851	autosomes	True
+chr1	19000	20000	A	0.415016	A	0.339585	autosomes	True
+chr1	20000	21000	A	0.260634	A	0.226843	autosomes	True
+chr1	21000	22000	A	0.207622	A	0.159655	autosomes	True
+chr1	22000	23000	mixed	0.0225534	B	-0.0348687	autosomes	True
+chr1	23000	24000	B	-0.104686	B	-0.0422665	autosomes	True
+chr1	24000	25000	B	-0.307573	B	-0.357965	autosomes	True
+chr1	25000	26000	B	-0.473518	B	-0.513839	autosomes	True
+chr1	26000	27000	B	-0.543565	B	-0.561496	autosomes	True
+chr1	27000	28000	B	-0.664867	B	-0.71651	autosomes	True
+chr1	28000	29000	B	-0.754208	B	-0.687769	autosomes	True
+chr1	29000	30000	B	-0.778795	B	-0.863465	autosomes	True
+chr1	30000	31000	B	-0.900576	B	-0.884529	autosomes	True
+chr1	31000	32000	B	-0.97096	B	-1.03092	autosomes	True
+chr1	32000	33000	B	-0.974599	B	-0.957046	autosomes	True
+chr1	33000	34000	B	-0.967492	B	-0.968319	autosomes	True
+chr1	34000	35000	B	-0.995387	B	-0.927873	autosomes	True
+chr1	35000	36000	B	-0.961305	B	-0.94827	autosomes	True
+chr1	36000	37000	B	-0.914089	B	-0.883294	autosomes	True
+chr1	37000	38000	B	-0.841058	B	-0.832128	autosomes	True
+chr1	38000	39000	B	-0.730483	B	-0.708487	autosomes	True
+chr1	39000	40000	B	-0.621061	B	-0.674203	autosomes	True
+chr1	40000	41000	B	-0.554668	B	-0.511895	autosomes	True
+chr1	41000	42000	B	-0.413951	B	-0.442164	autosomes	True
+chr1	42000	43000	B	-0.304934	B	-0.244538	autosomes	True
+chr1	43000	44000	B	-0.190232	B	-0.154182	autosomes	True
+chr1	44000	45000	mixed	-0.00877773	B	-0.030429	autosomes	True
+chr1	45000	46000	A	0.101731	A	0.110466	autosomes	True
+chr1	46000	47000	A	0.282941	A	0.357331	autosomes	True
+chr1	47000	48000	A	0.371409	A	0.339473	autosomes	True
+chr1	48000	49000	A	0.576817	A	0.46832	autosomes	True
+chr1	49000	50000	A	0.684518	A	0.688332	autosomes	True
+chr1	50000	51000	A	0.688046	A	0.707318	autosomes	True
+chr1	51000	52000	A	0.875362	A	0.819012	autosomes	True
+chr1	52000	53000	A	0.837729	A	0.885679	autosomes	True
+chr1	53000	54000	A	1.01309	A	1.07381	autosomes	True
+chr1	54000	55000	A	1.02181	A	0.956093	autosomes	True
+chr1	55000	56000	A	0.965333	A	0.963378	autosomes	True
+chr1	56000	57000	A	0.990793	A	0.969392	autosomes	True
+chr1	57000	58000	A	0.939753	A	0.969661	autosomes	True
+chr1	58000	59000	A	0.962127	A	0.93281	autosomes	True
+chr1	59000	60000	A	0.770615	A	0.765414	autosomes	True
+chr1	60000	61000	A	0.743647	A	0.775413	autosomes	True
+chr1	61000	62000	A	0.577429	A	0.749517	autosomes	True
+chr1	62000	63000	A	0.563789	A	0.447939	autosomes	True
+chr1	63000	64000	A	0.498595	A	0.440602	autosomes	True
+chr1	64000	65000	A	0.325575	A	0.316371	autosomes	True
+chr1	65000	66000	A	0.155996	A	0.146057	autosomes	True
+chr1	66000	67000	A	0.00818033	B	-0.0138709	autosomes	True
+chr1	67000	68000	B	-0.187427	B	-0.264168	autosomes	True
+chr1	68000	69000	B	-0.248686	B	-0.225765	autosomes	True
+chr1	69000	70000	B	-0.429212	B	-0.435519	autosomes	True
+chr1	70000	71000	B	-0.562334	B	-0.554611	autosomes	True
+chr1	71000	72000	B	-0.697936	B	-0.596846	autosomes	True
+chr1	72000	73000	B	-0.793242	B	-0.875755	autosomes	True
+chr1	73000	74000	B	-0.800252	B	-0.847205	autosomes	True
+chr1	74000	75000	B	-0.915653	B	-0.881868	autosomes	True
+chr1	75000	76000	B	-0.919598	B	-0.924976	autosomes	True
+chr1	76000	77000	B	-1.04123	B	-0.960249	autosomes	True
+chr1	77000	78000	B	-0.961505	B	-0.898275	autosomes	True
+chr1	78000	79000	B	-0.903498	B	-0.975236	autosomes	True
+chr1	79000	80000	B	-0.929807	B	-0.907506	autosomes	True
+chr1	80000	81000	B	-0.839438	B	-0.869303	autosomes	True
+chr1	81000	82000	B	-0.855189	B	-0.91296	autosomes	True
+chr1	82000	83000	B	-0.746601	B	-0.791217	autosomes	True
+chr1	83000	84000	B	-0.660556	B	-0.54722	autosomes	True
+chr1	84000	85000	B	-0.566093	B	-0.550272	autosomes	True
+chr1	85000	86000	B	-0.416404	B	-0.414376	autosomes	True
+chr1	86000	87000	B	-0.329478	B	-0.34291	autosomes	True
+chr1	87000	88000	B	-0.105835	B	-0.154577	autosomes	True
+chr1	88000	89000	A	0.0287046	B	-0.0606584	autosomes	True
+chr1	89000	90000	A	0.109542	A	0.116878	autosomes	True
+chr1	90000	91000	A	0.276371	A	0.314327	autosomes	True
+chr1	91000	92000	A	0.418233	A	0.378568	autosomes	True
+chr1	92000	93000	A	0.545748	A	0.514303	autosomes	True
+chr1	93000	94000	A	0.648568	A	0.725749	autosomes	True
+chr1	94000	95000	A	0.714146	A	0.782757	autosomes	True
+chr1	95000	96000	A	0.857146	A	0.869958	autosomes	True
+chr1	96000	97000	A	0.970011	A	0.961599	autosomes	True
+chr1	97000	98000	A	0.954585	A	0.933453	autosomes	True
+chr1	98000	99000	A	1.02104	A	0.971048	autosomes	True
+chr1	99000	100000	A	1.03307	A	0.897017	autosomes	True
+chr1	100000	101000	A	0.994233	A	1.02562	autosomes	True
+chr1	101000	102000	A	0.969615	A	0.947446	autosomes	True
+chr1	102000	103000	A	0.969662	A	0.906928	autosomes	True
+chr1	103000	104000	A	0.889039	A	0.783499	autosomes	True
+chr1	104000	105000	A	0.801796	A	0.782777	autosomes	True
+chr1	105000	106000	A	0.621338	A	0.681578	autosomes	True
+chr1	106000	107000	A	0.50821	A	0.544547	autosomes	True
+chr1	107000	108000	A	0.38928	A	0.330324	autosomes	True
+chr1	108000	109000	A	0.247976	A	0.233613	autosomes	True
+chr1	109000	110000	A	0.171837	A	0.134355	autosomes	True
+chr1	110000	111000	B	-0.0140189	B	-0.0482086	autosomes	True
+chr1	111000	112000	B	-0.17029	B	-0.129353	autosomes	True
+chr1	112000	113000	B	-0.261333	B	-0.237631	autosomes	True
+chr1	113000	114000	B	-0.383423	B	-0.459109	autosomes	True
+chr1	114000	115000	B	-0.611298	B	-0.555227	autosomes	True
+chr1	115000	116000	B	-0.592347	B	-0.694124	autosomes	True
+chr1	116000	117000	B	-0.775671	B	-0.708555	autosomes	True
+chr1	117000	118000	B	-0.869244	B	-0.800043	autosomes	True
+chr1	118000	119000	B	-0.850865	B	-0.779348	autosomes	True
+chr1	119000	120000	B	-0.967614	B	-0.961042	autosomes	True
+chr1	120000	121000	B	-0.985507	B	-1.03748	autosomes	True
+chr1	121000	122000	B	-0.990203	B	-0.979495	autosomes	True
+chr1	122000	123000	B	-0.941997	B	-1.00042	autosomes	True
+chr1	123000	124000	B	-0.938171	B	-0.947916	autosomes	True
+chr1	124000	125000	B	-0.882186	B	-0.844446	autosomes	True
+chr1	125000	126000	B	-0.800269	B	-0.851576	autosomes	True
+chr1	126000	127000	B	-0.763046	B	-0.714823	autosomes	True
+chr1	127000	128000	B	-0.679948	B	-0.755127	autosomes	True
+chr1	128000	129000	B	-0.56347	B	-0.481477	autosomes	True
+chr1	129000	130000	B	-0.333752	B	-0.401871	autosomes	True
+chr1	130000	131000	B	-0.252587	B	-0.286431	autosomes	True
+chr1	131000	132000	B	-0.141291	B	-0.159756	autosomes	True
+chr1	132000	133000	mixed	-0.0130721	A	0.0785537	autosomes	True
+chr1	133000	134000	A	0.173639	A	0.124716	autosomes	True
+chr1	134000	135000	A	0.289928	A	0.352705	autosomes	True
+chr1	135000	136000	A	0.430381	A	0.397328	autosomes	True
+chr1	136000	137000	A	0.615187	A	0.549757	autosomes	True
+chr1	137000	138000	A	0.697594	A	0.678842	autosomes	True
+chr1	138000	139000	A	0.750268	A	0.862475	autosomes	True
+chr1	139000	140000	A	0.856639	A	0.858375	autosomes	True
+chr1	140000	141000	A	0.901517	A	0.92518	autosomes	True
+chr1	141000	142000	A	0.941716	A	0.958837	autosomes	True
+chr1	142000	143000	A	0.997527	A	0.976352	autosomes	True
+chr1	143000	144000	A	1.007	A	0.970151	autosomes	True
+chr1	144000	145000	A	0.9635	A	1.07956	autosomes	True
+chr1	145000	146000	A	0.977979	A	1.03116	autosomes	True
+chr1	146000	147000	A	0.911926	A	0.872325	autosomes	True
+chr1	147000	148000	A	0.91085	A	0.845306	autosomes	True
+chr1	148000	149000	A	0.766575	A	0.691944	autosomes	True
+chr1	149000	150000	A	0.661007	A	0.696081	autosomes	True
+chr1	150000	151000	A	0.574897	missing		autosomes	True
+chr1	151000	152000	A	0.418702	missing		autosomes	True
+chr1	152000	153000	A	0.272685	missing		autosomes	True
+chr1	153000	154000	A	0.128723	missing		autosomes	True
+chr1	154000	155000	B	-0.0130125	missing		autosomes	True
+chr1	155000	156000	B	-0.117347	missing		autosomes	True
+chr1	156000	157000	B	-0.258669	missing		autosomes	True
+chr1	157000	158000	B	-0.431513	missing		autosomes	True
+chr1	158000	159000	B	-0.526595	missing		autosomes	True
+chr1	159000	160000	B	-0.655612	missing		autosomes	True
+chr1	160000	161000	B	-0.735916	missing		autosomes	True
+chr1	161000	162000	B	-0.780981	missing		autosomes	True
+chr1	162000	163000	B	-0.903546	missing		autosomes	True
+chr1	163000	164000	B	-0.951666	missing		autosomes	True
+chr1	164000	165000	B	-0.943661	missing		autosomes	True
+chr1	165000	166000	B	-0.996606	missing		autosomes	True
+chr1	166000	167000	B	-0.979807	missing		autosomes	True
+chr1	167000	168000	B	-0.947742	missing		autosomes	True
+chr1	168000	169000	B	-0.90225	missing		autosomes	True
+chr1	169000	170000	B	-0.856549	missing		autosomes	True
+chr1	170000	171000	B	-0.745539	missing		autosomes	True
+chr1	171000	172000	B	-0.639188	missing		autosomes	True
+chr1	172000	173000	B	-0.505721	missing		autosomes	True
+chr1	173000	174000	B	-0.385368	missing		autosomes	True
+chr1	174000	175000	B	-0.251967	missing		autosomes	True
+chr1	175000	176000	B	-0.129077	missing		autosomes	True
+chr1	176000	177000	A	0.0550896	missing		autosomes	True
+chr1	177000	178000	A	0.0855519	missing		autosomes	True
+chr1	178000	179000	A	0.323244	missing		autosomes	True
+chr1	179000	180000	A	0.437927	missing		autosomes	True
+chr1	180000	181000	A	0.560469	missing		autosomes	True
+chr1	181000	182000	A	0.649649	missing		autosomes	True
+chr1	182000	183000	A	0.771558	missing		autosomes	True
+chr1	183000	184000	A	0.791576	missing		autosomes	True
+chr1	184000	185000	A	0.907679	missing		autosomes	True
+chr1	185000	186000	A	0.98418	missing		autosomes	True
+chr1	186000	187000	A	0.955483	missing		autosomes	True
+chr1	187000	188000	A	0.996458	missing		autosomes	True
+chr1	188000	189000	A	0.994526	missing		autosomes	True
+chr1	189000	190000	A	0.939786	missing		autosomes	True
+chr1	190000	191000	A	0.940265	missing		autosomes	True
+chr1	191000	192000	A	0.854863	missing		autosomes	True
+chr1	192000	193000	A	0.74746	missing		autosomes	True
+chr1	193000	194000	A	0.605618	missing		autosomes	True
+chr1	194000	195000	A	0.52264	missing		autosomes	True
+chr1	195000	196000	A	0.349122	missing		autosomes	True
+chr1	196000	197000	A	0.268397	missing		autosomes	True
+chr1	197000	198000	A	0.0956667	missing		autosomes	True
+chr1	198000	199000	mixed	0.00571414	missing		autosomes	True
+chr1	199000	200000	B	-0.152317	missing		autosomes	True
+chr1	200000	201000	B	-0.242985	missing		autosomes	True
+chr1	201000	202000	B	-0.376598	missing		autosomes	True
+chr1	202000	203000	B	-0.574201	missing		autosomes	True
+chr1	203000	204000	B	-0.639798	missing		autosomes	True
+chr1	204000	205000	B	-0.733911	missing		autosomes	True
+chr1	205000	206000	B	-0.867011	missing		autosomes	True
+chr1	206000	207000	B	-1.00485	missing		autosomes	True
+chr1	207000	208000	B	-0.962023	missing		autosomes	True
+chr1	208000	209000	B	-1.0202	missing		autosomes	True
+chr1	209000	210000	B	-1.00181	missing		autosomes	True
+chr1	210000	211000	B	-1.00903	missing		autosomes	True
+chr1	211000	212000	B	-0.934832	missing		autosomes	True
+chr1	212000	213000	B	-0.87388	missing		autosomes	True
+chr1	213000	214000	B	-0.786146	missing		autosomes	True
+chr1	214000	215000	B	-0.755943	missing		autosomes	True
+chr1	215000	216000	B	-0.661695	missing		autosomes	True
+chr1	216000	217000	B	-0.509094	missing		autosomes	True
+chr1	217000	218000	B	-0.306669	missing		autosomes	True
+chr1	218000	219000	B	-0.25897	missing		autosomes	True
+chr1	219000	220000	B	-0.112289	missing		autosomes	True
+chr1	220000	221000	mixed	0.0203001	missing		autosomes	True
+chr1	221000	222000	A	0.139846	missing		autosomes	True
+chr1	222000	223000	A	0.341874	missing		autosomes	True
+chr1	223000	224000	A	0.454826	missing		autosomes	True
+chr1	224000	225000	A	0.550374	missing		autosomes	True
+chr1	225000	226000	A	0.630378	missing		autosomes	True
+chr1	226000	227000	A	0.760283	missing		autosomes	True
+chr1	227000	228000	A	0.869599	missing		autosomes	True
+chr1	228000	229000	A	0.963025	missing		autosomes	True
+chr1	229000	230000	A	1.01622	missing		autosomes	True
+chr1	230000	231000	A	1.00444	missing		autosomes	True
+chr1	231000	232000	A	1.00148	missing		autosomes	True
+chr1	232000	233000	A	1.02985	missing		autosomes	True
+chr1	233000	234000	A	0.966934	missing		autosomes	True
+chr1	234000	235000	A	0.877173	missing		autosomes	True
+chr1	235000	236000	A	0.824876	missing		autosomes	True
+chr1	236000	237000	A	0.745867	missing		autosomes	True
+chr1	237000	238000	A	0.58602	missing		autosomes	True
+chr1	238000	239000	A	0.529247	missing		autosomes	True
+chr1	239000	240000	A	0.369799	missing		autosomes	True
+chr1	240000	241000	A	0.267133	missing		autosomes	True
+chr1	241000	242000	A	0.124656	missing		autosomes	True
+chr1	242000	243000	B	-0.0509442	missing		autosomes	True
+chr1	243000	244000	B	-0.176305	missing		autosomes	True
+chr1	244000	245000	B	-0.29556	missing		autosomes	True
+chr1	245000	246000	B	-0.432908	missing		autosomes	True
+chr1	246000	247000	B	-0.558625	missing		autosomes	True
+chr1	247000	248000	B	-0.605628	missing		autosomes	True
+chr1	248000	249000	B	-0.728228	missing		autosomes	True
+chr1	249000	250000	B	-0.832719	missing		autosomes	True
+chr1	250000	251000	B	-0.929421	missing		autosomes	True
+chr1	251000	252000	B	-0.908301	missing		autosomes	True
+chr1	252000	253000	B	-1.01402	missing		autosomes	True
+chr1	253000	254000	B	-1.03786	missing		autosomes	True
+chr1	254000	255000	B	-1.00288	missing		autosomes	True
+chr1	255000	256000	B	-0.995697	missing		autosomes	True
+chr1	256000	257000	B	-0.859342	missing		autosomes	True
+chr1	257000	258000	B	-0.849822	missing		autosomes	True
+chr1	258000	259000	B	-0.744208	missing		autosomes	True
+chr1	259000	260000	B	-0.604183	missing		autosomes	True
+chr1	260000	261000	B	-0.521066	missing		autosomes	True
+chr1	261000	262000	B	-0.426512	missing		autosomes	True
+chr1	262000	263000	B	-0.261769	missing		autosomes	True
+chr1	263000	264000	B	-0.106559	missing		autosomes	True
+chr1	264000	265000	mixed	0.0171247	missing		autosomes	True
+chr1	265000	266000	A	0.166489	missing		autosomes	True
+chr1	266000	267000	A	0.3374	missing		autosomes	True
+chr1	267000	268000	A	0.429269	missing		autosomes	True
+chr1	268000	269000	A	0.567285	missing		autosomes	True
+chr1	269000	270000	A	0.597769	missing		autosomes	True
+chr1	270000	271000	A	0.761958	missing		autosomes	True
+chr1	271000	272000	A	0.802698	missing		autosomes	True
+chr1	272000	273000	A	0.893316	missing		autosomes	True
+chr1	273000	274000	A	0.94551	missing		autosomes	True
+chr1	274000	275000	A	1.00388	missing		autosomes	True
+chr1	275000	276000	A	0.978472	missing		autosomes	True
+chr1	276000	277000	A	0.989441	missing		autosomes	True
+chr1	277000	278000	A	0.981161	missing		autosomes	True
+chr1	278000	279000	A	0.928402	missing		autosomes	True
+chr1	279000	280000	A	0.812504	missing		autosomes	True
+chr1	280000	281000	A	0.716783	missing		autosomes	True
+chr1	281000	282000	A	0.621391	missing		autosomes	True
+chr1	282000	283000	A	0.558035	missing		autosomes	True
+chr1	283000	284000	A	0.395912	missing		autosomes	True
+chr1	284000	285000	A	0.210147	missing		autosomes	True
+chr1	285000	286000	A	0.165991	missing		autosomes	True
+chr1	286000	287000	B	-0.0599143	missing		autosomes	True
+chr1	287000	288000	B	-0.0953469	missing		autosomes	True
+chr1	288000	289000	B	-0.301035	missing		autosomes	True
+chr1	289000	290000	B	-0.41816	missing		autosomes	True
+chr1	290000	291000	B	-0.534676	missing		autosomes	True
+chr1	291000	292000	B	-0.685732	missing		autosomes	True
+chr1	292000	293000	B	-0.77709	missing		autosomes	True
+chr1	293000	294000	B	-0.889002	missing		autosomes	True
+chr1	294000	295000	B	-0.87334	missing		autosomes	True
+chr1	295000	296000	B	-0.972924	missing		autosomes	True
+chr1	296000	297000	B	-1.00523	missing		autosomes	True
+chr1	297000	298000	B	-1.01312	missing		autosomes	True
+chr1	298000	299000	B	-0.93358	missing		autosomes	True
+chr1	299000	300000	B	-0.956483	missing		autosomes	True

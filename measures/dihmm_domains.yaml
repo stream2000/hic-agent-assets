@@ -1,0 +1,67 @@
+name: dihmm_domains
+title: Dixon DI-HMM domains and boundaries
+keywords: [domains_and_boundaries]
+question: 'Where one map''s domains are by the directional bias of contacts (Dixon''s DI-HMM), beside the insulation boundaries.'
+not_for: 'Boundary sharing or change between conditions: give its calls to boundary_consensus_retention or boundary_retention (calls=); the change of directional contact bias between two conditions on balanced maps: drf (directional relative frequency, Nakato 2023).'
+says: >-
+  Fits a three-state mixture HMM to the raw directionality index separately on each chromosome. It selects the
+  mixture count by relative AIC, ranks states by observed DI, and calls domains from downstream and upstream
+  runs after correcting short runs. Reports completed domains, unique domain endpoints, and the midpoints
+  of short gaps between domains. The track table is the directionality index it fits (Dixon et al. 2012 Eq. 1 on raw
+  counts, each flank cut at the chromosome ends as DI_from_matrix.pl does): the upstream and downstream contact sums
+  and the signed DI of every bin, positive for a downstream bias. It is the per-bin DI track to read around sites:
+  site_track_profile reads it when this result is given whole as tracks=.
+read_first:
+  - 'To count boundaries shared between conditions or specific to one, give this result as calls= to boundary_consensus_retention (or boundary_retention) with the insulation_track results of the same samples at the same resolution: its DI-HMM row (gap boundaries, the Dixon 2012 rule) comes beside the insulation row.'
+  - 'DI follows depth: when the compared maps differ in depth the fit is redone on maps drawn to equal depth (the slow step: cost below), and depth_draws=0 gives the full-depth calls only.'
+readings:
+  main: {column: n_domains, answers: 'domains this map calls (on maps drawn to equal depth when the depths differ, full depth beside): a count of DI-HMM calls, which moves with depth and resolution; where boundaries are shared or specific is read with calls= in boundary_consensus_retention'}
+  beside:
+    - {column: n_gap_boundaries, answers: 'boundaries by the Dixon 2012 gap rule (the midpoints of short gaps between domains), the calls a calls= reading takes'}
+    - {column: n_domains, table: parts, where: {part: autosomes}, basis: [n_gap_boundaries], differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same reading on the autosomes. The other chromosome parts are in parts.tsv'}
+per: sample
+recipe: dihmm_domains.py
+image: hmmlearn-0.2.2
+inputs: {map: "registered cooler, mcool layer or Juicer Hi-C map"}
+outputs:
+  domains: {file: domains.tsv, columns: {chrom: chromosome, start: start bp, end: end bp}}
+  boundaries: {file: boundaries.tsv, columns: {chrom: chromosome, position: unique domain endpoint bp}}
+  gap_boundaries: {file: gap_boundaries.tsv, columns: {chrom: chromosome, position: midpoint in bp of an interior gap at or below max_gap_bp}}
+  summary: {file: summary.tsv, columns: {n_domains: completed domains, n_boundaries: unique endpoints, n_gap_boundaries: interior gap midpoints}}
+  track: {file: track.tsv, columns: {chrom: chromosome, start: start bp, end: end bp, upstream: 'raw contacts from the bin to the di_window upstream of it', downstream: 'the same downstream', di: 'signed directionality index (positive = downstream bias; empty with no contact on either side)'}}
+  parts: {file: parts.tsv, id_columns: [part], columns: {part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, n_domains: 'the part''s domains', n_boundaries: the same, n_gap_boundaries: the same}}
+summary: {table: summary, columns: [n_domains, n_boundaries, n_gap_boundaries]}
+cost: {cores: 4, minutes_per_sample_100kb: 2.6, minutes_range_100kb: [1.8, 3.1]}
+parameters:
+  resolution: {default: nearest, nearest: {target: 40000}, type: int, level: question, source: 'Dixon 2012 Supplementary Information pp. 6–8 (40 kb bins): the shared layer nearest 40 kb'}
+  chroms:
+    default: all_nuclear
+    choices: [all_nuclear, autosomes, autosomes+X, all]
+    level: question
+    source: 'all_nuclear = the autosomes and X (Z in birds): Y, W, the mitochondrion and unplaced contigs left out, as insulation_track and the pipelines'' per-chromosome steps (Dixon 2012 fits each chromosome on its own; contigs and chrM hold no directionality index, and a female map called domains on Y); a list of names selects them'
+    decision: 'X is read with the autosomes. Its share of a map varies with sex, cell type and an inactive X, so where the selected chromosomes hold X the readings that pool chromosomes are also given for the autosomes and for X apart (parts.tsv): the autosome row reads the comparison without X.'
+  di_window: {default: 2000000, type: int, level: convention, source: 'Dixon 2012 Supplementary Information Eq. 1, 2 Mb per flank in whole bins'}
+  n_states: {default: 3, choices: [3], type: int, level: locked, source: 'Dixon 2012 Supplementary Information pp. 7–8 and HMM_calls.m'}
+  max_mixtures: {default: 20, type: int, level: locked, source: 'HMM_calls.m fits 1–20 mixtures per state'}
+  hmm_iterations: {default: 500, type: int, level: locked, source: 'Dixon HMM_calls.m'}
+  hmm_tolerance: {default: 0.00001, type: float, level: locked, source: 'HMMall em_converged.m relative likelihood stopping rule'}
+  relative_aic: {default: 0.9, type: float, level: locked, source: 'Dixon HMM_calls.m scaled relative AIC likelihood cutoff'}
+  hmm_seed: {default: 0, type: int, level: locked, source: 'gap-fill hmmlearn reference fixes seed 0 for repeatability'}
+  min_run_bins: {default: 2, type: int, level: locked, source: 'hmm_probablity_correcter.pl lines 60–68 and Domaincalling_README.pdf'}
+  min_run_posterior: {default: 0.99, type: float, level: locked, source: 'hmm_probablity_correcter.pl lines 60–68 and Domaincalling_README.pdf'}
+  terminal_run_bins: {default: 3, type: int, level: locked, source: 'hmm_probablity_correcter.pl lines 46–56'}
+  max_gap_bp: {default: 400000, type: int, level: convention, source: 'Dixon 2012 Supplementary Information p. 9 (gap regions)'}
+limits:
+  - DI scales with depth (raw counts) and can be one-sided next to coverage gaps: between maps of different depth the track differs with nothing changed, so set two maps' tracks against each other at equal depth, or compare directional bias with drf. The fit begins at the first evaluable DI and uses zero at missing positions after it.
+  - 'Within di_window (2 Mb) of a chromosome end the flank toward the end is cut short, so DI there leans away from the end: in a recorded comparison of two 40 kb maps, 77-78% of the bins in the first 2 Mb of a chromosome were positive and 21-30% in the last 2 Mb, against 50% between (about 6% of the bins with a value). The track keeps these bins, as DI_from_matrix.pl does; the library''s earlier directionality_index measure left them empty by default and could read balanced weights.'
+  - 'Given whole as tracks= to site_track_profile, the track read is the full-depth one, and that measure has no depth check of its own: when this result was made with depth_draws=0 on maps of different depth, its depth problem is carried onto the profile page; when it was redone at equal depth (the default), the profile still reads the full-depth tracks and its page says nothing of depth. In a recorded run on two 40 kb maps 3.2-fold apart in depth, the profile''s change at the sites was 25 (block interval 9.8 to 46.9) either way.'
+  - Chromosomes with too few observations or without three occupied states yield no calls. Check job notes for the reasons.
+  - Domains use zero-based half-open coordinates. The boundaries table includes unique domain endpoints. The gap_boundaries table omits chromosome ends and gives one midpoint per qualifying gap.
+depth_sensitive:
+  draws: 1
+  source: 'library convention for counts of called domains and boundaries (one draw, seed 0, when the compared depths differ: the main reading at equal depth, full depth beside it); DI scales with depth and domain calls grow with depth for every caller (Forcato et al. 2017 Nat Methods 14:679)'
+methods: [depth_dependent_readings]
+reference: 'Dixon et al. 2012 domain calling. Uses the documented gap-fill hmmlearn 0.2.2 fit developed when the original PMTK3 fit failed in Octave, with Dixon initialization, relative convergence and AIC, posterior ranking, and Ren lab run correction. Both readings, domain edges and gap regions, are written.'
+sources:
+  - Dixon J.R. et al. 2012, Nature 485:376–380, Supplementary Information pp. 6–9
+  - Ren lab domaincall 2012-10-18 and hmmlearn 0.2.2 GMMHMM

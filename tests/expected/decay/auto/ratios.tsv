@@ -1,0 +1,4 @@
+region	near_low_bp	near_high_bp	far_low_bp	far_high_bp	p_near	n_near_diagonals	p_far	n_far_diagonals	far_near_ratio
+combined	200000	200000	200000	200000		0		0	
+chr1	200000	200000	200000	200000		0		0	
+chr2	200000	200000	200000	200000		0		0	

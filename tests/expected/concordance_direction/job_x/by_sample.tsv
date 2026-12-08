@@ -1,0 +1,16 @@
+sample	group	n_compared	same_unit_only	n_other_stratum	mean_r_to_reference	mean_switched_to_reference	direction_to_reference	kappa_to_reference	r_to_reference_min	within_unit	r_within_unit	own_control	r_to_own_control	switched_to_own_control	kappa_to_own_control	direction_to_own_control	split_pairs	split_pairs_at_chance	split_pairs_no_call	split_same_way_share	split_chance_share	split_over_chance	heldout_strength	heldout_low	heldout_high	own_segregation
+xctrl_u0_1	ctrl	6	False		0.9999918831	0.001388888889	0.0002777777778	0.9972184145	0.9999911585	xctrl_u0_1 vs xctrl_u0_2: r 1.000 (per chromosome, median 1.000)	0.9999916114															follows the reference
+xctrl_u0_2	ctrl	6	False		0.9999924273	0.001944444444	0.001944444444	0.9961062284	0.9999918615	xctrl_u0_2 vs xctrl_u0_1: r 1.000 (per chromosome, median 1.000)	0.9999916114															follows the reference
+xtreat_u0_1	treat	6	False		0.9457827851	0.09638888889	-0.09472222222	0.8055818227	0.9457634508	xtreat_u0_1 vs xtreat_u0_2: r 1.000 (per chromosome, median 1.000)	0.9999901334															follows the reference
+xtreat_u0_2	treat	6	False		0.9457682717	0.09694444444	-0.09305555556	0.8044854429	0.9457484611	xtreat_u0_2 vs xtreat_u0_1: r 1.000 (per chromosome, median 1.000)	0.9999901334															follows the reference
+xctrl_u1_1	ctrl	7	False		0.9999924151	0.001428571429	0	0.9971390107	0.9999917622																	follows the reference
+xtreat_u1_1	treat	7	False		0.9457495312	0.09642857143	-0.095	0.8055265345	0.9457209938																	follows the reference
+xctrl_u2_1	ctrl	7	False		0.9999917189	0.001428571429	0	0.9971390107	0.9999915115																	follows the reference
+xtreat_u2_1	treat	7	False		0.9457016733	0.09642857143	-0.095	0.8055265345	0.9456684773																	follows the reference
+xctrl_u3_1	ctrl	7	False		0.9999915832	0.001428571429	0	0.9971390107	0.9999911548																	follows the reference
+xtreat_u3_1	treat	7	False		0.9457331934	0.09642857143	-0.095	0.8055265345	0.945703016																	follows the reference
+xctrl_u4_1	ctrl	7	False		0.9999921478	0.001904761905	-0.001904761905	0.996185008	0.9999915435																	follows the reference
+xtreat_u4_1	treat	7	False		0.9457729568	0.09642857143	-0.09357142857	0.805571058	0.9457425872																	follows the reference
+xctrl_u5_1	ctrl	7	False		0.9999921995	0.002380952381	0	0.9952316845	0.9999911548																	follows the reference
+xtreat_u5_1	treat	7	False		0.9457260102	0.09666666667	-0.09666666667	0.8050230645	0.9456970289																	follows the reference
+xlone	ctrl	7	False		0.99999222	0.002380952381	0	0.9952316845	0.9999915115																	follows the reference

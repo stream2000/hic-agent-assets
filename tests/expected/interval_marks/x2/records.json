@@ -1,0 +1,87 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "block interval 0.672 to 0.797"
+   ],
+   "differs_by": "",
+   "name": "spearman_events",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "",
+     0.7539712167
+    ]
+   ]
+  },
+  {
+   "base": "spearman_events",
+   "basis": [
+    "block interval 0.0308 to 0.0797"
+   ],
+   "differs_by": "the mark's change read as differential events or as peak coverage change",
+   "name": "spearman_signal",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "",
+     0.05937255855
+    ]
+   ]
+  },
+  {
+   "base": "spearman_events",
+   "basis": [
+    "block interval 0.00145 to 0.304"
+   ],
+   "differs_by": "whether the intervals' span is held fixed",
+   "name": "spearman_events_given_span",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "",
+     0.1984366048
+    ]
+   ]
+  },
+  {
+   "base": "spearman_events",
+   "basis": [
+    "block interval -0.0925 to 0.00176"
+   ],
+   "differs_by": "the scale of the change (object_change change_difference or change_log2_ratio)",
+   "name": "spearman_events_other_scale",
+   "other_sign": [
+    ""
+   ],
+   "role": "beside",
+   "rows": [
+    [
+     "",
+     -0.03501426033
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "events_signal_spearman",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "",
+     -0.1021253786
+    ]
+   ]
+  }
+ ]
+}

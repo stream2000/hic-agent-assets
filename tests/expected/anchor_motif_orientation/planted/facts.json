@@ -1,0 +1,27 @@
+{
+ "flank_bins": 1,
+ "n_peaks": {
+  "CTCF": 30
+ },
+ "n_sites_in_peaks": 33,
+ "peak_definitions": {
+  "CTCF": "CTCF as given"
+ },
+ "peak_rule": "any",
+ "peak_rule_from": "auto: no CTCF and cohesin pair among the factors named, so any",
+ "rule": "unanimous",
+ "seconds": 0.28,
+ "sites": {
+  "motif": "MA0139.1",
+  "motif_alt": "CTCF",
+  "motif_file": "MA0139.1.meme",
+  "motif_width": 19,
+  "n_regions": 30,
+  "n_sites": 33,
+  "offset": -14.0,
+  "p_threshold": 0.0001,
+  "scale": 61.0,
+  "scanned_bp": 7080,
+  "tool": "FIMO 5.5.1 scoring (numpy port, _motifs.Fimo): built-in DNA background made strand-symmetric, pseudocount 0.1, PSSM range 1000, exact p-values, p < threshold, both strands"
+ }
+}

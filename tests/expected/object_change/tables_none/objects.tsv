@@ -1,0 +1,4 @@
+chrom	start	end	condition	reference_mean	n_reference_units	condition_mean	n_condition_units	change	change_difference	change_log2_ratio	change_scale	rank_change	rank_abs_change	change_sign	fold_call
+chr1	0	1000	KO	1	1	0.9	1	-0.1	-0.1	-0.1520030934	difference	3	3	decreased	within
+chr1	1000	2000	KO	2	1	1.9	1	-0.1	-0.1	-0.07400058144	difference	1	1	decreased	within
+chr1	2000	3000	KO	3	1	2.9	1	-0.1	-0.1	-0.04890960048	difference	1	1	decreased	within

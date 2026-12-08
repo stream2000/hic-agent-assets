@@ -1,0 +1,2 @@
+chrom	inside_over_between	n_pairs_inside	n_pairs_between	n_domains	why_empty
+chr1		6	5	2	the mean O/E between the domains is 0, so the ratio has a zero denominator

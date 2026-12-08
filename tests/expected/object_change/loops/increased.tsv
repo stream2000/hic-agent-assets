@@ -1,0 +1,1 @@
+chrom1	start1	end1	chrom2	start2	end2	condition	selected_on	reference_count	condition_count	n_reference_units	n_condition_units	ratio_log2	logFC	logCPM	F	PValue	FDR	change	direction	change_difference	change_log2_ratio	change_scale	rank_change	rank_abs_change	change_sign	fold_call	called_by

@@ -1,0 +1,10 @@
+{
+ "condition_replicates": 1,
+ "event_rows": 5,
+ "event_selection": "padj <= 0.05",
+ "events": 4,
+ "n_intervals": 3,
+ "reference_replicates": 2,
+ "seconds": 0.22,
+ "tool": "bedtools 2.31.0 coverage"
+}

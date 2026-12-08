@@ -1,0 +1,70 @@
+name: anchor_motif_orientation
+title: CTCF motif orientation at loop anchors (convergent, tandem, divergent)
+keywords: [loops]
+question: 'How the CTCF motifs at each loop''s two anchors are oriented (convergent, tandem, divergent), and the share of each class.'
+not_for: 'Any site set at the anchors: anchor_overlap.'
+says: >-
+  For each loop set (a fixed set, or each sample's own calls): the strand of the CTCF motif (JASPAR MA0139.1) at each
+  anchor, read from the FIMO sites (p < 1e-4) inside the ChIP-seq peaks the anchor overlaps (the anchor widened by one
+  bin on each side), and the loop's class: left anchor '+' and right '-' convergent, '-' '+' divergent, '+' '+' or
+  '-' '-' tandem (left = the smaller coordinate). An anchor counts as '+' or '-' only when every site in its peaks lies
+  on that strand (unanimous). Per set: the loops with peaks at both ends, the oriented loops, the counts and shares of
+  each class against 25 / 50 / 25 (all orientations equally likely), a one-sided binomial p of the convergent count
+  against 1/4, and a chance level made by dealing the set's own anchor strands at random to left and right ends. One row
+  per loop set, for compare.
+read_first:
+  - 'The shares are of the oriented loops only (n_oriented): loops need a peak at both anchors (peak_rule) and a motif strand at each (rule), so rule and peaks decide which loops enter the denominator. Set loop sets against each other with one rule and one peak set.'
+  - 'Give the reference condition''s peaks for every loop set: with each condition''s own peaks, a factor depleted by a treatment makes lost loops look like loops without peaks.'
+readings:
+  main: {column: frac_convergent, answers: 'the share of the oriented loops whose anchor motifs point at each other (+ then -), against 0.25 if every orientation were equally likely and random_mean, the set''s own anchor strands dealt at random: whether the set keeps the convergent rule'}
+  beside:
+    - {column: n_oriented, answers: 'the loops with a motif strand at both anchors, the denominator of every share; often a minority of the set'}
+    - {column: random_mean, answers: 'the convergent share expected from the set''s own anchor strands dealt at random to left and right ends: the chance level the main reading is read against'}
+per: group
+recipe: anchor_motif_orientation.py
+image: custardpy-3.6.1
+inputs:
+  loops: "a loop table, BEDPE first (reference_loops, a BEDPE file), a per-sample loop_calls result (one set per sample), or {name: BEDPE}"
+  peaks: "named files {name: path}: ChIP-seq peaks (BED / narrowPeak) of the reference condition, e.g. {CTCF: ..., SMC3:1: ..., SMC3:2: ...}; names 'factor:replicate' are replicates of one factor"
+  genome: "optional: the assembly as a UCSC .2bit, or a FASTA with its .fai (e.g. the UCSC hg38 genome.fa), scanned inside the peaks; needed unless motif_sites is given"
+  motif_sites: "optional: a site table (chrom, start, end, strand, score; 0-based) read instead of the scan, e.g. a genome-wide FIMO table"
+outputs:
+  summary: {file: summary.tsv, columns: {sample: 'the loop set', n_loops: 'cis loops', n_peak_eligible: 'loops with peaks at both anchors (peak_rule)', n_anchor_with_motif: 'anchors with any site', n_oriented: 'loops with ''+'' or ''-'' at both anchors', n_convergent/n_divergent/n_tandem_forward/n_tandem_reverse/n_tandem: 'counts', frac_convergent/frac_tandem/frac_divergent: 'shares of the oriented loops', expected_*: '0.25 / 0.5 / 0.25', p_convergent_binomial: 'one-sided binomial of n_convergent against 1/4', log10_p_convergent_binomial: 'log10 of the same p (the binomial upper tail summed in log space), finite where the p underflows to 0 (thousands of oriented loops)', p_floor: '0.25^n_oriented (0 when it underflows)', n_draws/random_mean/random_high/random_p_floor/p_above_random: 'the strands dealt at random: draws, mean, 0.975 quantile, 1 / (1 + draws), (1 + draws at or above) / (1 + draws)'}}
+  loops: {file: loops.tsv, columns: {chrom1..end2: the loop, sample: its set, length_bp: anchor-midpoint distance, left_peaks/right_peaks: anchor has peaks (peak_rule), left_orientation/right_orientation: + / - / both / several / none, motif_class: convergent / divergent / tandem_forward / tandem_reverse / not_oriented}}
+  sites: {file: sites.tsv, columns: {chrom/start/end: 'a motif site in a peak (0-based)', strand: '+ or -', score: 'FIMO score (bits)', p_value: 'FIMO p', matched_sequence: 'the genome sequence'}}
+summary: {table: summary, columns: [frac_convergent, n_oriented, n_convergent, frac_tandem, frac_divergent, random_mean]}
+p_counts:
+  p_convergent_binomial: 'oriented loops of the set (n_oriented), taken as independent; not biological units'
+  p_above_random: 'random deals of the set''s own anchor strands (random_draws), not biological units'
+cost: {cores: 1, minutes_per_sample_100kb: 0.2}
+parameters:
+  motif: {default: MA0139.1, type: str, level: convention, source: 'JASPAR MA0139.1, the CTCF matrix (recipes/motifs holds the matrices)'}
+  p_threshold: {default: 0.0001, type: float, level: convention, source: 'fimo --thresh default 1e-4 (MEME suite 5.5.1; Grant et al. 2011)', alternatives: {0.001: 'the threshold of the Juicer MotifFinder genome-wide CTCF tables (/opt/motiffiles in the CustardPy image)'}}
+  combine: {default: reproducible, choices: [reproducible, union, each], level: convention, source: 'replicates of one factor combined by the ENCODE naive overlap', alternatives: {union: 'every replicate''s peaks (or peaks of several conditions given as replicates of one factor: Wutz et al. 2017 merged the conditions'' peaks)', each: 'every replicate a definition of its own'}}
+  min_peak_overlap_fraction: {default: 0.5, type: float, level: convention, source: 'ENCODE ChIP-seq pipeline naive overlap: at least half of either peak'}
+  flank_bins: {default: 1, type: int, level: convention, source: 'library convention: each anchor widened by its own width on both sides before looking for a peak (a call is good to about one bin)'}
+  peak_rule:
+    default: auto
+    choices: [auto, any, all]
+    level: question
+    source: 'auto: all when the factors named in peaks (the name, or its part before '':'') include CTCF and a cohesin subunit (SMC3, RAD21, SMC1A, STAG1, STAG2; Wutz et al. 2017 Fig. 9F: contacts overlapping SMC3 and CTCF peaks), any otherwise (an anchor with a peak of any given definition, for one peak set or without a CTCF and a cohesin set); the facts say which'
+    alternatives: {all: 'an anchor needs a peak of every given definition, e.g. both CTCF and cohesin (Wutz et al. 2017 Fig. 9F: contacts overlapping SMC3 and CTCF peaks)', any: 'an anchor with a peak of any given definition (more anchors read, some with CTCF or cohesin only)'}
+  rule:
+    default: unanimous
+    choices: [unanimous, best_score, single]
+    level: convention
+    source: 'unanimous = every site in the anchor''s peaks on one strand (Wutz et al. 2017 Fig. 9F "unambiguous CTCF motifs")'
+    alternatives: {single: 'exactly one site (Rao et al. 2014: anchors that each contained a single CTCF motif)', best_score: 'the strand of the highest-scoring site'}
+    decision: 'The rule decides which anchors have a strand and so which loops enter the shares: unanimous keeps anchors whose sites all lie on one strand (Wutz et al. 2017), single only anchors with one site (Rao et al. 2014, fewer loops), best_score gives a strand to almost every anchor with a site (more loops, some read from a weaker site). Each denominator gives a different convergent share; set conditions against each other under one rule and one peak set, and give n_oriented beside each share.'
+  random_draws: {default: 1000, type: int, level: convention, source: 'Crane et al. 2015; Nakato et al. 2023 draw counts; 0 = no chance level'}
+  random_seed: {default: 0, type: int, level: convention, source: 'arbitrary, only for reproducibility'}
+limits:
+  - 'A peak set follows its own depth and threshold.'
+  - 'The binomial p and the chance level take the loops as independent; anchors shared by several loops count each time.'
+  - 'The FIMO port reproduces FIMO 5.5.1''s default scoring; another FIMO version or background gives other sites near the threshold.'
+  - 'Depth not matched: the loop sets come from maps of different depths; deeper maps call more and weaker loops.'
+sources:
+  - Rao S.S.P. et al. 2014, Cell 159:1665-1680 (convergent CTCF motifs at loop anchors)
+  - Wutz G. et al. 2017, EMBO J 36:3573-3599 (orientation of loops with CTCF and cohesin peaks after WAPL / PDS5 depletion)
+  - Grant C.E., Bailey T.L., Noble W.S. 2011, Bioinformatics 27:1017-1018 (FIMO)
+  - Castro-Mondragon J.A. et al. 2022, Nucleic Acids Res 50:D165-D173 (JASPAR)

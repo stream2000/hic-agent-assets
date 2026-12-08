@@ -1,0 +1,7 @@
+sample_from	condition_from	sample_to	condition_to	n_valid	n_from_A	n_A_to_B	frac_A_to_B	n_from_B	n_B_to_A	frac_B_to_A
+ctrl1	ctrl	ctrl2	ctrl	300	155	5	0.03225806452	145	2	0.01379310345
+ctrl1	ctrl	kd1	kd	150	86	4	0.04651162791	64	0	0
+ctrl2	ctrl	ctrl1	ctrl	300	152	2	0.01315789474	148	5	0.03378378378
+ctrl2	ctrl	kd1	kd	150	82	2	0.0243902439	68	2	0.02941176471
+kd1	kd	ctrl1	ctrl	150	82	0	0	68	4	0.05882352941
+kd1	kd	ctrl2	ctrl	150	82	2	0.0243902439	68	2	0.02941176471

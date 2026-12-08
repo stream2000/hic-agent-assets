@@ -1,0 +1,8 @@
+set	condition	reference_condition	reading	change	n_pairs	pair_min	pair_max	n_pairs_above_zero	n_pairs_below_zero	pairing	block_low	block_high	n_blocks	p_perm	perm_mean	perm_low	perm_high	perm_draws
+A	KO	WT	center	0.15	2	0.1	0.2	2	0	registered pairs (pair_with)			1	0.03596403596	0.59755	0.375	0.75	1000
+A	KO	WT	vs_flanks	-0.45	2	-0.6	-0.3	0	2	registered pairs (pair_with)			1	0.03596403596	-0.0054375	-0.225	0.225	1000
+A	KO	WT	vs B	-0.35	2	-0.4	-0.3	0	2	registered pairs (pair_with)			1					
+A	KO	WT	vs_permuted	-0.44755	2					registered pairs (pair_with)			1	0.03596403596	0.59755	0.375	0.75	1000
+B	KO	WT	center	0.5	2	0.5	0.5	2	0	registered pairs (pair_with)			1	0.1118881119	0.6026	0.375	0.75	1000
+B	KO	WT	vs_flanks	-0.1	2	-0.2	0	0	1	registered pairs (pair_with)			1	0.1298701299	0.00055	-0.1134375	0.15	1000
+B	KO	WT	vs_permuted	-0.1026	2					registered pairs (pair_with)			1	0.1118881119	0.6026	0.375	0.75	1000

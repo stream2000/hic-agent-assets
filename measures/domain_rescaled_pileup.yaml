@@ -1,0 +1,106 @@
+name: domain_rescaled_pileup
+title: Aggregate rescaled map of a set of domains (observed/expected)
+keywords: [domains_and_boundaries]
+question: 'The average domain of a set rescaled to one size, its inside and flank O/E, per map.'
+not_for: 'Per-domain values or tests: domain_strength, object_change.'
+says: >-
+  One map's aggregate domain picture: every domain of the set, with rescale_flank domain sizes of flank on each side,
+  rescaled to one square of rescale_size bins and the windows averaged as observed over expected (coolpup.py 1.1.0
+  --local --rescale). By default each window is divided by the cooltools cis expected of its view region (a
+  chromosome arm where the assembly has an arm table, else the chromosome; balanced.avg, smooth off) before the windows
+  are averaged; a domain whose flanked window leaves its region is not piled (n_windows). The matrix is delivered with
+  two readouts: domain_oe, the mean of the central block that is the domain, and flank_oe, the mean of the blocks
+  between the domain and its flanks (contacts of the domain with its neighbourhood); the near-diagonal band coolpuppy
+  masks is left out. The domains are given: an interval table (arrowhead_domains calls, reference_boundaries domains,
+  a TAD list; nested domains are fine) or a boundary table. Per-sample values on the same domains; compare conditions
+  with hicrun.compare. The windows' O/E is averaged as it is (coolpup.py's default); analyses that take the log of
+  O/E per domain before averaging (Bonev 2017) weigh the low pixels of large domains' far corners more, so when the
+  distance decay changes the two averages can move the inside alone in opposite directions, while the inside against
+  the flanks kept one direction under both where the library checked it. To reproduce such an analysis, give the
+  order (log per domain, then the mean), how zero pixels were left out and the expected it used. The summary counts
+  the domains selected on this map (selected_on of the domains).
+readings:
+  main: {column: domain_oe, basis: [n_domains, n_selected_on_read, n_selected_unknown, chroms_left_out], answers: 'the average contact enrichment inside the domains of the set, rescaled to one size (aggregate domain analysis, Flyamer 2017, Rosencrance 2020): every domain once whatever its length; n_selected_on_read: of the n_domains, how many were selected on this map, n_selected_unknown: how many have no known selection'}
+  beside:
+    - {column: flank_oe, answers: 'the average enrichment between the domains and their flanks (Bonev 2017 Fig. 3A, S4A): contacts of a domain with its neighbourhood, another question than the inside; the reading to reproduce an aggregate-domain analysis. It differs from domain_strength''s contacts between neighbouring domains (between_oe, per band of distance) in three choices: the flank is one domain length (rescale_flank) whatever the neighbour''s size, so it reaches into part of a longer neighbour or past a shorter one; every domain is rescaled to one grid, so long and short domains weigh the same and the pixels are not matched in distance; and the O/E is averaged as it is, where Bonev 2017 averages log O/E per domain. The two can differ in size and in direction between conditions: say which one each claim uses'}
+    - {column: domain_oe, table: parts, where: {part: autosomes}, basis: [n_domains], differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same reading on the autosomes. The other chromosome parts are in parts.tsv'}
+methods: [selected_on_the_same_data]
+pools: n_windows
+per: sample
+joined_inputs: [map, domains]
+recipe: domain_pileup.py
+image: custardpy-3.6.1
+references: [arms]
+inputs:
+  map: the sample's balanced map at `resolution`
+  domains: the domains (an interval table, or a boundary table with an `evaluable` or `is_boundary` column)
+outputs:
+  summary: {file: summary.tsv, columns: {domain_oe: mean O/E of the domain block of the rescaled matrix, flank_oe: mean O/E of the upper-triangle blocks between the domain and its two flanks, n_domains: distinct domains given, n_windows: domains coolpuppy piled, n_selected_high: domains selected on this map, n_selected_low: domains selected low on this map, n_selected_on_read: domains selected on this map either way, n_selected_unknown: domains whose selection is not known, chroms_left_out: 'the chromosomes of chroms left out because the call that made the domains did not read them, with its chroms: the map is read on the chromosomes both cover (empty: none left out; facts joined_chroms)'}}
+  pileup: {file: pileup.tsv, columns: {row: matrix row, col: matrix column, value: O/E (NaN in the masked band)}}
+  parts: {file: parts.tsv, id_columns: [part], columns: {part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, domain_oe: 'the pile-up of the part''s domains alone (the same pass as the whole one, with the same control windows)', flank_oe: 'the same', n_domains: its domains, n_windows: windows piled}}
+summary: {table: summary, columns: [domain_oe, flank_oe, n_windows, n_selected_high, n_selected_low, n_selected_on_read, n_selected_unknown, chroms_left_out]}
+cost: {cores: 1, minutes_per_sample_100kb: 0.11, minutes_range_100kb: [0.09, 1.8]}
+parameters:
+  resolution:
+    default: 25000
+    type: int
+    level: question
+    source: 'library convention: the stored resolution nearest 25 kb (domain_rescaled_pileup bin_size default_from dataset.shared_resolution_near:25000)'
+  chroms:
+    default: all_nuclear
+    type: str
+    choices: [all_nuclear, autosomes, autosomes+X]
+    level: question
+    source: 'as domain_strength'
+    decision: 'X is read with the autosomes. Its share of a map varies with sex, cell type and an inactive X, so where the selected chromosomes hold X the readings that pool chromosomes are also given for the autosomes and for X apart (parts.tsv): the autosome row reads the comparison without X.'
+  view:
+    default: arms
+    type: str
+    choices: [arms, chrom]
+    level: convention
+    source: 'library convention: the cis expected over the arms where the assembly has an arm table, else whole chromosomes'
+    alternatives: {chrom: 'whole chromosomes'}
+  weight: {default: weight, type: str, level: convention, source: 'the map''s stored ICE weights (cooler balance)'}
+  ignore_diags: {default: 2, type: int, level: locked, source: 'cooler balance default ignore_diags=2; coolpup.py --ignore_diags 2, as in the reference run'}
+  pileup_expected:
+    default: cis_expected
+    type: str
+    choices: [cis_expected, shifted_controls]
+    level: convention
+    source: 'cis_expected: coolpup.py --local --rescale --expected <cooltools expected-cis over the view>, each window divided by its own expected (coolpup.py default ooe); most aggregate domain analyses divide by a distance expected (Rosencrance 2020 aggregate domain analysis)'
+    alternatives: {shifted_controls: 'coolpup.py 1.1.0 documented default without --expected: nshifts randomly shifted control windows per domain, 100 kb to 1 Mb away; averaged windows over averaged controls'}
+  rescale_size:
+    default: 99
+    type: int
+    level: convention
+    source: 'coolpup.py 1.1.0 --rescale_size default 99'
+    alternatives: {90: 'Rosencrance et al. 2020 aggregate domain analysis, 90 x 90 pixels'}
+  rescale_flank:
+    default: 1.0
+    type: float
+    level: convention
+    source: 'coolpup.py 1.1.0 --rescale_flank default 1.0: a flank of one domain size on each side'
+  nshifts:
+    default: 10
+    type: int
+    level: convention
+    source: 'coolpup.py 1.1.0 --nshifts default 10; read only with pileup_expected shifted_controls'
+  seed:
+    default: 42
+    type: int
+    level: convention
+    source: '42, for reproducibility only (arbitrary); read only with pileup_expected shifted_controls; the pileup runs with one process so the seed fixes it'
+  selected_on: {default: auto, type: str, level: question, source: 'auto = the domains table''s selected_on column (reference_boundaries writes it: the pooled members), the sample of one sample''s insulation track, unknown otherwise (the Choices line says so). A value here holds for every domain: the labels of the maps the domains were called or chosen on, ;-joined, :low for chosen low, the component maps of a pooled map; none for a set chosen on no map read here'}
+limits:
+  - The value depends on the domains; read every sample on the same set. Domains called on one sample favour that sample.
+  - Every domain counts once whatever its length; short and long domains are stretched to the same grid, so the matrix is the average shape of the set, not a number per domain (domain_strength).
+  - domain_oe is a mean of per-window O/E on a resampled grid with the near-diagonal band masked, the same kind of quantity as domain_strength but not equal to it.
+  - With shifted_controls the expected comes from random windows of the same map; the seed fixes it, another seed gives a slightly different value.
+  - One domain set per call; for classes of domains (by size, by compartment) call once per class.
+  - Depth not matched.
+sources:
+  - Flyamer I.M. et al. 2020, Bioinformatics 36:2980-2985 (coolpup.py, rescaled local pileups)
+  - Flyamer I.M. et al. 2017, Nature 544:110-114 (average rescaled TAD)
+  - Rosencrance C.D. et al. 2020, Genes Dev 34:1351-1364 (aggregate domain analysis, O/E)
+  - Bonev B. et al. 2017, Cell 171:557-572 (Fig. 3A, S4A: contacts within TADs against their flanks across differentiation)
+reference: compared with a direct run of coolpup.py 1.1.0 (image custardpy-3.6.1)

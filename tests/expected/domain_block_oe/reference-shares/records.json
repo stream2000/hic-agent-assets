@@ -1,0 +1,30 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "n_evaluable 4; n_domains 3; n_members 2; contact_share_largest 0.755; contact_share_smallest 0.245"
+   ],
+   "differs_by": "",
+   "name": "n_called",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "contact_shares=A 75.5%; B 24.5%",
+     4.0
+    ]
+   ]
+  },
+  {
+   "base": "n_called",
+   "basis": [],
+   "differs_by": "chromosome part (the autosomes and X apart)",
+   "name": "n_called rows part=autosomes",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  }
+ ]
+}

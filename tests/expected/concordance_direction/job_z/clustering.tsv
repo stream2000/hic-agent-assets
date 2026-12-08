@@ -1,0 +1,16 @@
+order	sample	group
+1	ztreat_u4_1	treat
+2	ztreat_u5_1	treat
+3	zctrl_u5_1	ctrl
+4	zctrl_u2_1	ctrl
+5	ztreat_u3_1	treat
+6	ztreat_u0_1	treat
+7	zctrl_u4_1	ctrl
+8	ztreat_u0_2	treat
+9	ztreat_u2_1	treat
+10	zctrl_u0_2	ctrl
+11	ztreat_u1_1	treat
+12	zctrl_u3_1	ctrl
+13	zctrl_u0_1	ctrl
+14	zctrl_u1_1	ctrl
+15	zlone	ctrl

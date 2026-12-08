@@ -1,0 +1,4 @@
+sample	group	part	chroms	mean_r_to_reference	shares_little	heldout_strength	heldout_low	heldout_high	own_segregation
+c1	ctrl	chrX	chrX	0.9946721839	False	1.5			cannot be judged (no interval: fewer than three chromosomes)
+c2	ctrl	chrX	chrX	0.9946721839	False	1.5			cannot be judged (no interval: fewer than three chromosomes)
+x1	treat	chrX	chrX	-0.08412524831	True	1.5			cannot be judged (no interval: fewer than three chromosomes)

@@ -1,0 +1,4 @@
+chrom1	start1	end1	chrom2	start2	end2	selected_on
+chr1	300000	310000	chr1	400000	410000	A;B:low
+chr1	500000	510000	chr1	650000	660000	A;B:low
+chr1	800000	810000	chr1	1000000	1010000	A;B:low

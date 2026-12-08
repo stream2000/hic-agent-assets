@@ -1,0 +1,4 @@
+chrom	start	end	selected_on
+chr1	1500000	2950000	A1;B1
+chr1	2950000	4500000	A1;B1
+chr1	4500000	5950000	A1;B1

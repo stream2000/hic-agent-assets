@@ -1,0 +1,22 @@
+{
+ "bin_size": 50000,
+ "chromosome_names": "as given",
+ "chroms": [
+  "chr1"
+ ],
+ "domains_kind": "intervals",
+ "domains_source": "the given intervals",
+ "ignore_diags": 2,
+ "inside_over_between_undefined": "",
+ "n_dropped_crossing": 1,
+ "n_regions": 2,
+ "neighbours": "consecutive domains in start order within one view region; 0 neighbour pairs with a gap between them",
+ "nested": false,
+ "on_these_data": "the main reading weighs each distance by the smaller of its two pixel pair counts: 0.0252 of its weight lies at 2 Mb and more, and half of it at 1.25 Mb and more (weight_share in by_distance.tsv)",
+ "seconds": 0.07,
+ "selected_on_from": "the domains table's selected_on column",
+ "selected_on_read": "none of 3 domains",
+ "tool": "cooler 0.9.3 pixels read once per chromosome; cis expected as cooltools expected_cis (arms view, balanced.avg, smooth off; _domains.diagonal_expected); O/E per distance inside and between (_domains.matched_sums) and per domain (_domains.block_oe); domain_score with scipy.sparse (_domains.incident_sums)",
+ "view": "arms",
+ "weight": "weight"
+}

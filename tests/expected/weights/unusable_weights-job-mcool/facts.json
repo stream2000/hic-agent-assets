@@ -1,0 +1,33 @@
+{
+ "checked": true,
+ "chroms": [
+  "chr1"
+ ],
+ "nonconverged_chromosomes": [],
+ "recovered": true,
+ "recovery": {
+  "attempts": [
+   {
+    "converged": true,
+    "masked": [],
+    "max_iters": 6,
+    "scope": "genome-wide",
+    "start": "ones",
+    "usable": true
+   }
+  ],
+  "reason": "no positive finite weight in the selected chromosomes",
+  "scope": "genome-wide",
+  "settings": {
+   "ignore_diags": 1,
+   "max_iters": 6,
+   "min_nnz": 0
+  },
+  "stored_nonconverged_chromosomes": [],
+  "used": true
+ },
+ "resolution": 1000,
+ "seconds": 0.2,
+ "weight": "weight",
+ "weight_scope": "genome-wide"
+}

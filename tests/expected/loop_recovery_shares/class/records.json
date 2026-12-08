@@ -1,0 +1,94 @@
+{
+ "gates": [
+  {
+   "items": [
+    "stim",
+    "veh"
+   ],
+   "kind": "validity",
+   "n": 2,
+   "object": "loops selected on the read maps",
+   "of": 3
+  }
+ ],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "recovered_fraction",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "condition=kd,sample=kd",
+     ""
+    ],
+    [
+     "condition=stim,sample=stim",
+     ""
+    ],
+    [
+     "condition=vehicle,sample=veh",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "recovered_fraction_on_selecting_maps",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=kd,sample=kd",
+     0.5714285714285713
+    ],
+    [
+     "condition=stim,sample=stim",
+     -0.0
+    ],
+    [
+     "condition=vehicle,sample=veh",
+     1.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "value",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=kd,sample=kd",
+     1.5
+    ],
+    [
+     "condition=stim,sample=stim",
+     1.9
+    ],
+    [
+     "condition=vehicle,sample=veh",
+     1.2
+    ]
+   ]
+  }
+ ]
+}

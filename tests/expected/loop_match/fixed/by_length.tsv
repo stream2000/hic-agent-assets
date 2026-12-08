@@ -1,0 +1,5 @@
+sample	condition	length_class	low_bp	high_bp	n_fixed	n_retained	frac_retained	n_calls	n_calls_in_fixed	frac_calls_in_fixed	n_new	frac_new
+B	B	1	390000	400000	1	0	0	2	0	0	2	1
+B	B	2	400000	400000	0	0		0	0		0	
+B	B	3	400000	400000	0	0		0	0		0	
+B	B	4	400000	410000	17	3	0.1764705882	16	3	0.1875	13	0.8125

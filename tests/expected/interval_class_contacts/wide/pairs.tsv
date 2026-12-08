@@ -1,0 +1,21 @@
+contact	class_a	class_b	n_pixels	mean_oe
+cis	X	X	24	1.821489573
+cis	X	chromosome_end	179	0.9609604734
+cis	X	other	147	0.9172469678
+cis	X	overlap	20	2.30208931
+cis	chromosome_end	chromosome_end	556	0.9520163227
+cis	chromosome_end	other	537	0.951259336
+cis	chromosome_end	overlap	63	1.242958311
+cis	other	other	366	0.908578633
+cis	other	overlap	60	1.332100932
+cis	overlap	overlap	6	2.421339671
+trans	X	X	50	1.760693359
+trans	X	chromosome_end	180	0.9480140686
+trans	X	other	150	0.9245650736
+trans	X	overlap	20	2.638025284
+trans	chromosome_end	chromosome_end	640	1.011871147
+trans	chromosome_end	other	540	0.9256816723
+trans	chromosome_end	overlap	80	1.319012642
+trans	other	other	450	0.8602473958
+trans	other	overlap	60	1.185855103
+trans	overlap	overlap	0	

@@ -1,0 +1,11 @@
+# Analysis keywords of the set (AUTHORING.md § Keywords and the brief page): <id>: <title>, in the order
+# `hic list` prints its groups. Each query and measure names one or two of them (`keywords: [main, second]`).
+
+domains_and_boundaries: TADs and their boundaries
+object_association: Genomic objects associated with expression, marks or other features
+compartments: A/B compartments and subcompartments
+loops: Chromatin loops, their anchors and stripes
+contact_decay: Contact decay with distance, and local against distal contacts
+nuclear_organization: Chromosome territories, trans contacts and contacts between named regions
+map_quality: Map depth, preparation and reproducibility
+contact_maps: Contact maps of regions, and differential contacts

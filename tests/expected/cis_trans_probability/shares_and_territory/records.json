@@ -1,0 +1,69 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "n_measurable 2"
+   ],
+   "differs_by": "",
+   "name": "median_last_cis_over_trans",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "",
+     3.5009615384615387
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "trans_fraction",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "",
+     0.44171779141104295
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "short_cis_share",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "",
+     0.9120879120879121
+    ]
+   ]
+  },
+  {
+   "base": "trans_fraction",
+   "basis": [
+    ""
+   ],
+   "differs_by": "cis contacts under 20 kb counted or left out",
+   "name": "trans_over_long_cis",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "",
+     9.0
+    ]
+   ]
+  }
+ ]
+}

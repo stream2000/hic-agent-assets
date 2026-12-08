@@ -1,0 +1,4 @@
+region	region_kind	region_window	n_bins	bin_bp	contact_ends	trans_ends	long_cis_ends	trans_fraction	trans_over_long_cis	trans_per_mb	coverage_per_mb	map_coverage_per_mb
+chr1:0-10000	interval	midpoint	1	10000	19	3	7	0.1578947368	0.4285714286	300	1900	1127.272727
+chr1:20000-30000	interval	midpoint	1	10000	18	9	7	0.5	1.285714286	900	1800	1127.272727
+Joined	class	midpoint	3	30000	49	19	15	0.387755102	1.266666667	633.3333333	1633.333333	1127.272727

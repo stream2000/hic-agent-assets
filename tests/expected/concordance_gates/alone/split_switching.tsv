@@ -1,0 +1,2 @@
+condition	reference_condition	sample_reference	sample_condition	bins	switched_half1	switched_half2	n_reference_A	n_reference_B	n_same_way	expected_same_way	same_way_over_chance	over_chance_low	over_chance_high	n_chroms	n_A_to_B_both	expected_A_to_B_both	n_B_to_A_both	expected_B_to_A_both	at_chance	disagreement_reference	disagreement_condition	bins_left_out
+treat	ctrl	c1N	t1	300	0.2	0.2	155	145	60	12.1201	4.95044			1	34	7.45806	26	4.66207		0	0	0

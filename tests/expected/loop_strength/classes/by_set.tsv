@@ -1,0 +1,5 @@
+loop_set	sample	condition	n_loops	center_oe	own_calls	center_oe_block_low	center_oe_block_high	center_oe_over_all	center_oe_over_all_block_low	center_oe_over_all_block_high	n_selected_high	n_selected_low	n_selected_on_read	n_selected_unknown	selected_on_read_mixed
+all	A	a	7	2.606574831	0						7	0	7	0	0
+all	B	b	7	1.548525444	0						7	0	7	0	0
+changed	A	a	3	2.597525549	0			0.996528286			3	0	3	0	1
+changed	B	b	3	1.584449888	0			1.023199131			3	3	3	0	1

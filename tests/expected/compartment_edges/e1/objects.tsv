@@ -1,0 +1,7 @@
+chrom	start	end	set	read	at_edge	distance_bp	read_switch	at_switch
+chr1	3000	3001	a	True	1	0	True	0
+chr1	1500	1501	a	True	0	1500	True	0
+chr1	8000	8001	a	True	1	0	True	1
+chr1	6500	6501	a	False			False	
+chr1	500	501	b	True	0	2500	True	0
+chr1	4500	4501	b	True	0	1500	True	0

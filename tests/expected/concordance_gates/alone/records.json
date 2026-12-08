@@ -1,0 +1,201 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "switched_mean_sign_all",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,condition=treat,large_by_chrom=chr1 33:27; chr2 34:26; chr3 31:29,mean_by_chrom=chr1 33:27; chr2 34:26; chr3 31:29,reference_condition=ctrl",
+     0.2
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "switched_consistent",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,condition=treat,large_by_chrom=chr1 33:27; chr2 34:26; chr3 31:29,mean_by_chrom=chr1 33:27; chr2 34:26; chr3 31:29,reference_condition=ctrl",
+     0.2
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "pearson",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "median_r",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,against=ctrl,condition=ctrl,sample=c1N",
+     ""
+    ],
+    [
+     "job=job,against=treat,condition=ctrl,sample=c1N",
+     0.5826972421
+    ],
+    [
+     "job=job,against=ctrl,condition=treat,sample=t1",
+     0.5826972421
+    ],
+    [
+     "job=job,against=treat,condition=treat,sample=t1",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "mean_switched_to_reference",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "group=ctrl,same_unit_only=False,sample=c1N",
+     ""
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=t1",
+     0.2
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "direction_to_reference",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "group=ctrl,same_unit_only=False,sample=c1N",
+     ""
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=t1",
+     0.01777777778
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "p_share",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "n_large_A_to_B",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition=treat,large_by_chrom=chr1 33:27; chr2 34:26; chr3 31:29,mean_by_chrom=chr1 33:27; chr2 34:26; chr3 31:29,reference_condition=ctrl",
+     98.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "switched_mean_sign",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition=treat,reference_condition=ctrl",
+     0.183333
+    ],
+    [
+     "job=job,condition=treat,reference_condition=ctrl",
+     0.166667
+    ],
+    [
+     "job=job,condition=treat,reference_condition=ctrl",
+     0.222222
+    ],
+    [
+     "job=job,condition=treat,reference_condition=ctrl",
+     0.238889
+    ],
+    [
+     "job=job,condition=treat,reference_condition=ctrl",
+     0.188889
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "mean_r_to_reference",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "group=ctrl,same_unit_only=False,sample=c1N",
+     ""
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=t1",
+     0.5826972421
+    ]
+   ]
+  }
+ ]
+}

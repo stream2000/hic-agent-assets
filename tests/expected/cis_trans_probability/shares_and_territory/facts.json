@@ -1,0 +1,32 @@
+{
+ "bin_size": 10000,
+ "chroms": [
+  "chr1",
+  "chr2",
+  "chr3",
+  "chrX"
+ ],
+ "chroms_left_out": [
+  "chrM"
+ ],
+ "cis_at_least_20kb": 8.0,
+ "cis_below_20kb": 83.0,
+ "cis_chroms": [
+  "chr1",
+  "chr2",
+  "chr3"
+ ],
+ "cis_contacts_in_scope": 91.0,
+ "cis_distance_bin_width": 10000,
+ "cis_rows": 10,
+ "on_these_data": [
+  "Cis reached the pooled trans level in the longest measurable band on 1/2 measurable focal chromosomes. 1 focal chromosomes had no measurable ratio. Compare maps at the same distance bands.",
+  "Autosomes: Spearman rho of trans contact share against chromosome length -0.5 (n=3).",
+  "chrX: trans contact share 14.0%, trans/cis 0.163. Read the stored values. Genome-wide balancing multiplies cis pixels on a low-coverage chromosome by two factors from that chromosome and trans pixels by only one, which can lower its trans/cis ratio, especially for a single-copy X. Use balanced values to reproduce a balanced-map analysis.",
+  "Shares use the stored upper-triangle signal, including the main diagonal. A doubled main diagonal contributes the stored doubled values to cis.",
+  "the count column holds non-integer values (author-corrected or normalised signal, not ligation counts): the contacts are float sums of the stored values. Shares describe the stored signal."
+ ],
+ "seconds": 0.15,
+ "trans_contacts_in_scope": 72.0,
+ "trans_pairs": 6
+}

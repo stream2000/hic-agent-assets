@@ -1,0 +1,95 @@
+name: insulation_profile
+title: Mean insulation score around a set of positions (1D track profile)
+keywords: [domains_and_boundaries]
+question: 'The mean insulation score around a set of positions (boundaries, CTCF sites, TSS): how deep the average dip is in each sample.'
+not_for: 'A test per boundary (boundary_per_boundary_change) or other tracks around sites (site_track_profile).'
+says: >-
+  The mean of each sample's insulation_track (cooltools log2 insulation score) at the bins from -flank to +flank
+  around every position of one or more sets (TAD boundaries of a reference, CTCF peaks, TSS): a position's bin is the
+  track bin holding the midpoint of its interval, and the bins beside it are whole track bins. At each offset only the
+  positions with a finite score in every sample are averaged, so the samples are read on the same positions. Summary
+  per sample and set: the score at the position (center), at the two ends of the profile (flank_mean) and their
+  difference (a deeper dip = stronger insulation at the positions). It is site_track_profile with the insulation
+  track and its standard reading (grid track_bins, support every_sample); the profile of the track, not the Hi-C
+  pileup around the sites (site_stripe_profile insulation_strength). Compare conditions with hicrun.compare.
+read_first:
+  - 'center_minus_flank is a description, not a test; compare the per-sample center over samples (hic.compare on summary, one set at a time) for a condition test.'
+  - 'Each sample''s own mean (each sample alone, deepTools style) is center_own beside center; the whole own profile is site_track_profile with column log2_insulation_score, grid track_bins, use_strand false and the default support own.'
+readings:
+  main: {column: center, table: summary, answers: 'mean insulation score at the positions (offset 0), on the positions finite in every sample: lower = deeper dip; compare it over samples, one set at a time; it does not move with flank'}
+  beside:
+    - {column: center, table: parts, where: {part: autosomes, row_type: sample}, basis: [n_sites_with_center], differs_by: 'chromosome part (all supplied positions or autosomes)', answers: 'mean insulation score at the autosomal positions finite in every sample. The remaining chromosome parts and their site counts are in parts.tsv'}
+    - {column: center_own, table: summary, answers: 'the same on each sample''s own finite positions (deepTools plotProfile): a sample is not cut to the others'' positions, so samples of different depth can be read on different positions'}
+    - {column: center_minus_flank, table: summary, basis: [flank_bp], answers: 'another question: the dip against the two ends of the profile, the mean of the scores at -flank and +flank (it follows flank); a description, not a test'}
+    - {column: center_minus_flank, table: homologs, basis: [n_sites_with_center], answers: 'the centre minus flank reading on each homolog, within each sample and set'}
+methods: [selected_on_the_same_data]
+per: group
+recipe: site_track_profile.py
+image: custardpy-3.6.1
+inputs:
+  tracks: insulation_track results of the samples (one window and resolution)
+  sites: "named files {set name: BED, narrowPeak or a headed table}: the positions (CTCF peaks, TSS, a reference_boundaries boundaries table: its evaluable rows, or one sample's insulation_track: its is_boundary rows). Reference-coordinate sites are copied to the registered homologs when the track names only the phased copies."
+outputs:
+  summary:
+    file: summary.tsv
+    columns: {sample: sample, condition: condition, set: position set, n_sites: positions on the tracks' chromosomes, n_left_out: positions on other chromosomes,
+      n_sites_with_center: positions with a finite score in every sample at offset 0, center: mean score at offset 0,
+      flank_mean: mean of the values at -flank and +flank, center_minus_flank: center - flank_mean, flank_bp: 'the flank read, in whole track bins (flank taken onto the bin grid: 520 kb for 500 kb at 40 kb)',
+      center_own: 'the centre over each sample''s own finite positions (support own)'}
+  profile:
+    file: profile.tsv
+    columns: {segment: site, position: 'offset index (0 = -flank)', offset_bp: offset of the bin from the position's bin, set: position set, sample: sample, condition: condition,
+      mean: mean log2 insulation score over the positions finite in every sample, n_sites: those positions}
+  per_site:
+    file: per_site.tsv
+    columns: {set: position set, site: 'name, or chrom:start-end', chrom: chromosome, start: start, end: end, strand: strand, sample: sample, condition: condition,
+      center: 'the position''s score at offset 0 (missing unless finite in every sample)'}
+  difference:
+    file: difference.tsv
+    columns: {segment/position/offset_bp: as profile, set: position set, condition: condition, reference_condition: control,
+      mean: condition mean of the sample profiles, n_samples: samples with a value, reference_mean: control mean, n_reference_samples: control samples, difference: mean - reference_mean}
+  parts:
+    file: parts.tsv
+    columns: {row_type: sample or contrast, part: chromosome part, set: position set, sample: sample on sample rows, condition: condition,
+      n_sites: positions in this part, n_sites_with_center: positions with a finite centre in every sample, center: mean score at offset 0,
+      flank_mean: mean at the two ends of the profile, center_minus_flank: centre minus flank, flank_bp: flank read,
+      reading: center or vs_flanks on contrast rows, reference_condition: reference condition, change: condition change in this part,
+      n_pairs: library pairs with a change, pair_min: minimum pair change, pair_max: maximum pair change,
+      n_pairs_above_zero: pairs with a positive change, n_pairs_below_zero: pairs with a negative change, pairing: how the libraries are paired}
+  homologs:
+    file: homologs.tsv
+    id_columns: [set, sample, condition, homolog]
+    side_by_side: {key: homolog, sample_labels: x_haplotype_activity}
+    columns: {set: site set, sample: sample, condition: condition, homolog: registered phased contig, n_sites: sites on the contig,
+      n_sites_with_center: sites with finite centre scores, center: centre of the profile, flank_mean: mean at the two ends of the profile,
+      center_minus_flank: centre minus flank, flank_bp: flank read}
+summary: {table: summary, columns: [set, center, flank_mean, center_minus_flank, n_sites_with_center, center_own, flank_bp]}
+cost: {cores: 1, minutes_per_sample_100kb: 0.05}
+parameters:
+  flank:
+    default: 500000
+    type: int
+    level: convention
+    source: 'GENOVA tornado_insulation default region_width 1 Mb (+-500 kb around each position); the lab''s RPE profile script reads +-50 kb (drompa+ --widthfromcenter 50000); otherwise the extent of a profile plot, a convention for the view (neither Crane et al. 2015 nor cooltools 0.7.0 fixes a 1D profile around positions). center does not move with it; center_minus_flank reads its two ends, the scores at -flank and +flank; read in whole track bins, taken onto the grid as the track window is (half a bin rounded up: 520 kb at 40 kb bins, flank_bp)'
+    alternatives: {1000000: 'a wider view of the profile'}
+  column: {default: log2_insulation_score, type: str, level: locked, source: 'the insulation_track score column (cooltools log2 insulation score)'}
+  mode: {default: reference_point, level: locked, source: 'positions, not intervals with a body (site_track_profile scale_regions reads bodies)'}
+  reference: {default: center, level: convention, source: 'library convention: the interval midpoint ((start + end) // 2)', alternatives: {summit: 'narrowPeak summit (column 10 offset; center when -1)', start: 'the interval start (the 5'' end by strand with use_strand true: a TSS)', end: 'the interval end (the 3'' end by strand with use_strand true)'}}
+  use_strand: {default: false, type: bool, level: convention, source: 'library convention: genome order (the profile is symmetric in its readout); true reads 5'' to 3'' by BED strand as deepTools does'}
+  grid: {default: track_bins, level: convention, source: 'library convention: the track bin holding the midpoint and whole bins beside it', alternatives: {site: 'deepTools windows centred on the point, base-weighted over the bins they overlap'}}
+  support: {default: every_sample, level: convention, source: 'library convention: at each offset the positions finite in every sample, so the samples are read on the same positions', alternatives: {own: 'each sample''s own finite positions (deepTools plotProfile)'}}
+  bin_size: {default: null, type: int, level: locked, source: 'the track''s bin size (grid track_bins reads whole bins)'}
+  missing: {default: skip, level: locked, source: 'a bin without a finite score has no value (deepTools default)'}
+  share_threshold: {default: null, type: float_or_null, level: question, source: 'null = no share; a score: share_above is the share of positions whose centre score is above it'}
+  reference_condition: {default: null, type: str_or_null, level: question, source: 'the control the condition-mean profiles are compared with; null = no difference table'}
+limits:
+  - The window and resolution are the tracks' (insulation_track default 500 kb taken onto the bin grid, 520 kb at 40 kb, at the layer nearest 40 kb: the domain scale; 200 kb, which also resolves sub-domain boundaries, and a scale the question names are its alternatives); the dip depends on them, so give tracks at the window the question asks about and say it.
+  - Positions called on one sample favour that sample (its boundaries are its minima); use positions independent of the samples or a reference_boundaries set.
+  - A position counts at an offset only where every sample has a finite score; adding a sample can change the others' profiles. site_track_profile with support own gives each sample alone.
+  - Depth not matched; shallower maps give noisier scores and more masked bins.
+  - The mean of a log2 score; it is the average shape of the track, not a per-position value.
+sources:
+  - Crane E. et al. 2015, Nature 523:240-244 (insulation score)
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools insulation)
+  - Ramirez F. et al. 2016, Nucleic Acids Res 44:W160-W165 (deepTools computeMatrix, the general profile this setting specialises)
+reference: compared with a direct run of cooler 0.9.3, cooltools 0.7.0

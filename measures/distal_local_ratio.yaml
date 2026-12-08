@@ -1,0 +1,92 @@
+name: distal_local_ratio
+title: Distal-to-local ratio (DLR) and inter-chromosomal fraction (ICF) per bin (HOMER compaction scores)
+keywords: [contact_decay]
+question: 'Which bins have more distal relative to local contacts (HOMER DLR), and each bin''s trans share (ICF).'
+not_for: 'The open chromatin index of Chandra et al. 2015 (open_chromatin_index) or the genome-wide P(s) (decay_curve).'
+says: >-
+  HOMER's compaction scores for every bin of one map (Heinz et al. 2018; HOMER analyzeHiC -compactionStats): the
+  bin's contacts are split by the partner's distance into self (under self_distance, HOMER's 1 kb), local
+  (self_distance to dlr_distance, 3 Mb), distal (cis beyond dlr_distance) and trans (other chromosomes).
+  DLR = log2((distal + 1) / (local + 1)): higher means more distal relative to local contacts, read as decompaction.
+  ICF = trans / all contacts: the bin's inter-chromosomal share. By default, each contact is weighted by both bins' coverage and extreme-coverage bins are left out, following HOMER. The same pass
+  writes both scores without the near-diagonal band (*_without_near, near_distance) and the band's share of each
+  library (near_share). The per-bin table is a track for site_track_profile (column dlr, icf, dlr_without_near or
+  icf_without_near; pool=[trans, coverage] reads a region set's ICF as one pool of contact ends).
+read_first:
+  - 'DLR and ICF depend on the resolution and on dlr_distance: compare samples at one of each. Depth adds noise and, at bins with few contacts, the pseudocount pulls DLR toward 0.'
+  - 'The median DLR and the pooled ICF in summary.tsv are the per-sample numbers for a condition test (hic.compare); the per-bin table is a track, not independent units.'
+  - 'A bin without usable contacts has no value. Each contact counts at both of its ends, so a bin''s contact with itself counts twice, as HOMER counts read ends.'
+recipe: distal_local_ratio.py
+image: custardpy-3.6.1
+inputs: {map: the sample's raw contact map at resolution}
+outputs:
+  bins:
+    file: bins.tsv
+    columns: {chrom: chromosome, start: bin start, end: bin end, dlr: 'log2((distal + 1) / (local + 1)), minus the genome median with center genome_median',
+      icf: trans / coverage, coverage: 'all contacts of the bin, counted at both ends', self: partners under self_distance, local: cis partners from self_distance to dlr_distance,
+      distal: cis partners at dlr_distance or more, trans: partners on other chosen chromosomes, near: 'cis partners under near_distance (the bin itself included)',
+      coverage_without_near: 'coverage - near: the icf_without_near denominator (site_track_profile pool=[trans, coverage_without_near] pools it over a region set)',
+      dlr_without_near: 'log2((distal + 1) / (cis partners from near_distance to dlr_distance + 1)), centred as dlr', icf_without_near: 'trans / (coverage - near)',
+      dlr_uncentred: 'the DLR before centring (center genome_median)'}
+  summary:
+    file: summary.tsv
+    columns: {median_dlr: median DLR over bins with contacts (before centring), pooled_icf: all trans / all contacts, median_icf: median of the per-bin ICF,
+      median_dlr_without_near: median dlr_without_near (before centring), pooled_icf_without_near: 'all trans / all contacts beyond near_distance',
+      near_share: 'share of all contacts with a cis partner under near_distance (a library property)',
+      n_bins: bins of the chosen chromosomes, n_bins_with_contacts: bins with a value, bin_size: resolution, dlr_distance: the cut,
+      self_distance: the self cut, near_distance: the near-diagonal cut of the beside columns, center: centring}
+summary: {table: summary, columns: [median_dlr, median_dlr_without_near, pooled_icf, pooled_icf_without_near, near_share, median_icf, n_bins_with_contacts]}
+readings:
+  main: {column: median_dlr, answers: 'the DLR with local from self_distance (HOMER''s 1 kb by default: every cis partner outside the bin itself up to dlr_distance is local)'}
+  also:
+    - {column: pooled_icf, answers: 'the ICF: all trans contacts over all contacts of the library, the trans share rather than distal against local'}
+  beside:
+    - {column: median_dlr_without_near, answers: 'the DLR with local from near_distance (15 kb by default, Heinz et al. 2018 Methods): the near-diagonal band, mostly ligation products at fine bins, counts neither as local nor distal; near_share is the band''s share of each library; where the two DLRs move otherwise, report both', differs_by: 'whether contacts under near_distance count as local (self_distance against near_distance)'}
+    - {column: pooled_icf_without_near, of: pooled_icf, answers: 'the ICF with the band under near_distance left out of the denominator (Heinz et al. 2018): a library with more near-diagonal ligation products reads a lower ICF by that band alone; where the two ICFs move otherwise, report both', differs_by: 'whether contacts under near_distance count as local (self_distance against near_distance)'}
+cost: {cores: 1, minutes_per_sample_100kb: 0.12, minutes_range_100kb: [0.085, 0.52]}
+balanced_trans: ['weight != None and weight != NONE and weight != none']  # only an explicit matrix weight balances trans
+parameters:
+  resolution: {default: nearest, nearest: {target: 5000}, type: int, level: question, source: 'HOMER analyzeHiC -res has no Hi-C-scale default (10 Mb); Heinz et al. 2018 and Wang et al. 2022 computed DLR and ICF at 5 kb. The layer nearest 5 kb; coarser layers for shallow maps (map_depth)'}
+  chroms: {default: all_nuclear, level: question, source: 'choose the bins and the partner chromosomes from the same nuclear scope; Y, W, the mitochondrion and unplaced contigs are left out by default'}
+  dlr_distance:
+    default: 3000000
+    type: int
+    level: convention
+    source: 'HOMER SeqTag.h HIC_DLR_DEFAULT_DISTANCE 3000000 (analyzeHiC -dlrDistance default); Heinz et al. 2018 define DLR with the same 3 Mb'
+    decision: 'Where distal starts. 3 Mb is the score''s definition (HOMER, Heinz et al. 2018), but a change read at a region set can take another sign with another cut, as contacts between the two cuts move from local to distal. Keep 3 Mb for HOMER''s DLR; when the question names another scale, set dlr_distance to it and say that the score is no longer HOMER''s.'
+  self_distance:
+    default: 1000
+    type: int
+    level: convention
+    source: 'HOMER analyzeHiC -compactionStats (SeqTag.h HIC_DLR_DEFAULT_MINDISTANCE 1000, a compile-time constant, not a command-line option): only partners closer than 1 kb are self, so at bins of 1 kb and more only the bin itself is'
+    decision: 'Which short-range contacts count as local: a fork the data do not settle, so both readings come from every call. HOMER (1 kb) counts the neighbouring bins as local and every contact in the ICF denominator; Heinz et al. 2018 Methods leave contacts under 15 kb out. At fine bins that band is mostly ligation products whose share differs between libraries (near_share), and a change between conditions can take another sign with or without it. The main columns use self_distance; the *_without_near columns of the same job leave out partners under near_distance. Read both and say which a claim uses.'
+    alternatives: {15000: 'Heinz et al. 2018 Methods: the bin and its two neighbours on each side at 5 kb bins are self; the same DLR is dlr_without_near at the default near_distance'}
+  near_distance: {default: 15000, type: int, level: convention, source: 'Heinz et al. 2018 Methods (the paper that defined DLR and ICF) leave out contacts under 15 kb; the cut of the beside columns dlr_without_near, icf_without_near and near_share'}
+  pseudocount: {default: 1, type: float, level: locked, source: 'HOMER SeqTag.cpp compaction stats: log2((distal + 1) / (local + 1))'}
+  counting:
+    default: coverage_norm
+    choices: [coverage_norm, raw]
+    level: convention
+    source: 'HOMER 4.11.1 SeqTag.cpp:15655-15670,15896-15920,16027-16063,16203-16244 and analyzeHiC.cpp:450-463. Heinz et al. 2018 Methods used coverage normalization.'
+    alternatives: {raw: 'HOMER -raw counts unweighted read ends'}
+    decision: 'Coverage normalization weights read pairs by the coverage of both bins and filters extreme-coverage bins. Distal, trans and local partners can have different coverage, so pooled ICF changes near zero can take different signs under the two counts. Coverage is estimated on the selected fixed bins.'
+  weight:
+    default: null
+    type: str
+    level: convention
+    source: 'A matrix weight column uses count times both bin weights, as with cooler ICE. An explicitly supplied weight takes precedence over counting.'
+    says: 'Leave unset for the selected counting mode. Use the name of a matrix weight column for a balanced track.'
+    alternatives: {NONE: 'legacy spelling for HOMER -raw (unweighted read ends)', weight: 'the stored ICE weights'}
+  center:
+    default: none
+    level: convention
+    source: 'HOMER writes uncentred values'
+    alternatives: {genome_median: 'subtract the sample''s genome median DLR (Heinz et al. 2018 describe zero-centred DLR tracks); dlr_uncentred keeps the raw value'}
+    decision: 'Whether a change at a region set is read against the genome. Uncentred, a library''s genome-wide DLR shift (depth, quality) is in every regional difference; genome_median removes it, and site_track_profile reads the change against the sites'' own flanks, against the same sites shifted along each chromosome, and against any named comparison set. Those backgrounds can differ in sign: say which one a claim uses.'
+limits:
+  - The fixed bins follow HOMER's default (-window = -res). Heinz et al. 2018 and Wang et al. 2022 used overlapping 15 kb windows at 3–5 kb steps. Those windows average neighbouring counts before taking each ratio. site_track_profile averages the fixed-bin track across the region set. A coarser resolution can reduce noise when reading a single locus.
+  - A shallow map at a fine resolution gives many bins with few contacts and noisy ratios; choose the resolution from map_depth.
+reference: 'tests/references/check_dlr.py compares a tag directory of the same contacts with HOMER 4.11.1 analyzeHiC -compactionStats (default and -raw) in custardpy-3.6.1. Near-band readings are checked by hand.'
+sources:
+  - Heinz S. et al. 2018, Cell 174:1522-1536 (DLR and ICF; HOMER analyzeHiC -compactionStats)
+  - HOMER analyzeHiC documentation and source (SeqTag.cpp, SeqTag.h), in the custardpy-3.6.1 image

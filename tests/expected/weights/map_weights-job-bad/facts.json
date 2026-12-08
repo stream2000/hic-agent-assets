@@ -1,0 +1,37 @@
+{
+ "checked": true,
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "nonconverged_chromosomes": [],
+ "recovered": true,
+ "recovery": {
+  "attempts": [
+   {
+    "converged": true,
+    "masked": [],
+    "max_iters": 1000,
+    "scope": "cis-only",
+    "start": "ones",
+    "usable": true
+   }
+  ],
+  "reason": "stored ICE did not converge",
+  "scope": "cis-only",
+  "settings": {
+   "cis_only": true,
+   "ignore_diags": 1,
+   "max_iters": 1000,
+   "min_nnz": 0
+  },
+  "stored_nonconverged_chromosomes": [
+   "chr2"
+  ],
+  "used": true
+ },
+ "resolution": 1000,
+ "seconds": 1.27,
+ "weight": "weight",
+ "weight_scope": "cis-only"
+}

@@ -1,0 +1,5 @@
+class	contact	n_pairs	n_pairs_read	n_pairs_other_expected	n_pixels	masked_share	oe	oe_median	expected_source	expected_self_share	oe_over_corners	n_corner_pixels	n_corner_across_diagonal	per_million	observed_per_million_readable	expected_per_million	flank_strength_median	n_flank_strength	oe_why_empty	oe_over_corners_why_empty	per_million_why_empty	flank_strength_why_empty	end_sides
+chromosome_ends_trans	trans	4	4	0	100	0	1.043187517	1.123432711	own	0.02897743104	1.072164948	100	0	17830.35446	17830.35446	17092.18541		0					all
+chromosome_ends_trans	trans	1	1	0	25	0	1.093340763	1.093340763	own	0.03037057676	1.26744186	25	0	4671.895761	4671.895761	4273.046352		0					left_left
+chromosome_ends_trans	trans	2	2	0	50	0	0.9629423238	0.9629423238	own	0.02674839788	0.932038835	50	0	8229.394368	8229.394368	8546.092705		0					left_right
+chromosome_ends_trans	trans	1	1	0	25	0	1.153524659	1.153524659	own	0.03204235163	1.197916667	25	0	4929.064335	4929.064335	4273.046352		0					right_right

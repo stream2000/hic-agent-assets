@@ -1,0 +1,15 @@
+{
+ "bin_size": 1000,
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "class_track": null,
+ "definition": "score = log2(mean O/E to A bins) - log2(mean O/E to B bins), same chromosome, O/E per diagonal of the weight-balanced map, diagonals < 2 left out",
+ "ice_nonconverged_chromosomes": [
+  "chr2"
+ ],
+ "seconds": 0.2,
+ "weight_scope": "cis-only",
+ "weight_used": "weight"
+}

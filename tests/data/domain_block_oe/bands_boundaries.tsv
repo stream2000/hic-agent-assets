@@ -1,0 +1,5 @@
+chrom	start	end	strength	evaluable	selected_on
+chr1	0	50000	1.0	True	A1
+chr1	1500000	1550000	1.0	True	A1;A2
+chr1	3300000	3350000	1.0	True	B1
+chr1	6500000	6550000	1.0	True	A1

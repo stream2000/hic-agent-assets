@@ -1,0 +1,167 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "cis_far_over_trans_1 1.51e+03"
+   ],
+   "differs_by": "",
+   "name": "slope_1",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "far_band=100000-180000,near_band=20000-60000,range_1=20000-80000,range_2=80000-180000,range_long=none",
+     0.19070473687495215
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "cis_far_over_trans_2 327"
+   ],
+   "differs_by": "",
+   "name": "slope_2",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "far_band=100000-180000,near_band=20000-60000,range_1=20000-80000,range_2=80000-180000,range_long=none",
+     -2.668344078154271
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "slope_long",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "far_band=100000-180000,near_band=20000-60000,range_1=20000-80000,range_2=80000-180000,range_long=none",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "far_near_ratio",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "far_band=100000-180000,near_band=20000-60000,range_1=20000-80000,range_2=80000-180000,range_long=none",
+     1.1296402812951687
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "range_1: 20000-80000; cis_per_mb_vs_autosomes 0.892"
+   ],
+   "differs_by": "",
+   "name": "slope_1 rows part=chrX",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,part=chrX",
+     0.19035420542114173
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "range_2: 80000-150000; cis_per_mb_vs_autosomes 0.892"
+   ],
+   "differs_by": "",
+   "name": "slope_2 rows part=chrX",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,part=chrX",
+     -1.9907863683624243
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "range_long: none; cis_per_mb_vs_autosomes 0.892"
+   ],
+   "differs_by": "",
+   "name": "slope_long rows part=chrX",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,part=chrX",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "near_band: 20000-60000; far_band: 100000-150000; cis_per_mb_vs_autosomes 0.892"
+   ],
+   "differs_by": "",
+   "name": "far_near_ratio rows part=chrX",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,part=chrX",
+     1.4542310116808275
+    ]
+   ]
+  },
+  {
+   "base": "slope_1",
+   "basis": [
+    "range_1: 20000-80000"
+   ],
+   "differs_by": "chromosome part (the autosomes and X apart)",
+   "name": "slope_1 rows part=autosomes",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job",
+     0.1909474239437942
+    ]
+   ]
+  },
+  {
+   "at": "range_1",
+   "base": "slope_1",
+   "differs_by": "fit (the values in slope_by_range.tsv, column fit)",
+   "name": "slope across fit",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,fit=range_1",
+     0.19070473687495215
+    ],
+    [
+     "job=job,fit=10kb-100kb",
+     -0.14799429242892617
+    ]
+   ]
+  }
+ ]
+}

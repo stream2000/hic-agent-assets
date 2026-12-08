@@ -1,0 +1,10 @@
+sample_a	sample_b	chrom	genomedisco	hic_spector	quasar_rep
+A	A2	chr1	1	1	1
+A	A2	chr2	1	1	1
+A	A2	ALL	1	1	1
+A	B	chr1	0.844	0.394	0.2533
+A	B	chr2	0.843	0.399	0.254334
+A	B	ALL	0.8435	0.3965	0.2538046667
+A2	B	chr1	0.844	0.394	0.2533
+A2	B	chr2	0.843	0.399	0.254334
+A2	B	ALL	0.8435	0.3965	0.2538046667

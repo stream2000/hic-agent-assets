@@ -1,0 +1,70 @@
+{
+ "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible loops (Juicer APA, coolpup.py 0.9.5 --expected and 1.1.0 --not_ooe sum before dividing); center_oe_median = median of the per-loop centre O/E",
+ "bin_size": 1000,
+ "called_by": {
+  "conditions": [
+   "a",
+   "b"
+  ],
+  "n_loops_without_caller": 0,
+  "samples": {
+   "A": 20,
+   "B": 10
+  }
+ },
+ "center_window": 3,
+ "choices": {
+  "selected_on": {
+   "chosen": {
+    "unknown": 20
+   },
+   "means": "it is not known on which maps these loops were selected (no selected_on column, or unknown in it): give selected_on= (the labels of the maps they were called or chosen on, ;-joined, :low for chosen low, the component maps of a pooled map; none for a set chosen on no map read here)",
+   "of": 20,
+   "unit": "loops",
+   "value": "auto"
+  }
+ },
+ "chromosome_names": "as given",
+ "chroms": [
+  "chr1",
+  "chr2",
+  "chr3",
+  "chr4",
+  "chr5"
+ ],
+ "common_support": "a loop counts where its centre is finite in every map",
+ "distance_range": "5,000 bp to 30,000 bp",
+ "donut": {
+  "center_over_donut": "empty: the window (flank 3,000 bp) is narrower than the donut (7 bins a side)"
+ },
+ "flank": 3000,
+ "lowest_anchor_coverage": {
+  "chrom": "chr5",
+  "end": 37000,
+  "estimated_from": "balancing weights (a weight is about 1 / coverage): per anchor bin read with a weight on every map, the median weight over the maps over this map's, over the median of that ratio on this map's anchor bins",
+  "line": "lowest anchor coverage: 0.845 of the other maps (A, chr5:36,000-37,000; estimated from the balancing weights; a finite weight says only that the bin took part in balancing)",
+  "map": "A",
+  "start": 36000,
+  "value": 0.8451165592010983
+ },
+ "n_duplicate_coordinates": 0,
+ "n_given": 20,
+ "n_measured": 20,
+ "n_rows_on_unknown_chromosome": 0,
+ "n_rows_read": 20,
+ "near_diagonal_mask": [
+  "ignore_diags not recorded on bins/weight; cooltools default 2"
+ ],
+ "removed_longer_than_max": 0,
+ "removed_not_analysed_chromosome": 0,
+ "removed_shorter_than_min": 0,
+ "removed_trans": 0,
+ "seconds": 3.49,
+ "selected_on_from": "unknown",
+ "selected_on_read": {
+  "A": "none of 20 loops",
+  "B": "none of 20 loops"
+ },
+ "view": "chrom",
+ "window_bins": 7
+}

@@ -1,0 +1,5 @@
+condition	unit	stratum	lib_size	libraries	block
+WT	WT_u1		259873	WT_u1	WT_u1
+WT	WT_u2		340222	WT_u2	WT_u2
+KO	KO_u1		232617	KO_u1	KO_u1
+KO	KO_u2		287825	KO_u2	KO_u2

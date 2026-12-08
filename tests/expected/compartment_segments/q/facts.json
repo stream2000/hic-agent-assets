@@ -1,0 +1,16 @@
+{
+ "chromosome_parts": {
+  "autosomes": [
+   "chr1",
+   "chr2"
+  ]
+ },
+ "min_bins": 5,
+ "pieces": 4,
+ "require_bounded": true,
+ "seconds": 0.03,
+ "segments": {
+  "A": 1,
+  "B": 1
+ }
+}

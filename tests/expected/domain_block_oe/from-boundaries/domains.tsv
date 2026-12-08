@@ -1,0 +1,4 @@
+chrom	start	end	region	selected_on	intra_domain_oe	n_valid	domain_score	not_evaluable
+chr1	0	1500000	chr1	A1;A2	1.108886559	406	0.4877912924	
+chr1	1500000	3300000	chr1	A1;A2;B1	0.9122838757	595	0.4031074479	
+chr1	3300000	6500000	chr1	B1;A1	1.102676631	1771	0.5551063473	

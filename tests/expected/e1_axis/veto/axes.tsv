@@ -1,0 +1,4 @@
+region	chrom	start	end	chosen	A_fraction	minority_share	n_A_bins	n_B_bins	one_sided	not_checkerboard	two_block_action	eigval_E1	step_r2_E1	step_break_E1	eigval_E2	step_r2_E2	step_break_E2	eigval_E3	step_r2_E3	step_break_E3	axis_step_r2	axis_step_break	eigval_ratio_2_1	gc_rho_E1	gc_rho_E2	gc_rho_E3	best_gc_vector
+chr1	chr1	0	1200000	E1	0.59322	0.40678	70	48	False	False	kept: E3 does not follow GC more closely	50.1418	0.770302	700000	-36.4044	0.621649	230000	30.3306	0.180596	650000	0.770302	700000	-0.726029	0.850871	0.0734383	0.365672	E1
+chr2	chr2	0	1200000	E1		0.469565	0	0	False	False		30.8217	0.0381364	1040000	-10.6638	0.218382	130000	-8.44187	0.0358282	940000	0.0381364	1040000	-0.345984				
+chrX	chrX	0	1200000	E1	0.59322	0.40678	70	48	False	False		50.2384	0.760633	700000	-36.4706	0.616614	220000	29.102	0.190101	650000	0.760633	700000	-0.725952	0.850871	0.0693865	0.37175	E1

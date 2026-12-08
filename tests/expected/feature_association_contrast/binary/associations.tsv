@@ -1,0 +1,4 @@
+x	x_column	y	y_column	scope	stratum	n	n_missing	n_controls	spearman	spearman_low	spearman_high	spearman_p	pearson	pearson_low	pearson_high	pearson_p	bootstrap_valid	not_evaluable
+change	change	peak	peak	all		600	0	0	-0.3002484743			5.767624786e-14	-0.3030815571			3.257451323e-14	0	
+change	change	peak	peak	residual_baseline	reference_mean	600	0	1	0.01950833197			0.6337151867	-0.007485421665			0.8549379506	0	
+change	change	peak	peak	other_scale	log2_ratio	600	0	0	0.01066198671			0.7943801163	0.00197177822			0.9615585767	0	

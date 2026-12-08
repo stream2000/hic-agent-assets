@@ -1,0 +1,6 @@
+condition	reference_condition	quintile	abs_E1_low	abs_E1_high	bins	switched_mean_sign	mixed_share_either
+treat	ctrl	1	0.0012925	0.306931	120	0.133333	0.216667
+treat	ctrl	2	0.306931	0.584924	120	0.1	0
+treat	ctrl	3	0.584924	0.812294	120	0.0916667	0
+treat	ctrl	4	0.812294	0.946017	120	0.0916667	0
+treat	ctrl	5	0.946017	1.08894	120	0.1	0

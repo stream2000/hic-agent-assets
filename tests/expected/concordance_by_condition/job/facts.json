@@ -1,0 +1,33 @@
+{
+ "axis_match": {
+  "why_not": "fewer than two tracks carry their leading vectors (E1_raw, E2_raw, ...) and their region column"
+ },
+ "bins_all": 400,
+ "bins_any": 400,
+ "consensus_single_sample_conditions": [],
+ "libraries_of_one_unit": "Libraries of one biological unit (the spread between them is the ruler for a difference between units): line1 vs line2: r 0.848 (per chromosome, median 0.848), another sign in 12.2% of bins.",
+ "linkage": "complete",
+ "method": "pearson",
+ "on_these_data": [
+  "line1: its E1 r with the normal samples is 0.047, under 16 % of the variance shared, so its sign differences against them (47.2% of bins) are not read as switches; on its own E1: unlike the reference",
+  "line2: its E1 r with the normal samples is 0.057, under 16 % of the variance shared, so its sign differences against them (47.5% of bins) are not read as switches; on its own E1: unlike the reference",
+  "Libraries of one biological unit (the spread between them is the ruler for a difference between units): line1 vs line2: r 0.848 (per chromosome, median 0.848), another sign in 12.2% of bins.",
+  "line vs normal: the condition means differ in sign in 46.0% of bins; per sample against the normal samples of other units, another sign in median 47.4% of bins for line (2) and 1.5% among the normal samples (2, their own variation): net direction (A->B - B->A) / bins: line -0.88%, normal +0.00%. These ranges describe the shared-reference scores.",
+  "tumour vs normal: the condition means differ in sign in 2.2% of bins; per sample against the normal samples of other units, another sign in median 4.8% of bins for tumour (2) and 1.5% among the normal samples (2, their own variation): net direction (A->B - B->A) / bins: tumour -0.62%, normal +0.00%. These ranges describe the shared-reference scores."
+ ],
+ "reference_condition": "normal",
+ "reference_samples": [
+  "normal1",
+  "normal2"
+ ],
+ "samples": [
+  "normal1",
+  "normal2",
+  "tumour1",
+  "tumour2",
+  "line1",
+  "line2"
+ ],
+ "seconds": 0.22,
+ "window": null
+}

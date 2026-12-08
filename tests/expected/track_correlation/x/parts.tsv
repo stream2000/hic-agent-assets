@@ -1,0 +1,13 @@
+sample_a	sample_b	condition_a	condition_b	same_condition	window_bp	part	chroms	n_bins	r
+A1	A2	A	A	True	30000	autosomes	chr1, chr2	61	0.7197494139
+A1	A2	A	A	True	30000	chrX	chrX	29	0.9259896866
+A1	B1	A	B	False	30000	autosomes	chr1, chr2	59	0.6029704691
+A1	B1	A	B	False	30000	chrX	chrX	31	0.7352663365
+A1	B2	A	B	False	30000	autosomes	chr1, chr2	61	0.7316467264
+A1	B2	A	B	False	30000	chrX	chrX	32	0.7585140891
+A2	B1	A	B	False	30000	autosomes	chr1, chr2	66	0.7730419837
+A2	B1	A	B	False	30000	chrX	chrX	32	0.7318718873
+A2	B2	A	B	False	30000	autosomes	chr1, chr2	68	0.7595759574
+A2	B2	A	B	False	30000	chrX	chrX	32	0.8078607038
+B1	B2	B	B	True	30000	autosomes	chr1, chr2	68	0.7581755359
+B1	B2	B	B	True	30000	chrX	chrX	35	0.7119264344

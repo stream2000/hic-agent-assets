@@ -1,0 +1,30 @@
+{
+ "anchors": [
+  "a1",
+  "a2",
+  "a3"
+ ],
+ "background_bp": 1000000,
+ "bin_size": 1000,
+ "chroms": [
+  "chr1",
+  "chr2",
+  "chr3"
+ ],
+ "correlation_length_bp": 1000.0,
+ "mask": "common",
+ "on_these_data": [
+  "Runs above the null and the ruler, over 6 widths x masks (window_bp 1 kb, 2 kb, 4 kb; mask each and common; the call's 2 kb common is the main): chr3:40000-52000 at 6 of 6 (1 kb each, 1 kb common, 2 kb each, 2 kb common, 4 kb each, 4 kb common; above ruler_max too at 6 of 6). Report a region with the widths and masks it passes at and with both rulers: ruler (what two maps of one condition differ by over this run or over 95% of runs of its length in the genome) and ruler_max (the most they differ by over any run of its length). One that passes at a few cells, or not ruler_max, rests on the width, the mask or the ruler (stretches_by_width.tsv).",
+  "At window_bp 2 kb, mask=common: 51 of 176 outside windows have more contact with the anchors in every condition map (mut_r1, mut_r2) than in the reference; a run of such windows scores its summed smallest log2 gain. Neighbouring gains move together over about 1,000 bp (integrated correlation length, read once at 1 kb with each map's own pixels, the top runs left out), so the null shuffles blocks of 1 window: best run by chance 4.52 (single windows shuffled: 4.52); a run passes the ruler when its gain in each condition map alone, summed over the run (single_map_gain), is above what two maps of one condition differ by, |summed log2(map i / map j)|, over the run's own windows (ruler_local) or over 95% of the runs of its length along the genome (ruler_span_95), whichever is larger (ruler); ruler_max, the most they differ by over any run of its length, is the strict line beside it. Above the null and the ruler: chr3:40000-52000 (6 windows, score 10.49, single_map_gain 10.64 against ruler 0.65, ruler_max 1.08; mean O/E 0.92 in the reference, 3.42 in the lower condition map; 2 anchors gaining in every condition map)",
+  "masked pixels: median 0% of an outside window's anchor boxes on each map's own pixels, 0% on the pixels every map of the call has (mask=common). The top run with mask=each: chr3:40000-52000 (the same) (stretches_by_mask.tsv). A change between maps read on each map's own pixels also compares pixels one map masks and another reads; where the two masks give other runs, report the run under both"
+ ],
+ "seconds": 6.73,
+ "tool": "cooltools 0.7.0 expected_trans, cooler matrix fetch",
+ "weight": "weight",
+ "window_bp": 2000,
+ "window_bp_side_by_side": [
+  1000,
+  2000,
+  4000
+ ]
+}

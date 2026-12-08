@@ -1,0 +1,38 @@
+{
+ "bin_size": 1000,
+ "callers": {
+  "insulation": "evaluable insulation calls of the tracks (window 3000 bp)",
+  "mine": "domain gaps of at most 400000 bp, one boundary region per gap, placed at its midpoint (calls_rule auto -> gaps); clustered and matched by their regions (the space between two regions within the tolerance), each consensus boundary at the median position of its calls placed on the tracks' 1000 bp bins, every call evaluable"
+ },
+ "conditions": [
+  "A",
+  "B"
+ ],
+ "counting_unit": "each consensus boundary counted once per direction; shares have the source condition's consensus boundaries as denominator",
+ "dip": "local dip (the lower of the highest log2 insulation scores within 3 bins on each side, minus the score at the bin), mean over a condition's replicates; ratio = the other condition's dip over the own, where the own is above 0; split at 0.3333 and 0.6667 (split_at)",
+ "floor": "calls of one replicate with no call of another replicate of the same condition within the tolerance (evaluable on it), split by the second's dip against the first's: where nothing changed",
+ "heldout": "calls of one replicate with no consensus boundary of the other condition within the tolerance (evaluable there), split by the other condition's dip against the own, the own read on the selecting replicate (selected) and on the same condition's other replicates (held_out)",
+ "lacking": "share of a condition's consensus boundaries the other condition lacks, over those it can evaluate (matched + only): with no consensus boundary of the other nearby (upper bound: a single missed replicate call loses it), with no call of any of its replicates nearby (lower bound: a single call keeps it), and per replicate: 1 - (1 - the other condition's replicate miss rate) / (1 - the own held-out replicate miss rate) at the consensus of the own other replicates",
+ "min_replicates": {
+  "A": 2,
+  "B": 2
+ },
+ "null": "circular shift of the source consensus set along each chromosome (regioneR), share matched in the target; p = two-sided, (1 + b) / (1 + B)",
+ "on_these_data": [
+  "of A's boundaries B lacks 0.5 with no B consensus nearby (upper bound) and 0.5 with no B call (lower bound); per replicate 0.5 beyond calling noise (a held-out A replicate misses 0.1 of the other A replicates' boundaries, a B replicate 0.55)"
+ ],
+ "replicates": {
+  "A": [
+   "A1",
+   "A2"
+  ],
+  "B": [
+   "B1",
+   "B2"
+  ]
+ },
+ "seconds": 0.56,
+ "tolerance_bp": 2000,
+ "window_beside_bp": null,
+ "window_bp": 3000
+}

@@ -1,0 +1,12 @@
+chrom	start	end	n_replicates_called	caller	condition	against	class	own_dip	other_dip	ratio	selected_on	first_bin	last_bin
+chr1	10000	11000	2	insulation	A	B	matched	1	1	1	A1;A2;B1;B2		
+chr1	20000	21000	2	insulation	A	B	matched	1	1	1	A1;A2;B1;B2		
+chr1	30000	31000	2	insulation	A	B	only_none	1	1	1	A1;A2;B1:low;B2:low		
+chr1	40000	41000	2	insulation	A	B	only_none	1	0	0	A1;A2;B1:low;B2:low		
+chr1	10000	11000	2	insulation	B	A	matched	1	1	1	B1;B2;A1;A2		
+chr1	20000	21000	2	insulation	B	A	matched	1	1	1	B1;B2;A1;A2		
+chr1	50000	51000	2	insulation	B	A	only_none	1	0	0	B1;B2;A1:low;A2:low		
+chr1	25000	26000	2	dihmm_domains	A	B	matched	0	0		A1;A2;B1;B2	20000	29000
+chr1	40000	41000	2	dihmm_domains	A	B	only_none	1	0	0	A1;A2;B1:low;B2:low	40000	40000
+chr1	31000	32000	2	dihmm_domains	B	A	matched	0	0		B1;B2;A1;A2	31000	31000
+chr1	43000	44000	2	dihmm_domains	B	A	only_none	0	0		B1;B2;A1:low;A2:low	43000	43000

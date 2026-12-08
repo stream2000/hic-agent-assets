@@ -1,0 +1,3 @@
+sample	condition	center_oe	center_oe_median	n_loops	n_eligible	n_unreadable_here_only	center_oe_why_empty	center_over_donut	apa_p2ll	n_p2ll	scaled_contacts	expected_scaled	balanced_cis_total	n_scaled_pixels	n_selected_high	n_selected_low	n_selected_on_read	n_selected_unknown	selected_on_read_mixed	selected_on_said	n_loops_given	n_loops_left_out
+A	a	1.418547821	1.397495968	4	3	0				0	45211.58319	31871.73708	80671.79078	27	0	0	0	3	0	A: none of 3 loops	4	1
+B	b	1.156250449	1.271965853	4	3	0				0	36548.69513	31609.66999	76498.40195	27	0	0	0	3	0	B: none of 3 loops	4	1

@@ -1,0 +1,3 @@
+chrom	start	end	condition	reference	p_counts	design	n_ref_units	n_units	effect	reference_mean	n_up	n_down	test	p	p_floor	q_bh
+chr1	20000	21000	B	A	units: unit as passed	unpaired	2	2	-0.3	0.7	0	2	none (units unknown)		0.3333333333	
+chr1	40000	41000	B	A	units: unit as passed	unpaired	2	2	-0.3	0.7	0	2	none (units unknown)		0.3333333333	

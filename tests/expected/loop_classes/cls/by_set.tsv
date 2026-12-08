@@ -1,0 +1,7 @@
+loop_set	sample	condition	n_loops	center_oe	own_calls	center_oe_block_low	center_oe_block_high	center_oe_over_all	center_oe_over_all_block_low	center_oe_over_all_block_high	n_selected_high	n_selected_low	n_selected_on_read	n_selected_unknown	selected_on_read_mixed
+all	A	a	20	2.7426089	1	2.68191295	2.805673291				0	0	0	20	0
+all	B	b	20	2.238835027	1	2.164693401	2.307248181				0	0	0	20	0
+weak	A	a	10	1.275909004	0	1.199291477	1.36080584	0.4652172623	0.4324696464	0.5063547323	0	0	0	10	0
+weak	B	b	10	3.269103482	0	3.092755164	3.423434326	1.460180604	1.428562241	1.485175341	0	0	0	10	0
+strong	A	a	10	4.278096443	0	4.095091763	4.450420186	1.559863837	1.516757674	1.596356091	0	0	0	10	0
+strong	B	b	10	1.018853975	0	0.9642888298	1.067703186	0.4550822025	0.4226738492	0.4878268624	0	0	0	10	0

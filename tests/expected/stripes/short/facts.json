@@ -1,0 +1,40 @@
+{
+ "bin_size": 10000,
+ "expected_value_col": "balanced.avg",
+ "min_diag": 2,
+ "min_diag_source": "max(ignore_diags 2, bins/weight.ignore_diags 2)",
+ "near_window_bins": 21,
+ "reach_level": 1.0,
+ "reach_window_bins": 5,
+ "seconds": 0.32,
+ "site_sets": {
+  "sites": {
+   "chromosome_names": "as given",
+   "columns": {
+    "rank_column": null,
+    "strand_column": null,
+    "summit_column": null
+   },
+   "n_complete_windows": 2,
+   "n_complete_windows_reach": 0,
+   "n_on_analysed_chromosomes": 2,
+   "n_selected": 5,
+   "n_sites_read": 5,
+   "oriented_by_strand": false,
+   "reach": {
+    "3prime": {
+     "distance_bp": NaN,
+     "flag": "no_anchor"
+    },
+    "5prime": {
+     "distance_bp": NaN,
+     "flag": "no_anchor"
+    }
+   },
+   "windows_piled": 2
+  }
+ },
+ "weight": "weight",
+ "window_bins": 201,
+ "windows": "reach on the +-1,000,000 bp window (flank), the amplitude (mean_oe_*), insulation_strength and aggregate.tsv on the +-100,000 bp window (near_flank), each over the anchors whose window lies inside their chromosome"
+}

@@ -1,0 +1,2 @@
+value	contrast	scope	test	unit	n_reference	n_condition	statistic	p	p_floor	p_less	p_greater	p_floor_one_sided	exact	p_parametric	parametric_test	effect	effect_kind	ci_low	ci_high	ci_level	method	flags	values	design	p_counts
+value	KO vs WT	all units	no test (one unit a side)	replicates	1	1			1							1	difference				describe_small	single_sample_side,n_too_small_for_test	"{""reference"": [1.0], ""condition"": [2.0]}"	unpaired	units: library (no unit registered)

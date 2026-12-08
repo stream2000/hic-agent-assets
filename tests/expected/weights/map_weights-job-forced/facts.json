@@ -1,0 +1,34 @@
+{
+ "checked": true,
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "nonconverged_chromosomes": [],
+ "recovered": true,
+ "recovery": {
+  "attempts": [
+   {
+    "converged": true,
+    "masked": [],
+    "max_iters": 1000,
+    "scope": "cis-only",
+    "start": "ones",
+    "usable": true
+   }
+  ],
+  "reason": "every compared map read with cis-only weights",
+  "scope": "cis-only",
+  "settings": {
+   "cis_only": true,
+   "ignore_diags": 1,
+   "max_iters": 1000
+  },
+  "stored_nonconverged_chromosomes": [],
+  "used": true
+ },
+ "resolution": 1000,
+ "seconds": 0.83,
+ "weight": "weight",
+ "weight_scope": "cis-only"
+}

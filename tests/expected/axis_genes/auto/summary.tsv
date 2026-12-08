@@ -1,0 +1,2 @@
+bins_with_E1	A_fraction	regions	regions_without_E1	regions_weak	median_gc_rho	regions_opposite_on_check_track	regions_unoriented	regions_with_axis	regions_not_checkerboard	regions_one_sided	regions_two_block	regions_two_block_kept	regions_two_block_replaced	one_sided_share_min	axis_step_r2_max	axis_step_r2_region	axis_anchor_r_median	axis_anchor_r_min	regions_anchor_fallback
+48	0.520833	2	0	1	0.431756	0	0	2	0	0	0	0	0						

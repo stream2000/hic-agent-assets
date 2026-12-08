@@ -1,0 +1,3 @@
+sample	condition	center_oe	center_oe_median	n_loops	n_eligible	n_unreadable_here_only	center_oe_why_empty	center_over_donut	apa_p2ll	n_p2ll	scaled_contacts	expected_scaled	balanced_cis_total	n_scaled_pixels	center_oe_ge30bins	n_ge30bins	n_selected_high	n_selected_low	n_selected_on_read	n_selected_unknown	selected_on_read_mixed	selected_on_said	n_loops_given	n_loops_left_out
+A	a	1.352601578	1.28592123	3	3	0			5.749082141	1	19881.05352	14698.38113	80671.79078	27	1.515037671	1	0	0	0	3	0	A: none of 3 loops	3	0
+B	b	0.9175026495	0.945064626	3	3	0			0.7763982069	1	13032.77507	14204.61845	76498.40195	27	0.7139837019	1	0	0	0	3	0	B: none of 3 loops	3	0

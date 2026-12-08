@@ -1,0 +1,125 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "edge_fold",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "set=a",
+     1.81818
+    ],
+    [
+     "set=b",
+     0.0
+    ]
+   ]
+  },
+  {
+   "base": "edge_fold",
+   "basis": [],
+   "differs_by": "what \"at a compartment transition\" means (a spatial A/B edge of the reference, or a class change between the two tracks)",
+   "name": "switch_fold",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "p_edge",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "set=a",
+     0.745098
+    ],
+    [
+     "set=b",
+     1.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "share_difference",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,comparison=a vs b,reading=edge,set_a=a,set_b=b",
+     0.5
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "odds_ratio",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,comparison=a vs b,reading=edge,set_a=a,set_b=b",
+     Infinity
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "p_fisher",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,comparison=a vs b,reading=edge,set_a=a,set_b=b",
+     0.466667
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "distance_median_bp",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "set=a",
+     750.0
+    ],
+    [
+     "set=b",
+     2000.0
+    ]
+   ]
+  }
+ ]
+}

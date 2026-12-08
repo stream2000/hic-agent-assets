@@ -1,0 +1,17 @@
+{
+ "bin_size": 1000,
+ "definition": "depth = -log2 insulation score (higher = stronger boundary); effect = condition minus reference; BH over the boundaries of one contrast",
+ "design_given": false,
+ "n_joint": 2,
+ "n_set": 2,
+ "positions_source": "every row of <root>/data/boundary_readings/fixed-chr.tsv",
+ "reference_condition": "A",
+ "seconds": 0.07,
+ "units": {
+  "A1": "A1",
+  "A2": "A2",
+  "B1": "B1",
+  "B2": "B2"
+ },
+ "window_bp": 3000
+}

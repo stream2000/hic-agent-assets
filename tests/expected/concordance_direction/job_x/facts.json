@@ -1,0 +1,46 @@
+{
+ "axis_match": {
+  "why_not": "fewer than two tracks carry their leading vectors (E1_raw, E2_raw, ...) and their region column"
+ },
+ "bins_all": 600,
+ "bins_any": 600,
+ "consensus_single_sample_conditions": [],
+ "libraries_of_one_unit": "Libraries of one biological unit (the spread between them is the ruler for a difference between units): xctrl_u0_1 vs xctrl_u0_2: r 1.000 (per chromosome, median 1.000), another sign in 0.2% of bins; xtreat_u0_1 vs xtreat_u0_2: r 1.000 (per chromosome, median 1.000), another sign in 0.2% of bins.",
+ "linkage": "complete",
+ "method": "pearson",
+ "on_these_data": [
+  "Libraries of one biological unit (the spread between them is the ruler for a difference between units): xctrl_u0_1 vs xctrl_u0_2: r 1.000 (per chromosome, median 1.000), another sign in 0.2% of bins; xtreat_u0_1 vs xtreat_u0_2: r 1.000 (per chromosome, median 1.000), another sign in 0.2% of bins.",
+  "treat vs ctrl: the condition means differ in sign in 9.5% of bins; per sample against the ctrl samples of other units, another sign in median 9.6% of bins for treat (7) and 0.2% among the ctrl samples (8, their own variation): net direction (A->B - B->A) / bins: treat -9.50%, ctrl +0.00%. These ranges describe the shared-reference scores.",
+  "treat vs ctrl, library-weighted condition means, exchanging labels within 6 biological units represented on both sides (exact, all 64 labelings (64 after grouping complements); label_exchange.tsv): switched share 9.50% vs exchanged median 0.00%, p 0.0156 (one-sided, exact minimum p 0.0156); net direction (A->B - B->A) / bins -9.50%, p 0.0156 (two-sided, exact minimum p 0.0156)"
+ ],
+ "reference_condition": "ctrl",
+ "reference_samples": [
+  "xctrl_u0_1",
+  "xctrl_u0_2",
+  "xctrl_u1_1",
+  "xctrl_u2_1",
+  "xctrl_u3_1",
+  "xctrl_u4_1",
+  "xctrl_u5_1",
+  "xlone"
+ ],
+ "samples": [
+  "xctrl_u0_1",
+  "xctrl_u0_2",
+  "xtreat_u0_1",
+  "xtreat_u0_2",
+  "xctrl_u1_1",
+  "xtreat_u1_1",
+  "xctrl_u2_1",
+  "xtreat_u2_1",
+  "xctrl_u3_1",
+  "xtreat_u3_1",
+  "xctrl_u4_1",
+  "xtreat_u4_1",
+  "xctrl_u5_1",
+  "xtreat_u5_1",
+  "xlone"
+ ],
+ "seconds": 0.63,
+ "window": null
+}

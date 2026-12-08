@@ -1,0 +1,20 @@
+{
+ "bin_size": 1000,
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "min_diag": 2,
+ "n_pairs": 6,
+ "on_these_data": [
+  "settled: chromosome_ends uses other chromosomes at distances where a box supplies at least half its own expected by pixel count. 2 of 2 pairs have O/E",
+  "corner blocks across the diagonal (mirrors of the box's own side, left out of oe_over_corners): chromosome_ends 90 pixels left out, 72 read",
+  "end sides: end combinations fall on both sides of O/E = 1. See ends_by_side.tsv"
+ ],
+ "per_million_scope": "cis_trans",
+ "per_million_scope_why": "the weight 'weight' was fitted genome-wide: the balanced total holds cis and trans contacts",
+ "per_million_total": 23331.0,
+ "seconds": 0.76,
+ "tool": "cooltools 0.7.0 expected_cis (whole chromosomes, unsmoothed) and expected_trans",
+ "weight": "weight"
+}
