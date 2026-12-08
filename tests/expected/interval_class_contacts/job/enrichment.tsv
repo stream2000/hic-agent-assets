@@ -1,0 +1,5 @@
+contact	class_name	n_bins	within_oe	with_other_oe	enrichment	null_draws	end_band_bin_share	enrichment_end_matched	end_matched_pixel_share	end_matched_why_empty	enrichment_centromere_matched	centromere_matched_pixel_share	centromere_matched_why_empty	enrichment_interior	n_bins_interior	interior_why_empty	expected_self_share
+cis	X	14	2.147533744	1.033630118	2.077661734	0	0.1428571429	1.98584669	1		2.019543919	0.8285714286		1.992938168	10		0.2532529392
+cis	CEN	3	0.7928711176	0.8596209084	0.9223497356	0	0	0.9419039584	1		0.876226517	1			0	an away_from class: the interior reading keeps away from it	0.02086502941
+trans	X	14	2.150618659	1.034337742	2.079222842	0	0.1428571429	2.109475632	1			0	no eligible class pixels with class-outside support in the same bands or strata	2.021538404	10		
+trans	CEN	3		0.9733774821		0	0			no eligible class pixels with class-outside support in the same bands or strata			no eligible class pixels with class-outside support in the same bands or strata		0	an away_from class: the interior reading keeps away from it	

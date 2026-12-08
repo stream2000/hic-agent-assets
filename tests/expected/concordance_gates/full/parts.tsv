@@ -1,0 +1,22 @@
+part	chroms	sample_a	sample_b	condition_a	condition_b	n	pearson	frac_switched
+autosomes	chr1, chr2, chr3	c1N	c1D	ctrl	ctrl	900	0.9876807468	0
+autosomes	chr1, chr2, chr3	c1N	c2	ctrl	ctrl	900	0.9881276074	0
+autosomes	chr1, chr2, chr3	c1N	t1	ctrl	treat	900	0.5826972421	0.2
+autosomes	chr1, chr2, chr3	c1N	t2	ctrl	treat	900	0.5866465303	0.2
+autosomes	chr1, chr2, chr3	c1N	n1	ctrl	noisy	900	0.9882679401	0
+autosomes	chr1, chr2, chr3	c1N	l1	ctrl	late	900	0.01813604855	0.5011111111
+autosomes	chr1, chr2, chr3	c1D	c2	ctrl	ctrl	900	0.9872884429	0
+autosomes	chr1, chr2, chr3	c1D	t1	ctrl	treat	900	0.5859667113	0.2
+autosomes	chr1, chr2, chr3	c1D	t2	ctrl	treat	900	0.5906086683	0.2
+autosomes	chr1, chr2, chr3	c1D	n1	ctrl	noisy	900	0.9875096517	0
+autosomes	chr1, chr2, chr3	c1D	l1	ctrl	late	900	0.01304742223	0.5011111111
+autosomes	chr1, chr2, chr3	c2	t1	ctrl	treat	900	0.5866200483	0.2
+autosomes	chr1, chr2, chr3	c2	t2	ctrl	treat	900	0.5915102551	0.2
+autosomes	chr1, chr2, chr3	c2	n1	ctrl	noisy	900	0.9878444535	0
+autosomes	chr1, chr2, chr3	c2	l1	ctrl	late	900	0.02237564428	0.5011111111
+autosomes	chr1, chr2, chr3	t1	t2	treat	treat	900	0.9883196168	0
+autosomes	chr1, chr2, chr3	t1	n1	treat	noisy	900	0.5892381331	0.2
+autosomes	chr1, chr2, chr3	t1	l1	treat	late	900	0.02052899234	0.4966666667
+autosomes	chr1, chr2, chr3	t2	n1	treat	noisy	900	0.5932843118	0.2
+autosomes	chr1, chr2, chr3	t2	l1	treat	late	900	0.02795862328	0.4966666667
+autosomes	chr1, chr2, chr3	n1	l1	noisy	late	900	0.01291621014	0.5011111111

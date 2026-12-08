@@ -1,0 +1,97 @@
+{
+ "gates": [
+  {
+   "items": [
+    "A",
+    "B"
+   ],
+   "kind": "left out",
+   "n": 2,
+   "object": "loops",
+   "of": 2
+  }
+ ],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "center_oe",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "condition=a,sample=A",
+     1.4185478208553755
+    ],
+    [
+     "condition=b,sample=B",
+     1.1562504491283931
+    ]
+   ]
+  },
+  {
+   "base": "center_oe",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "window, background and loop set (Juicer APA: 1 pixel, lower-left, loops 30 bins apart)",
+   "name": "apa_p2ll",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=a,sample=A",
+     ""
+    ],
+    [
+     "condition=b,sample=B",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "center_oe",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "normalization (each map's own distance expected, or one total for every map); on one map, scaled_contacts = center_oe x expected_scaled (the map's mean expected at these pixels, scaled the same way); between conditions the two need not decompose",
+   "name": "scaled_contacts",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=a,sample=A",
+     45211.58318876423
+    ],
+    [
+     "condition=b,sample=B",
+     36548.69512839492
+    ]
+   ]
+  },
+  {
+   "base": "center_oe",
+   "basis": [],
+   "differs_by": "loop set (Juicer APA -n 30: loops at least 30 bins apart)",
+   "name": "center_oe_ge30bins",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "at": "",
+   "base": "center_oe",
+   "differs_by": "loop set (one caller's loops, one class, or the whole set)",
+   "name": "center_oe across loop_set",
+   "other_sign": {},
+   "role": "across",
+   "rows": []
+  }
+ ]
+}

@@ -1,0 +1,27 @@
+{
+ "bin_size": 10000,
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "confidence": 0.99,
+ "control_samples": [],
+ "distance_max": 400000,
+ "distance_min": 100000,
+ "median_size": 3,
+ "n_segments": {
+  "treated": 8
+ },
+ "reference_sample": "R",
+ "seconds": 2.0,
+ "threshold": 0.0,
+ "tool": "custardpy 0.9.2 DirectionalRelativeFreq (make3dmatrixRatio, getDirectionalRelativeFreq) and custardpy_differential_DRF (getCI, getDifferentialDRFregions, addmaxval), ported to read coolers in row blocks",
+ "treated_from": "treated_samples",
+ "treated_groups": {
+  "treated": [
+   "S",
+   "S2"
+  ]
+ },
+ "weight": "juicer_vc_sqrt_mult (Juicer VC_SQRT: stored counts times sqrt(juicer_vc_mult) of both bins)"
+}

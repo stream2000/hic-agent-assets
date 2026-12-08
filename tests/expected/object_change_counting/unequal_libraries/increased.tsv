@@ -1,0 +1,3 @@
+chrom1	start1	end1	chrom2	start2	end2	condition	selected_on	reference_count	condition_count	n_reference_units	n_condition_units	ratio_log2	change	change_difference	change_log2_ratio	change_scale	rank_change	rank_abs_change	change_sign	fold_call	called_by
+chr1	8000	9000	chr1	20000	21000	KO	KO_u1;WT_u1:low	1	7	1	1	1.593573795	1.593573795	1713.679237	1.593573795	log2_ratio	28	5	increased	increased	fold
+chr2	8000	9000	chr2	20000	21000	KO	KO_u1;WT_u1:low	2	10	1	1	1.342035028	1.342035028	2144.484836	1.342035028	log2_ratio	27	7	increased	increased	fold

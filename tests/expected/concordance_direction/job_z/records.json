@@ -1,0 +1,533 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "switched_mean_sign_all",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,condition=treat,mean_by_chrom=chr1 1:0,reference_condition=ctrl",
+     0.00166667
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "switched_consistent",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,condition=treat,mean_by_chrom=chr1 1:0,reference_condition=ctrl",
+     0.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "pearson",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "median_r",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,against=ctrl,condition=ctrl,sample=zctrl_u0_1",
+     0.9999919995
+    ],
+    [
+     "job=job,against=treat,condition=ctrl,sample=zctrl_u0_1",
+     0.9999918794
+    ],
+    [
+     "job=job,against=ctrl,condition=ctrl,sample=zctrl_u0_2",
+     0.9999919086
+    ],
+    [
+     "job=job,against=treat,condition=ctrl,sample=zctrl_u0_2",
+     0.9999920191
+    ],
+    [
+     "job=job,against=ctrl,condition=treat,sample=ztreat_u0_1",
+     0.9999924715
+    ],
+    [
+     "job=job,against=treat,condition=treat,sample=ztreat_u0_1",
+     0.9999921654
+    ],
+    [
+     "job=job,against=ctrl,condition=treat,sample=ztreat_u0_2",
+     0.9999920022
+    ],
+    [
+     "job=job,against=treat,condition=treat,sample=ztreat_u0_2",
+     0.9999923768
+    ],
+    [
+     "job=job,against=ctrl,condition=ctrl,sample=zctrl_u1_1",
+     0.9999920981
+    ],
+    [
+     "job=job,against=treat,condition=ctrl,sample=zctrl_u1_1",
+     0.9999919851
+    ],
+    [
+     "job=job,against=ctrl,condition=treat,sample=ztreat_u1_1",
+     0.9999923745
+    ],
+    [
+     "job=job,against=treat,condition=treat,sample=ztreat_u1_1",
+     0.9999922356
+    ],
+    [
+     "job=job,against=ctrl,condition=ctrl,sample=zctrl_u2_1",
+     0.9999920192
+    ],
+    [
+     "job=job,against=treat,condition=ctrl,sample=zctrl_u2_1",
+     0.9999923975
+    ],
+    [
+     "job=job,against=ctrl,condition=treat,sample=ztreat_u2_1",
+     0.9999920392
+    ],
+    [
+     "job=job,against=treat,condition=treat,sample=ztreat_u2_1",
+     0.9999922651
+    ],
+    [
+     "job=job,against=ctrl,condition=ctrl,sample=zctrl_u3_1",
+     0.9999920192
+    ],
+    [
+     "job=job,against=treat,condition=ctrl,sample=zctrl_u3_1",
+     0.9999920097
+    ],
+    [
+     "job=job,against=ctrl,condition=treat,sample=ztreat_u3_1",
+     0.9999925669
+    ],
+    [
+     "job=job,against=treat,condition=treat,sample=ztreat_u3_1",
+     0.9999920501
+    ],
+    [
+     "job=job,against=ctrl,condition=ctrl,sample=zctrl_u4_1",
+     0.9999920136
+    ],
+    [
+     "job=job,against=treat,condition=ctrl,sample=zctrl_u4_1",
+     0.9999924081
+    ],
+    [
+     "job=job,against=ctrl,condition=treat,sample=ztreat_u4_1",
+     0.9999915904
+    ],
+    [
+     "job=job,against=treat,condition=treat,sample=ztreat_u4_1",
+     0.9999920507
+    ],
+    [
+     "job=job,against=ctrl,condition=ctrl,sample=zctrl_u5_1",
+     0.9999922472
+    ],
+    [
+     "job=job,against=treat,condition=ctrl,sample=zctrl_u5_1",
+     0.999992257
+    ],
+    [
+     "job=job,against=ctrl,condition=treat,sample=ztreat_u5_1",
+     0.9999917604
+    ],
+    [
+     "job=job,against=treat,condition=treat,sample=ztreat_u5_1",
+     0.9999920796
+    ],
+    [
+     "job=job,against=ctrl,condition=ctrl,sample=zlone",
+     0.9999920353
+    ],
+    [
+     "job=job,against=treat,condition=ctrl,sample=zlone",
+     0.9999920648
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "mean_switched_to_reference",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "group=ctrl,same_unit_only=False,sample=zctrl_u0_1",
+     0.001388888889
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=zctrl_u0_2",
+     0.001388888889
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=ztreat_u0_1",
+     0.0008333333333
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=ztreat_u0_2",
+     0.0008333333333
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=zctrl_u1_1",
+     0.00119047619
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=ztreat_u1_1",
+     0.00119047619
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=zctrl_u2_1",
+     0.002619047619
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=ztreat_u2_1",
+     0.0009523809524
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=zctrl_u3_1",
+     0.00119047619
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=ztreat_u3_1",
+     0.0009523809524
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=zctrl_u4_1",
+     0.00119047619
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=ztreat_u4_1",
+     0.00119047619
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=zctrl_u5_1",
+     0.00119047619
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=ztreat_u5_1",
+     0.00119047619
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=zlone",
+     0.00119047619
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "direction_to_reference",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "group=ctrl,same_unit_only=False,sample=zctrl_u0_1",
+     -0.001388888889
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=zctrl_u0_2",
+     -0.001388888889
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=ztreat_u0_1",
+     0.0002777777778
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=ztreat_u0_2",
+     0.0002777777778
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=zctrl_u1_1",
+     0.0007142857143
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=ztreat_u1_1",
+     0.0007142857143
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=zctrl_u2_1",
+     0.0007142857143
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=ztreat_u2_1",
+     -0.0009523809524
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=zctrl_u3_1",
+     0.0007142857143
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=ztreat_u3_1",
+     -0.0009523809524
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=zctrl_u4_1",
+     0.0007142857143
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=ztreat_u4_1",
+     0.0007142857143
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=zctrl_u5_1",
+     0.0007142857143
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=ztreat_u5_1",
+     0.0007142857143
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=zlone",
+     -0.00119047619
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "p_share",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition=treat,exact=True,reference_condition=ctrl,units=u0,u1,u2,u3,u4,u5",
+     0.5625
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "n_large_A_to_B",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition=treat,mean_by_chrom=chr1 1:0,reference_condition=ctrl",
+     0.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "switched_mean_sign",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition=treat,reference_condition=ctrl",
+     0.00833333
+    ],
+    [
+     "job=job,condition=treat,reference_condition=ctrl",
+     0.0
+    ],
+    [
+     "job=job,condition=treat,reference_condition=ctrl",
+     0.0
+    ],
+    [
+     "job=job,condition=treat,reference_condition=ctrl",
+     0.0
+    ],
+    [
+     "job=job,condition=treat,reference_condition=ctrl",
+     0.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "mean_r_to_reference",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "group=ctrl,same_unit_only=False,sample=zctrl_u0_1",
+     0.9999920064
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=zctrl_u0_2",
+     0.9999918243
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=ztreat_u0_1",
+     0.999992392
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=ztreat_u0_2",
+     0.9999920135
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=zctrl_u1_1",
+     0.9999921349
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=ztreat_u1_1",
+     0.9999923276
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=zctrl_u2_1",
+     0.999992156
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=ztreat_u2_1",
+     0.9999921113
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=zctrl_u3_1",
+     0.9999919832
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=ztreat_u3_1",
+     0.9999926157
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=zctrl_u4_1",
+     0.9999920297
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=ztreat_u4_1",
+     0.9999916529
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=zctrl_u5_1",
+     0.9999921451
+    ],
+    [
+     "group=treat,same_unit_only=False,sample=ztreat_u5_1",
+     0.9999918219
+    ],
+    [
+     "group=ctrl,same_unit_only=False,sample=zlone",
+     0.9999921237
+    ]
+   ]
+  }
+ ]
+}

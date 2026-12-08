@@ -1,0 +1,48 @@
+{
+ "bin_size": 1000,
+ "choices": {
+  "motif_class": {
+   "chosen": {
+    "convergent": 1
+   },
+   "means": "40 of 40 sites carry a motif strand (100%); pairs at 5,000-40,000 bp by motif class: convergent 0, divergent 0, tandem_forward 140, tandem_reverse 0, no strand 0; read: convergent 0 of 140 (0 with a site without a strand), before the domain and common-support filters. motif_class=all reads every pair whatever the strands; to ask whether a contact is particular to convergent sites, read divergent or tandem in its own call at the same distances",
+   "of": 1,
+   "unit": "call",
+   "value": "auto"
+  }
+ },
+ "chroms": [
+  "chr1",
+  "chr2",
+  "chr3",
+  "chr4"
+ ],
+ "domain_relation": "any",
+ "motif_class": "convergent",
+ "motif_class_rule": "oriented",
+ "n_pairs": 0,
+ "n_pairs_in_range": 140,
+ "n_sites": 40,
+ "on_these_data": [
+  "no pair left of the 140 pairs 5,000-40,000 bp apart under motif_class=convergent, domain_relation=any (pairs by motif class: {'tandem_forward': 140}; by domain relation: no domains); motif_class=all reads every pair whatever the strands"
+ ],
+ "pairing": {
+  "distance": "site midpoints, closed interval (coolpup.py pairwise mode)",
+  "max_distance": 40000,
+  "min_distance": 5000
+ },
+ "pairs_by_motif_class": {
+  "tandem_forward": 140
+ },
+ "second_set": false,
+ "seconds": 0.07,
+ "sites_bins_held": {
+  "bins": 40,
+  "of": 320,
+  "share": 0.125
+ },
+ "sites_oriented": {
+  "n": 40,
+  "of": 40
+ }
+}

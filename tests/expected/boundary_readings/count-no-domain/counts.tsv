@@ -1,0 +1,2 @@
+window_bp	n_boundaries_shared_cutoff	n_boundaries_shared_cutoff_why_empty	n_minima_evaluable	n_called_raw	n_called_evaluable	n_boundaries	counted	evaluable_mb	n_domains	median_domain_kb	mean_domain_kb	median_domain_kb_why_empty	domains_from
+3000	2		6	5	4	5	all	0.054	1	20	20		shared_cutoff 0.5

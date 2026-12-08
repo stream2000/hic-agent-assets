@@ -1,0 +1,82 @@
+name: replicate_reproducibility
+title: GenomeDISCO, HiC-Spector and QuASAR-Rep between maps, and QuASAR-QC per map (3DChromatin_ReplicateQC)
+keywords: [map_quality]
+question: 'How alike two maps are by GenomeDISCO, HiC-Spector and QuASAR-Rep, and each map''s QuASAR-QC quality score.'
+not_for: 'The HiCRep SCC: replicate_scc.'
+says: >-
+  How alike two maps are by the three reproducibility scores of 3DChromatin_ReplicateQC besides HiCRep (Yardimci et
+  al. 2019; the copy CustardPy 3.6.1 ships and runs through run_3DChromatin_ReplicateQC.sh), for every pair of the
+  given maps, per chromosome and genome-wide: GenomeDISCO (random-walk smoothed maps compared after matching depth,
+  Ursu et al. 2018), HiC-Spector (the leading Laplacian eigenvectors, Yan et al. 2017) and QuASAR-Rep (correlation of
+  the local correlation matrices, hifive); 1 = the same map for each. QuASAR-QC gives each map's own quality score
+  (signal against noise). The tool runs unchanged on the maps' counts; HiCRep SCC between the same maps is
+  replicate_scc's (hicreppy, at equal depth).
+read_first:
+  - 'The three scores are on different scales and react to different things (GenomeDISCO to fine structure after a depth match, HiC-Spector to large-scale structure, QuASAR-Rep to local correlation); read each against the same score of pairs within one condition, not against a fixed number. HiCRep SCC of the same pairs: replicate_scc.'
+  - 'Only GenomeDISCO matches depth (it subsamples the deeper map of each pair and chromosome); HiC-Spector, QuASAR-Rep and QuASAR-QC are at the maps'' own depth: depth_ratio in the summary says how far apart a pair is.'
+  - 'Genome-wide (ALL) is the tool''s summary value: the mean of its per-chromosome lines, which for QuASAR-Rep and QuASAR-QC includes hifive''s all-chromosome score as one more entry. The README describes the genome-wide QuASAR as the all-chromosome score alone; it is in quasar_rep_all_chromosomes and quasar_qc_all_chromosomes_a/_b, and the notes give how far the two differ. Both are read beside each other below. The order of pairs by each score is read within one dataset and one resolution; the values move with resolution, depth and the chromosomes included.'
+readings:
+  main: {column: genomedisco, answers: 'per pair, the genome-wide GenomeDISCO score (the one score of the three that matches depth): read pairs across conditions against pairs within a condition'}
+  beside:
+    - {column: hic_spector, answers: 'HiC-Spector: large-scale structure, at the maps'' own depth (depth_ratio)'}
+    - {column: quasar_rep, answers: 'QuASAR-Rep as the tool''s genome-wide mean (per-chromosome lines and the all-chromosome score together), at the maps'' own depth'}
+    - {column: quasar_rep_all_chromosomes, of: quasar_rep, answers: 'QuASAR-Rep as hifive''s all-chromosome score alone, the genome-wide value the README describes', differs_by: 'genome-wide QuASAR as the tool''s mean or the all-chromosome score'}
+per: group
+recipe: replicate_reproducibility.py
+image: custardpy-3.6.1
+inputs: {maps: 'the maps to compare (samples=...) on one bin table; every pair is compared'}
+outputs:
+  scores:
+    file: scores.tsv
+    columns: {sample_a: first map of the pair (labels sorted), sample_b: second map, chrom: 'a chromosome, or ALL (the tool''s genome-wide value: the mean of its results lines, untruncated)', genomedisco: GenomeDISCO score,
+      hic_spector: HiC-Spector score, quasar_rep: QuASAR-Rep score}
+  quality:
+    file: quality.tsv
+    columns: {sample: map, chrom: 'a chromosome, or ALL (the tool''s genome-wide value: the mean of the chromosomes and the all-chromosome score)', quasar_qc: QuASAR-QC quality score}
+  summary:
+    file: summary.tsv
+    columns: {sample_a: map, sample_b: map, genomedisco: genome-wide GenomeDISCO, hic_spector: genome-wide HiC-Spector, quasar_rep: genome-wide QuASAR-Rep,
+      quasar_qc_a: QuASAR-QC of sample_a, quasar_qc_b: QuASAR-QC of sample_b, quasar_rep_all_chromosomes: 'hifive''s all-chromosome QuASAR-Rep (the README''s genome-wide)',
+      quasar_qc_all_chromosomes_a/quasar_qc_all_chromosomes_b: 'hifive''s all-chromosome QuASAR-QC', depth_ratio: 'total contacts of the deeper map over the shallower'}
+summary: {table: summary, columns: [sample_a, sample_b, genomedisco, hic_spector, quasar_rep, quasar_rep_all_chromosomes, quasar_qc_a, quasar_qc_b, depth_ratio]}
+cost: {cores: 4, minutes_per_sample_100kb: 3}
+parameters:
+  resolution:
+    default: nearest
+    nearest: {target: 50000}
+    type: int
+    level: question
+    source: 'the stored layer nearest 50 kb: the bin size of 3DChromatin_ReplicateQC''s example (Bins.w50000) and of the GenomeDISCO Hi-C analyses (Ursu et al. 2018)'
+  chroms:
+    default: autosomes
+    choices: [all, autosomes, autosomes+X, all_nuclear]
+    level: question
+    source: '3DChromatin_ReplicateQC defaults to every chromosome of the bins file. CustardPy 3.6.1 skips Y and the mitochondrion in its per-chromosome steps.'
+    decision: 'GenomeDISCO and HiC-Spector report the tool''s chromosome means. QuASAR also reports a whole-genome score. X is left out by default because its copy number and inactivation can differ between maps and enter these scores. Choose all for every chromosome in the map or all_nuclear for the scope of the CustardPy steps.'
+    alternatives: {autosomes+X: 'include X when it belongs to the comparison and read its per-chromosome score alongside the combined score'}
+  weight: {default: NONE, type: str, level: locked, source: '3DChromatin_ReplicateQC README: the scores are computed on the counts given (GenomeDISCO normalizes them itself with norm); the stored counts are given'}
+  subsampling: {default: lowest, type: str, level: locked, source: '3DChromatin_ReplicateQC default parameters file: GenomeDISCO|subsampling lowest (each pair and chromosome drawn to the shallower map; the package seeds the draw)'}
+  tmin: {default: 3, type: int, level: convention, source: '3DChromatin_ReplicateQC default parameters file: GenomeDISCO|tmin 3'}
+  tmax: {default: 3, type: int, level: convention, source: '3DChromatin_ReplicateQC default parameters file: GenomeDISCO|tmax 3'}
+  genomedisco_norm:
+    default: sqrtvc
+    type: str
+    choices: [sqrtvc, uniform]
+    level: convention
+    source: '3DChromatin_ReplicateQC default parameters file: GenomeDISCO|norm sqrtvc (square-root vanilla coverage on the counts)'
+    alternatives: {uniform: 'no normalization (the README''s setting for maps given already normalized)'}
+  remove_diagonal: {default: true, type: bool, level: locked, source: '3DChromatin_ReplicateQC default parameters file: GenomeDISCO|removeDiag yes'}
+  transition: {default: true, type: bool, level: locked, source: '3DChromatin_ReplicateQC default parameters file: GenomeDISCO|transition yes (rows scaled to sum 1 before the walks)'}
+  spector_n: {default: 20, type: int, level: convention, source: '3DChromatin_ReplicateQC default parameters file: HiC-Spector|n 20 (leading eigenvectors)'}
+  quasar_rebinning: {default: resolution, type: str, level: locked, source: '3DChromatin_ReplicateQC default parameters file: QuASAR|rebinning resolution'}
+limits:
+  - 'Pair scores of two maps; they do not say which regions differ.'
+  - 'Each score depends on resolution and on its own settings; compare values computed with the same settings only.'
+  - 'HiC-Spector, QuASAR-Rep and QuASAR-QC are not depth matched; GenomeDISCO is, by one seeded draw per pair and chromosome.'
+  - 'GenomeDISCO and HiC-Spector are written by the tool with 3 decimals; its summary prints every score truncated to 3 decimals (0.001 x int(1000 x value)); the tables here keep the precision of its results files.'
+sources:
+  - Yardimci G.G. et al. 2019, Genome Biol 20:57 (3DChromatin_ReplicateQC; comparison of HiCRep, GenomeDISCO, HiC-Spector, QuASAR)
+  - Ursu O. et al. 2018, Bioinformatics 34:2701-2707 (GenomeDISCO)
+  - Yan K.K. et al. 2017, Bioinformatics 33:2199-2201 (HiC-Spector)
+  - Sauria M.E.G. and Taylor J. 2017, bioRxiv 204438 (QuASAR, hifive)
+  - CustardPy 3.6.1 run_3DChromatin_ReplicateQC.sh (the tool in the image, env ReplicateQC)

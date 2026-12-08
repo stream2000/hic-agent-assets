@@ -1,0 +1,103 @@
+name: domain_strength
+title: Contacts inside fixed domains against their neighbours at the same distance (O/E)
+keywords: [domains_and_boundaries]
+question: 'Whether domains hold their contacts inside more or less than across to the next domain, read at the same distance (inside over between; domain score beside), to compare TAD strength.'
+not_for: 'Which domains change most: object_change; the average rescaled domain: domain_rescaled_pileup.'
+says: >-
+  One map's contacts inside a fixed set of domains against contacts between neighbouring domains, both as
+  observed/expected (the cooltools cis expected of the view region: a chromosome arm where the assembly has an arm
+  table, else the chromosome; balanced.avg, no smoothing; j - i >= ignore_diags), compared at the same distance. Two
+  things set this reading apart from a mean O/E inside the domains. Near the diagonal a tiling of domains holds
+  nearly every pixel, and O/E averages 1 over the chromosome at each distance, so a domain's own mean O/E, dominated
+  by its short-range pixels, stays near 1 whatever happens; the contrast between inside and between shows only at
+  distances as long as the domains, where both kinds of pixel exist. And a change of the whole distance decay moves
+  every share of contacts that is not divided by an expected. So at each distance the mean O/E inside a domain is
+  set against the mean O/E between a domain and the next one, and the two are averaged over the distances, each
+  weighted by the smaller of their pixel pair counts, then divided. The two halves are read per band of distance
+  (by_distance.tsv: fixed bands below 2 Mb, then doubling, 2-4, 4-8 Mb and on to the longest distance read), not as
+  one number each: how they move depends on which distances weigh, and they can move apart at short and long range.
+  Each band carries its share of the main reading's weight, so a band read the other way from the main reading shows
+  how much of it that band holds; long domains put most of the weight at long distances. The main reading pools the
+  chromosomes; by_chrom.tsv gives each chromosome's domains alone. Beside it, Krijger's domain score (the share of a domain's balanced cis contacts that
+  stay inside it, no expected). Neighbours are consecutive domains in start order within one view region (a gap
+  between them is allowed); where domains overlap or nest (Arrowhead calls), or two neighbours meet inside one bin at
+  this resolution, the next domain is not defined and the ratio is left empty with the reason (the per-domain values
+  stay). The domains are given: an interval table (reference_boundaries domains, TAD calls), or a
+  boundary table (reference_boundaries boundaries, one sample's insulation_track) whose adjacent starts within a
+  region bound them. A domain covers every bin it overlaps (from the bin holding its start to the bin holding its
+  last base), so an interval off the bin grid gains up to a bin at each end; from a boundary table, a domain runs
+  from one boundary bin's start to the next boundary's start, so it holds its left boundary bin and not its right
+  one. The domains' selected_on (reference_boundaries writes it) travels to the per-domain table, and the summary
+  counts the domains selected on this map. Per-sample values on the same domains; compare conditions with
+  hicrun.compare, and each domain between conditions with object_change.
+readings:
+  main: {column: inside_over_between, why_empty: inside_over_between_why_empty, basis: [n_pairs_inside, n_pairs_between, n_domains, n_selected_on_read, n_selected_unknown, chroms_left_out], answers: 'how much more the domains contact themselves than their neighbours, at the same distance, over the map''s own distance expectation: a domain weakening reads lower whether its inside falls or its contacts with the neighbours rise. Reading inside and between at the same distance follows the aggregate domain analyses (Zhang 2021); weighting each distance by the smaller of its two pixel pair counts is a library convention that no paper settles: on the data checked, the other weightings (every distance equally, or by either kind''s pixels) gave the same direction and similar sizes. n_selected_on_read: of the n_domains, how many were selected on this map (the domains read on the maps that chose them keep the noise that chose them); n_selected_unknown: how many have no known selection'}
+  beside:
+    - {column: domain_score, answers: 'Krijger''s domain score: the share of each domain''s balanced cis contacts kept inside it, no expected, the equal-weight mean over the domains. Most of its change between maps can be reproduced from the distance decay and the mask of valid bins alone (the score computed on each map''s expected), so it moves with a change of the whole decay and can turn the other way from the reading at matched distance; it is the reading of a claim made on the domain score', differs_by: 'distance expectation divided out or not'}
+    - {column: inside_over_between, table: parts, where: {part: autosomes}, why_empty: why_empty, basis: [n_domains], differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same reading on the autosomes. The other chromosome parts are in parts.tsv'}
+  across:
+    - {table: by_distance, column: inside_over_between, by: band, at: all, why_empty: why_empty, basis: [n_pairs_inside, n_pairs_between, weight_share], answers: 'the same ratio within each band of distance, with the pixel pairs of each kind and the band''s share of the main reading''s weight: where in distance a change lies. Where the change in a band has the other sign than the main reading''s (the comparison marks it), the bands'' weight_share say which distances the main reading follows; with domains far longer than 2 Mb most of the weight lies tens of Mb away, where the inside holds the folding of the whole chromosome (on the data checked: the bands near one boundary turned the other way from the main reading, which held 83 % of its weight beyond 32 Mb, while on TAD-scale domains 6 to 18 % of the weight lay beyond 2 Mb)'}
+    - {table: by_distance, column: between_oe, by: band, at: all, why_empty: halves_why_empty, basis: [n_pairs_between, weight_share], answers: 'the mean O/E between neighbouring domains within each band of distance (weighted as the ratio): the contacts across boundaries near them and far from them can move apart, so a claim about contacts between domains names the band'}
+    - {table: by_distance, column: inside_oe, by: band, at: all, why_empty: halves_why_empty, basis: [n_pairs_inside, weight_share], answers: 'the mean O/E inside the domains within each band of distance: near the diagonal it stays close to 1 whatever happens (the tiling holds nearly every pixel there), so a change inside shows at the distances of the domains'' own length'}
+methods: [selected_on_the_same_data]
+read_first:
+  - 'The domains decide what is read: a condition''s own domains read in another condition ask how much of its domains is left there, and holding out maps does not change that (selected_on_the_same_data). A set called on the maps of every compared condition (reference_boundaries, samples= all of them) or a published set reads every condition on positions no one condition chose alone; say which set was read.'
+  - 'Per-domain change between conditions (each domain''s change, the share of domains that fall, the change within each batch): object_change(tables=<this result>, value=''domain_score'' or ''intra_domain_oe'', reference_condition=...); the per-domain table carries selected_on. A count test per domain with replicates: object_change(objects=<the domain BED>, resolution=...).'
+problems:
+  - kind: left out
+    when: 'n_dropped_crossing > 0'
+    object: domains
+    count: n_dropped_crossing
+    facts: [n_dropped_crossing, n_domains]
+    means: 'given intervals that cross the end of a view region (a centromere, view=arms) are left out of every reading: the expected and the neighbours are read within one region, so an interval spanning two arms has none; the readings are over the n_domains left'
+    action: 'view=chrom reads them on whole chromosomes (the expected and the neighbours per chromosome)'
+per: sample
+joined_inputs: [map, domains]
+recipe: domain_strength.py
+image: custardpy-3.6.1
+references: [arms]
+inputs:
+  map: the sample's balanced map at `resolution`
+  domains: 'the fixed domains (an interval table, or a boundary table with an `evaluable` column). Across conditions, the distance-matched inside-to-between ratio can favour the condition whose maps defined the supplied domains, even when the maps used for measurement are held out. decision: the intervals set how far in distance the reading goes, as inside and between are read up to each domain''s own length. Asking about the boundary at one position with two given intervals, their lengths decide which distances the main reading weighs: on the data checked, the two whole segments of a chromosome cut at the position read the other way from equal flanks of 5 to 40 Mb on either side, whose main reading went the way of the bands near the position. Give the intervals'' lengths (and whether the two are equal) with the reading, and read the bands near the boundary (by_distance.tsv) with their weight_share'
+outputs:
+  domains: {file: domains.tsv, id_columns: [chrom, start, end], columns: {region: the view region, selected_on: 'the maps the domain was selected on (_selection; unknown where the given table does not say)', intra_domain_oe: 'mean finite O/E of the domain''s upper-triangle pixels (near the diagonal it stays near 1, so it is read per domain between conditions, not as a summary)', n_valid: finite pixels, domain_score: 'balanced contacts with both bins in the domain / balanced cis contacts with at least one bin in it (whole chromosome)', not_evaluable: why a domain has no value}}
+  by_distance: {file: by_distance.tsv, columns: {band: 'a band of distance (0-200kb, 200-500kb, 500kb-1Mb, 1-2Mb, then doubling from 2 Mb, 2-4Mb, 4-8Mb, ..., up to the band holding the longest distance with pixel pairs of both kinds) or all', weight_share: 'the band''s share of the main reading''s weight (the smaller of the two pixel pair counts, summed over its distances, over the same at every distance; 1 on all)', inside_over_between: the ratio at matched distance within the band, inside_oe: 'mean O/E inside the domains within the band, weighted as the ratio (empty on all)', between_oe: 'mean O/E between neighbouring domains within the band, weighted as the ratio (empty on all)', n_pairs_inside: pixel pairs inside in the band (zeros counted), n_pairs_between: pixel pairs between neighbours in the band, why_empty: 'why the ratio is empty (no distance with both kinds of pixel; a mean between of 0; overlapping domains)', halves_why_empty: why the halves are empty}}
+  by_chrom: {file: by_chrom.tsv, id_columns: [chrom], columns: {chrom: a chromosome with domains, inside_over_between: 'the main reading over this chromosome''s domains alone', n_pairs_inside: its pixel pairs inside, n_pairs_between: its pixel pairs between neighbours, n_domains: its domains, why_empty: why its ratio is empty}}
+  summary: {file: summary.tsv, columns: {n_dropped_crossing: 'given intervals left out because they cross a view region end (a centromere with view arms)', inside_over_between: the ratio at matched distance over every distance, inside_over_between_why_empty: why it is empty, n_pairs_inside: pixel pairs inside, n_pairs_between: pixel pairs between neighbours, domain_score: equal-weight mean of the domain scores, n_domains: domains given, n_eligible: domains with a value, median_domain_bp: median domain length, n_selected_high: domains selected on this map, n_selected_low: domains selected low on this map, n_selected_on_read: domains selected on this map either way, n_selected_unknown: domains whose selection is not known, chroms_left_out: 'the chromosomes of chroms left out because the call that made the domains did not read them, with its chroms: the map is read on the chromosomes both cover (empty: none left out; facts joined_chroms)'}}
+  parts: {file: parts.tsv, id_columns: [part], columns: {part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, inside_over_between: 'the main reading over the part''s domains alone', n_pairs_inside: its pixel pairs inside, n_pairs_between: its pixel pairs between neighbours, n_domains: its domains, domain_score: 'the mean domain score of its domains', why_empty: why its ratio is empty}}
+summary: {table: summary, columns: [inside_over_between, inside_over_between_why_empty, n_pairs_inside, n_pairs_between, domain_score, n_domains, n_eligible, n_dropped_crossing, n_selected_high, n_selected_low, n_selected_on_read, n_selected_unknown, chroms_left_out]}
+cost: {cores: 2, minutes_per_sample_100kb: 0.089, minutes_range_100kb: [0.038, 0.12]}
+parameters:
+  resolution:
+    default: 25000
+    type: int
+    level: question
+    source: 'library convention: the stored resolution nearest 25 kb (the domain scale of the original boundary feature counts); 40 kb with Dixon''s DI-HMM domains'
+  chroms:
+    default: all_nuclear
+    type: str
+    choices: [all_nuclear, autosomes, autosomes+X]
+    level: question
+    source: 'as the boundary calls the domains come from (insulation_track): the autosomes and X, without Y, the mitochondrion and contigs; a list of names selects them'
+    decision: 'X is read with the autosomes. Its share of a map varies with sex, cell type and an inactive X, so where the selected chromosomes hold X the readings that pool chromosomes are also given for the autosomes and for X apart (parts.tsv): the autosome row reads the comparison without X.'
+  view:
+    default: arms
+    type: str
+    choices: [arms, chrom]
+    level: convention
+    source: 'library convention: arms where the arm table has the chromosome, else the whole chromosome (domains.py compartment_views; the view fact names a chromosome read whole under arms, such as a phased homolog''s contig); the expected and the domains are per region'
+    alternatives: {chrom: 'cooltools 0.7.0 expected_cis on whole chromosomes (view_df=None)'}
+  weight: {default: weight, type: str, level: convention, source: 'the map''s stored ICE weights (cooler balance)'}
+  ignore_diags: {default: 2, type: int, level: locked, source: 'cooler balance default ignore_diags=2 (as the reference run)'}
+  selected_on: {default: auto, type: str, level: question, source: 'auto = the domains table''s selected_on column (reference_boundaries writes it: the pooled members), the sample of one sample''s insulation track, unknown otherwise (the Choices line says so). A value here holds for every domain: the labels of the maps the domains were called or chosen on, ;-joined, :low for chosen low, the component maps of a pooled map; none for a set chosen on no map read here'}
+limits:
+  - The value depends on the domains; read every sample on the same set. Domains called on one condition's maps read how much of that condition's domains is left in the others.
+  - O/E is per map; a global change of the distance decay changes the expected too, so the value reads contact enrichment over the map's own expectation.
+  - The O/E is averaged as it is; analyses that take the log of O/E per domain before averaging can read the inside alone differently when the decay changes (the inside against the outside kept the same direction where the library checked it).
+  - With view arms, no domain spans a centromere (boundary-derived domains stop at the arm end; given intervals that cross it are left out and counted, n_dropped_crossing; view=chrom reads them), except on a chromosome the arm table lacks (a phased homolog's contig), which is read whole and named in the view fact.
+sources:
+  - Dixon J.R. et al. 2012, Nature 485:376-380 (intra-domain contact enrichment)
+  - Nora E.P. et al. 2017, Cell 169:930-944 (TAD insulation and intra-TAD contacts after CTCF depletion)
+  - Krijger P.H.L. et al. 2016, Cell Stem Cell 18:597-610 (domain score, intra-domain over all cis contacts of a domain)
+  - Zhang H. et al. 2021, Nat Commun 12:5157 (aggregate domain analysis: bands inside and outside a domain matched in genomic distance)
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools expected_cis)

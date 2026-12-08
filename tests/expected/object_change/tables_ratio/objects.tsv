@@ -1,0 +1,4 @@
+chrom	start	end	condition	reference_mean	n_reference_units	condition_mean	n_condition_units	change	change_difference	change_log2_ratio	change_scale	rank_change	rank_abs_change	n_strata	n_strata_same_sign	change_sign	fold_call
+chr1	0	1000	KO	1	1	0.925	1	-0.1124747293	-0.075	-0.1124747293	log2_ratio	1	1	2	2	decreased	within
+chr1	1000	2000	KO	2	1	1.925	1	-0.05514155419	-0.075	-0.05514155419	log2_ratio	2	2	2	2	decreased	within
+chr1	2000	3000	KO	3	1	2.975	1	-0.0120728323	-0.025	-0.0120728323	log2_ratio	3	3	2	1	decreased	within

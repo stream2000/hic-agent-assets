@@ -1,0 +1,53 @@
+{
+ "balance": {
+  "cis_only": true,
+  "ignore_diags": 1,
+  "mad_max": 0,
+  "min_nnz": 0
+ },
+ "bins_compared": 72,
+ "chance_agreement": 0.5003858024691358,
+ "chroms": [
+  "chr1",
+  "chr2",
+  "chr3"
+ ],
+ "counts_by_chrom": {
+  "chr1": {
+   "half1": 87513,
+   "half2": 87447,
+   "source": 174960
+  },
+  "chr2": {
+   "half1": 87580,
+   "half2": 87380,
+   "source": 174960
+  },
+  "chr3": {
+   "half1": 87447,
+   "half2": 87513,
+   "source": 174960
+  }
+ },
+ "halves": [
+  {
+   "contacts": 262540,
+   "half": 1,
+   "ice_nonconverged": [],
+   "median_gc_rho": 0.7648245038825119,
+   "regions_weak": 0
+  },
+  {
+   "contacts": 262340,
+   "half": 2,
+   "ice_nonconverged": [],
+   "median_gc_rho": 0.7612999669982606,
+   "regions_weak": 0
+  }
+ ],
+ "seconds": 2.98,
+ "seed": 0,
+ "sign_agreement": 0.9722222222222222,
+ "sign_kappa": 0.9444015444015443,
+ "tool": "binomial thinning of cis pixels (numpy PCG64); each half cooler balance --cis-only with the source filter settings; E1 by cooltools eigs_cis per region (compartment_eigenvector routine); saddle by the compartment_strength routine (cooltools 0.7.0 expected_cis + saddle)"
+}

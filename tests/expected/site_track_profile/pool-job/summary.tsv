@@ -1,0 +1,3 @@
+sample	condition	set	n_sites	n_left_out	n_sites_with_center	center	flank_mean	center_minus_flank	flank_bp	center_bp_weighted	flank_mean_bp_weighted	center_pooled	flank_mean_pooled	center_minus_flank_pooled
+WT1	WT	R	20	0	20	0.1747246422	0.172541681	0.00218296118	4000	0.1741707796	0.1728142345	0.1731288019	0.172972973	0.0001558289313
+KO1	KO	R	20	0	20	0.2053987771	0.1855739377	0.01982483942	4000	0.2054604715	0.1863536043	0.2033188854	0.1720960137	0.03122287173

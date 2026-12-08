@@ -1,0 +1,121 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "slope_1",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "far_band=100000-200000,near_band=20000-60000,range_1=10000-100000,range_long=none",
+     -1.059059114819566
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "slope_2",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "slope_long",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "far_band=100000-200000,near_band=20000-60000,range_1=10000-100000,range_long=none",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "far_near_ratio",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "far_band=100000-200000,near_band=20000-60000,range_1=10000-100000,range_long=none",
+     0.22720243321398406
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "slope_1 rows part=['*X*', '*x*', '*Z*', '*z*']",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "slope_2 rows part=['*X*', '*x*', '*Z*', '*z*']",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "slope_long rows part=['*X*', '*x*', '*Z*', '*z*']",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "far_near_ratio rows part=['*X*', '*x*', '*Z*', '*z*']",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "slope_1",
+   "basis": [],
+   "differs_by": "chromosome part (the autosomes and X apart)",
+   "name": "slope_1 rows part=autosomes",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "at": "range_1",
+   "base": "slope_1",
+   "differs_by": "fit (the values in slope_by_range.tsv, column fit)",
+   "name": "slope across fit",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,fit=range_1",
+     -1.059059114819566
+    ]
+   ]
+  }
+ ]
+}

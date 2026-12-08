@@ -1,0 +1,7 @@
+class	contact	n_pairs	n_pairs_read	n_pairs_other_expected	n_pixels	masked_share	oe	oe_median	expected_source	expected_self_share	oe_over_corners	n_corner_pixels	n_corner_across_diagonal	per_million	observed_per_million_readable	expected_per_million	flank_strength_median	n_flank_strength	oe_why_empty	oe_over_corners_why_empty	per_million_why_empty	flank_strength_why_empty	show_on_page
+blk:core	cis	1	1	0	2	0	1.163598106	1.163598106	own	0.03571428571	1.105016892	11	15	3386.052891	3386.052891	2909.984876		0					yes
+blk:left_flank	cis	1	1	0	42	0	0.9653987261	0.9653987261	own	0.1617699883	1.003220752	56	66	41146.97184	41146.97184	42621.73828		0					yes
+blk:right_flank	cis	1	1	0	42	0	0.9573537367	0.9573537367	own	0.1617699883	0.9124069911	92	105	40804.08041	40804.08041	42621.73828		0					yes
+blk:across_flanks	cis	1	1	0	64	0	0.9992737775	0.9992737775	own	0.288142232	0.9677924499	117	58	50190.73336	50190.73336	50227.20949	1.224895397	1					yes
+blk:core_to_left_flank	cis	1	1	0	23	0	1.042561893	1.042561893	own	0.112965903	1.0953221	33	33	35146.37178	35146.37178	33711.54464		0					yes
+blk:core_to_right_flank	cis	1	1	0	23	0	0.9522912898	0.9522912898	own	0.112965903	0.9083467432	51	33	32103.21032	32103.21032	33711.54464		0					yes

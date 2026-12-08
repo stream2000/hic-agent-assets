@@ -1,0 +1,3 @@
+sample_from	condition_from	sample_to	condition_to	n_valid	n_from_A	n_A_to_B	frac_A_to_B	n_from_B	n_B_to_A	frac_B_to_A
+ctrl	ctrl	treat	treat	2000	1000	15	0.015	1000	0	0
+treat	treat	ctrl	ctrl	2000	985	0	0	1015	15	0.01477832512

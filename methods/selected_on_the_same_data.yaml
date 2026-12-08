@@ -1,0 +1,22 @@
+name: selected_on_the_same_data
+title: Positions chosen on one map are read on data that did not choose them
+says: >-
+  When positions or classes are chosen on some data (a condition's called boundaries or loops, the extreme E1 bins of a
+  map, a baseline pooled from some samples) and the same data are then read at them, the noise that made a position
+  pass the choice also enters the reading: the choosing map reads stronger there, and any other map reads weaker,
+  with nothing changed (selection bias, double dipping; regression to the mean for the other side). Counting the calls
+  themselves is not affected; reading at the chosen positions is.
+approach:
+  - 'Held out: positions chosen on one map are read on another that took no part in the choice, a replicate of the same condition or the other half of a map split at random. The held-out columns of the measures that apply this note are that reading; where a measure has none, its selected_on gate names the maps a set was chosen on. Classes pooled over several reference maps are held out the same way: with two reference units or more, the classes are pooled again without each unit in turn, and that unit''s maps and the maps paired with it are read on them, as the compartment queries do beside their fixed reference classes.'
+  - 'A neutral set: positions no single compared condition chose (the union of every condition''s calls, a track pooled over every compared condition), or an independent reference set. Domains to compare conditions on: reference_boundaries of the maps of every compared condition (samples= all of them), or a published set; a condition''s own domains read in another condition ask how much of its domains is left there, which holding out maps does not change.'
+  - 'A baseline that contains a sample agrees with it by construction; compare members with outside samples one by one, leaving the sample out.'
+report: >-
+  read a change at positions or classes chosen on other data (held out, union, pooled over every compared condition);
+  give the reading at a map's or condition's own selection only beside it, as favouring that selection.
+deviate:
+  - 'One map in the choosing condition: nothing to hold out between maps; split halves give the held-out reading within the map at half depth, or use a neutral set.'
+  - 'An external set chosen on other data (another study''s calls, a registered list) is already independent; say where it came from.'
+sources:
+  - 'Kriegeskorte N. et al. 2009, Nat Neurosci 12:535-540 (circular analysis: selection and reading on the same data)'
+  - 'Vul E. et al. 2009, Perspect Psychol Sci 4:274-290 (non-independent selection inflates the read effect)'
+  - 'Barnett A.G. et al. 2005, Int J Epidemiol 34:215-220 (regression to the mean)'

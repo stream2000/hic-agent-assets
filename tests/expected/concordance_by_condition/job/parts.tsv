@@ -1,0 +1,16 @@
+part	chroms	sample_a	sample_b	condition_a	condition_b	n	pearson	frac_switched
+autosomes	chr1	normal1	normal2	normal	normal	400	0.995398916	0.015
+autosomes	chr1	normal1	tumour1	normal	tumour	400	0.9660853545	0.05
+autosomes	chr1	normal1	tumour2	normal	tumour	400	0.9583290835	0.0475
+autosomes	chr1	normal1	line1	normal	line	400	0.04756037385	0.47
+autosomes	chr1	normal1	line2	normal	line	400	0.05654472444	0.4725
+autosomes	chr1	normal2	tumour1	normal	tumour	400	0.9650810096	0.05
+autosomes	chr1	normal2	tumour2	normal	tumour	400	0.9592693455	0.0425
+autosomes	chr1	normal2	line1	normal	line	400	0.04721694129	0.475
+autosomes	chr1	normal2	line2	normal	line	400	0.05729066835	0.4775
+autosomes	chr1	tumour1	tumour2	tumour	tumour	400	0.9282288662	0.0825
+autosomes	chr1	tumour1	line1	tumour	line	400	0.04541575946	0.495
+autosomes	chr1	tumour1	line2	tumour	line	400	0.0472206641	0.4975
+autosomes	chr1	tumour2	line1	tumour	line	400	0.04843702362	0.4775
+autosomes	chr1	tumour2	line2	tumour	line	400	0.06060485983	0.48
+autosomes	chr1	line1	line2	line	line	400	0.8476475074	0.1225

@@ -1,0 +1,4 @@
+chrom	start	end	n_replicates_called	caller	condition	against	class	own_dip	other_dip	ratio	selected_on
+chr1	10000	11000	3	insulation	A	B	matched	1	1	1	A1;A2;A3;B1;B2
+chr1	10000	11000	2	insulation	B	A	matched	1	1	1	B1;B2;A1;A2;A3
+chr1	44000	45000	2	insulation	B	A	only_none	1	0	0	B1;B2;A1:low;A2:low;A3:low

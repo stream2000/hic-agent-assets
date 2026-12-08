@@ -1,0 +1,5 @@
+set	condition	reference_condition	reading	flank	flank_bp	change	n_pairs	pair_min	pair_max	n_pairs_above_zero	n_pairs_below_zero	block_low	block_high	n_blocks	pairing
+A_centre	KO	WT	vs_flanks	1000	1000	0	4	0	0	0	0			1	every KO x WT library (2 x 2)
+A_centre	KO	WT	vs_flanks	2000	2000	0	4	0	0	0	0			1	every KO x WT library (2 x 2)
+A_edge	KO	WT	vs_flanks	1000	1000	0.5	4	0.5	0.5	4	0			1	every KO x WT library (2 x 2)
+A_edge	KO	WT	vs_flanks	2000	2000	0.5	4	0.5	0.5	4	0			1	every KO x WT library (2 x 2)

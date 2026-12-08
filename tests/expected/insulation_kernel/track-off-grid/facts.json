@@ -1,0 +1,37 @@
+{
+ "bin_size": 1000,
+ "chroms": [
+  "chr1",
+  "chr2",
+  "chr3"
+ ],
+ "cutoff": 0.6905440716628561,
+ "ignore_diags": 2,
+ "per_chrom": {
+  "chr1": {
+   "bins": 90,
+   "boundaries": 4,
+   "evaluable": 66,
+   "finite_score": 90
+  },
+  "chr2": {
+   "bins": 120,
+   "boundaries": 8,
+   "evaluable": 79,
+   "finite_score": 103
+  },
+  "chr3": {
+   "bins": 40,
+   "boundaries": 2,
+   "evaluable": 22,
+   "finite_score": 40
+  }
+ },
+ "seconds": 0.19,
+ "support_fraction": 0.66,
+ "threshold_rule": "Li",
+ "tool": "cooltools 0.7.0 insulation (log2 diamond score, find_boundaries prominence); evaluable = finite score, not a bad bin, n_valid_pixels >= support_fraction x the largest, window inside the chromosome",
+ "view": "whole chromosomes",
+ "weight": "weight",
+ "window_bp": 4000
+}

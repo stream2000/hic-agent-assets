@@ -1,0 +1,7 @@
+part	chroms	sample_a	sample_b	condition_a	condition_b	n	pearson	frac_switched
+autosomes	chr1	ctrl1	ctrl2	ctrl	ctrl	280	0.9943952431	0.01428571429
+chrX	chrX	ctrl1	ctrl2	ctrl	ctrl	300	0.9944392268	0.01666666667
+autosomes	chr1	ctrl1	kd1	ctrl	kd	150	0.9957081468	0.02
+chrX	chrX	ctrl1	kd1	ctrl	kd	150	0.9957081468	0.02
+autosomes	chr1	ctrl2	kd1	ctrl	kd	150	0.9938807733	0.02666666667
+chrX	chrX	ctrl2	kd1	ctrl	kd	150	0.9938807733	0.02666666667

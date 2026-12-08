@@ -1,0 +1,115 @@
+name: interval_class_contacts
+title: Contacts within and between classes of intervals (heterochromatin domains, chromosome ends), cis and trans, against a shifted null
+keywords: [nuclear_organization]
+question: 'Whether classes of regions (heterochromatin domains, chromosome ends) contact each other more than the rest of the genome, in cis and in trans.'
+not_for: 'Contacts between A and B compartments (class_contact_change) or between named pairs of windows (region_pair_contacts).'
+says: >-
+  For classes of intervals given as BED files (for instance H3K9me3 domains, H3K27me3 domains) and optionally the
+  ends of every chromosome, the mean observed/expected contact between every two classes and with the rest of the
+  genome (other), in cis and in trans, as cooltools saddle computes it on a categorical track. enrichment = the mean
+  O/E within the class over its mean O/E with other: above 1, regions of the class contact each other more than they
+  contact the rest. With mask, the primary readings use the bins every map can read. Each enrichment is set against null_draws circular shifts of the class labels along each
+  chromosome (runs kept), with an empirical two-sided p. It says whether heterochromatic regions cluster with each
+  other, within chromosomes and between them.
+readings:
+  main: {column: enrichment, table: enrichment, neutral: 1, answers: 'within-class contacts over contacts with bins in no class (mean O/E), genome-wide: how much more the class contacts itself than it contacts the rest of the genome. For classes fitted on trans contacts (subcompartment_states) trans reads only the chromosome pairs the fit did not read (odd x odd, even x even and X pairs for the odd and even fits; none with the focal chromosome for a single-chromosome fit): on the pairs it read a class contacts itself by construction, a check that cannot fail. With mask, the main reading uses the pixels every map can read',
+    by_chromosome: {table: by_chromosome, keys: [chrom1, chrom2], numerator: [within_sum_oe, within_n_pixels],
+      denominator: [outside_sum_oe, outside_n_pixels]}}
+  beside:
+    - {column: within_oe, table: enrichment, neutral: 1, differs_by: 'map-expected background or class-outside background', answers: 'the numerator: mean O/E between bins of the class, against the expected of their distance (cis) or of their chromosome pair (trans): whether the class contacts itself more than the map''s average contacts there, whatever its contacts with the rest'}
+    - {column: with_other_oe, table: enrichment, answers: 'the denominator: mean O/E between bins of the class and bins in no class. Between maps, enrichment can change because this one changes while within_oe does not (the class contacts the rest less, not itself more): when maps are compared, read the change of enrichment with the changes of within_oe and with_other_oe, and say which one a claim of a change uses'}
+    - {column: enrichment_end_matched, table: enrichment, neutral: 1, basis: [end_matched_pixel_share, end_band_bin_share], why_empty: end_matched_why_empty, differs_by: 'all class-outside pixels or the same end-distance bands', answers: 'Does the class contact itself more than bins at similar distances from the nearest chromosome end? Class-internal and class-outside O/E use the same mix of paired end-distance bands.'}
+    - {column: enrichment_centromere_matched, table: enrichment, neutral: 1, basis: [centromere_matched_pixel_share], why_empty: centromere_matched_why_empty, differs_by: 'all class-outside pixels or the same centromere-distance bands', answers: 'Does the class contact itself more than bins at similar distances from an annotated centromere? Class-internal and class-outside O/E use the same mix of paired centromere-distance bands.'}
+    - {column: enrichment_strata_matched, table: enrichment, neutral: 1, basis: [strata_matched_pixel_share], why_empty: strata_matched_why_empty, absent: 'Give strata with a fixed track such as A and B compartment labels', differs_by: 'all class-outside pixels or matched strata', answers: 'Does the class contact itself more than other bins in the same stratum? Each within-stratum O/E mean uses the same weighting on both sides, proportional to the number of class-internal pixels in that stratum.'}
+    - {column: enrichment_interior, table: enrichment, why_empty: interior_why_empty, answers: 'the same with every class and other kept away_bp from the chromosome ends and the away_from classes: whether the class contacts itself beyond the clustering of ends and centromeres it sits at', differs_by: 'class bins near chromosome ends and centromeres kept or left out'}
+    - {column: expected_self_share, table: enrichment, answers: 'cis: the share of the class''s own expected made of its own pixels; near 1 the cis O/E is near 1 by construction'}
+    - {column: enrichment_own_pixels, table: enrichment, neutral: 1, basis: [n_bins_own_pixels], differs_by: 'pixels read (common or this map’s own)', answers: 'How much the class contacts itself over contacts with the rest using this map’s readable pixels.'}
+    - {column: within_oe_own_pixels, of: within_oe, table: enrichment, neutral: 1, differs_by: 'pixels read (common or this map’s own)', answers: 'Mean O/E within the class using this map’s readable pixels.'}
+    - {column: null_mean, table: enrichment, answers: 'the mean enrichment of the class shifted along each chromosome: what its length and runs alone give'}
+  across:
+    - {table: ends_by_width, column: enrichment, by: ends_bp, param: ends_bp, answers: 'every class''s enrichment at half and double ends_bp (no null)'}
+read_first:
+  - 'Use common_mask at the same resolution for a map comparison. Giving its masked_bins.tsv as mask makes the readings use the same bin support across maps. In the own-pixel readings, differences in which bins can be read can affect the measured change.'
+  - 'For chromosome-scale landmarks, the result gives the proportion of each class’s cross-chromosome core rectangles masked. For masked centromere cores, region_pair_contacts with flanked gives the core and the expanded windows against their pair-specific expectations.'
+  - 'Distance matching keeps bins in every distance band eligible. When a band pair has no class-outside pixels, its class-internal pixels are also omitted from the matched estimate. The support column gives the share of all class-internal pixels used. Use the same strata track when comparing maps. The circular shift p belongs to the unmatched enrichment.'
+  - 'expected_self_share (cis): how much of the class''s own expected is made of its own pixels. For the chromosome_end class with view chrom, the pixels between a chromosome''s two ends sit on its farthest diagonals, whose expected is those pixels, so their cis O/E is near 1 by construction (with view arms they are between arms and not in cis at all): read the end class in trans, or the two ends of one chromosome with region_pair_contacts(ends_bp=...) on oe, which uses other chromosomes at the same distances.'
+  - 'enrichment is a ratio of two means of the same map, so depth cancels; compare samples on the same classes, resolution and weight.'
+  - 'The null keeps each class''s length and runs along the chromosome; p is limited by the number of draws (p_floor) and pixels near each other are not independent, so read p as how far outside the shifts the value lies.'
+  - 'A bin in two classes is in the overlap class, not in either (n_bins counts each class''s own bins); widen or merge the BEDs if overlap matters.'
+  - 'With weight NONE the stored values are read as they are (a map already normalized, or raw counts); bins with no stored contacts are read as missing in both observed and expected. Zeros between readable bins are counted.'
+per: sample
+recipe: interval_class_contacts.py
+image: custardpy-3.6.1
+inputs: {map: the sample's contact map at resolution, classes: "named files {class name: BED}, the same intervals for every sample; or classes fitted on the map (a subcompartment_states result as one named file: its bins table, each bin's class and the fit that chose it), whose trans readings then leave out the chromosome pairs the fit read", mask: 'optional, by content: the masked_bins.tsv of common_mask over the maps of the comparison, at the same resolution; the main and shifted readings use these common pixels, with the same map expected on both pixel sets', strata: 'named files (optional) {stratum name: BED}, shared across samples. A single named entry can also hold a TSV with chrom, start, end and class columns. Bins in exactly one stratum enter same-stratum matching, for example A–A and B–B.'}
+references: [arms]
+outputs:
+  enrichment:
+    file: enrichment.tsv
+    id_columns: [contact, class_name]
+    columns: {contact: cis or trans, class_name: class, n_bins: valid bins of the class, within_oe: mean O/E within the class, with_other_oe: mean O/E with bins in no class,
+      enrichment: within_oe / with_other_oe, enrichment_interior: 'the same away from the chromosome ends and the away_from classes (with away_bp or away_from)', n_bins_interior: valid bins of the class in that reading, interior_why_empty: 'why enrichment_interior is empty by definition, else empty',
+      enrichment_end_matched/enrichment_centromere_matched/enrichment_strata_matched: 'class-internal over class-outside O/E on a common mix of supported stratum pairs',
+      end_matched_pixel_share/centromere_matched_pixel_share/strata_matched_pixel_share: 'fraction of all class-internal opportunities represented in the matched reading',
+      end_matched_why_empty/centromere_matched_why_empty/strata_matched_why_empty: 'why a matched reading has no value',
+      end_band_bin_share: fraction of valid class bins in the closest end-distance band,
+      expected_self_share: 'cis: mean share of the within-class pixels'' diagonal O/E sums lying within the class', null_draws: shifts, null_mean: mean enrichment over the shifts, null_low/null_high: 2.5 and 97.5 percentiles,
+      enrichment_over_null: enrichment / null_mean, p_above/p_below: '(1 + shifts at or beyond) / (1 + draws)', p: 'min(1, 2 min(p_above, p_below))', p_floor: 'the smallest p the draws can give',
+      enrichment_own_pixels/within_oe_own_pixels/n_bins_own_pixels: 'with mask: enrichment, within-class O/E and number of class bins using this map’s readable pixels'}
+  pairs:
+    file: pairs.tsv
+    columns: {contact: cis or trans, class_a/class_b: 'two classes (other = no class, overlap = two or more classes)', n_pixels: 'finite O/E pixels, both triangles',
+      mean_oe: sum of O/E over n_pixels (saddle interaction_sum / interaction_count), link_threshold/n_links/link_share: 'pixels with log2 O/E at or above the threshold, when one is given'}
+  ends_by_width:
+    file: ends_by_width.tsv
+    columns: {ends_bp: 'the row''s end width: half, the call''s own and double ends_bp', contact/class_name/enrichment: 'as in enrichment.tsv, no null'}
+  bins:
+    file: bins.tsv
+    columns: {chrom: chromosome, start: bin start, end: bin end, class_name: the bin's class, valid: readable under the selected mask and weight}
+  by_chromosome:
+    file: by_chromosome.tsv
+    id_columns: [contact, chrom1, chrom2, class_name]
+    columns: {contact: cis or trans, chrom1/chrom2: chromosome pair (same chromosome for cis), class_name: class, within_sum_oe: additive O/E of class-internal pixels, within_n_pixels: class-internal finite pixels, outside_sum_oe: additive O/E with bins in no class, outside_n_pixels: finite pixels with bins in no class, enrichment: ratio of within-class to class-outside mean O/E in this block}
+  class_pairs_by_chromosome:
+    file: class_pairs_by_chromosome.tsv
+    id_columns: [contact, chrom1, chrom2, class_a, class_b]
+    columns: {contact: cis or trans, chrom1/chrom2: chromosome pair (same chromosome for cis), class_a/class_b: classes, n_pixels: finite pixels, sum_oe: additive sum of finite O/E, mean_oe: sum_oe / n_pixels}
+summary: {table: enrichment, columns: [contact, class_name, enrichment, enrichment_interior, expected_self_share, null_mean, p, within_oe, with_other_oe, enrichment_own_pixels, within_oe_own_pixels, n_bins_own_pixels, interior_why_empty,
+   enrichment_end_matched, enrichment_centromere_matched, enrichment_strata_matched, end_band_bin_share,
+   end_matched_pixel_share, centromere_matched_pixel_share, strata_matched_pixel_share, end_matched_why_empty, centromere_matched_why_empty, strata_matched_why_empty]}
+cost: {cores: 1, minutes_per_sample_100kb: 4}
+balanced_trans: ['weight != NONE']   # trans O/E of the class pairs (cooltools trans obs/exp on the weights)
+parameters:
+  resolution: {default: 100000, type: int, level: question, source: 'as compartment_strength (cooltools saddle on 100 kb maps); class domains of tens of kb want 10-50 kb'}
+  chroms: {default: all_nuclear, level: question, source: 'trans contacts need every nuclear chromosome; Y and the mitochondrion left out'}
+  weight: {default: weight, type: str, level: convention, source: stored ICE weights (cooltools saddle clr_weight_name default),
+    alternatives: {NONE: 'the stored values as they are: a map normalized upstream, or raw counts'}}
+  ignore_diags: {default: null, type: int_or_null, level: convention, source: 'null = the ignore_diags the map was balanced with (2 with weight NONE, cooler balance default); also the saddle min_diag, as compartment_strength'}
+  view: {default: chrom, choices: [chrom, arms], level: convention, source: 'cis O/E per whole chromosome, as FAN-C and compartment_strength',
+    alternatives: {arms: 'per chromosome arm, as in the cooltools saddle tutorial'}}
+  ends_bp: {default: null, type: int_or_null, level: question, source: 'no chromosome-end class unless asked; a value adds a class chromosome_end of that many bases at both ends of every chosen chromosome',
+    decision: 'Narrow end windows read the ends themselves; wide ones reach into the arms and move bins of other classes into the overlap class. Say which width a claim uses.'}
+  away_from: {default: null, type: list, level: question, source: 'classes (by name, e.g. the centromere class) that enrichment_interior keeps away from, with the chromosome ends; null = the ends only'}
+  away_bp:
+    default: null
+    type: int_or_null
+    level: question
+    source: 'distance kept from the ends and the away_from intervals in enrichment_interior; null = no interior reading, or ends_bp (else 0) when away_from is given'
+    decision: 'Whether a class is also read away from the chromosome ends and centromeres. A class that sits at ends or centromeres inherits their clustering, so its enrichment can come from where it lies rather than from the class; give away_bp (with away_from=[<centromere class>] when centromeres are a class) for enrichment_interior beside the main reading. No distance is a field standard: use one that clears the end and centromere windows of the assembly.'
+  null_draws: {default: 100, type: int, level: convention, source: 'regioneR permTest default ntimes 100 (p floor 2/101); 0 turns the null off',
+    alternatives: {1000: 'a finer p (p floor 2/1001), ten times the time'}}
+  null_seed: {default: 0, type: int, level: locked, source: 'seed of the shifts, for reproducibility'}
+  link_threshold_cis: {default: null, type: float_or_null, level: question, source: 'off: no cut on O/E; a value counts the pixels with log2 O/E at or above it (a share of linked pixels per class pair)',
+    says: 'Two readings of enrichment: the mean O/E (enrichment, the default) says how much more a class contacts itself on average; a count of strong pixels (link_share at a threshold) says how many of its pixel pairs pass a cut, and follows a few strong contacts more. No threshold is a field standard: give one the question or the compared study names, and report the mean O/E beside it.'}
+  link_threshold_trans: {default: null, type: float_or_null, level: question, source: 'off, as link_threshold_cis, for trans pixels'}
+limits:
+  - Bin membership is by the bin midpoint; classes narrower than a bin are found only in bins whose midpoint they cover.
+  - The cis O/E uses each view region's expected (cooltools expected_cis) and the trans O/E each chromosome pair's mean (expected_trans); no distance bands.
+  - 'Distance-band convention: the shortest distance from the bin midpoint to an end or centromere, in units of chromosome length, is grouped at 5% and 15%. Comparative checks on fungal and human contact maps gave the same direction with finer bands. All bands can contribute. Centromere matching uses intervals supplied through away_from on each chromosome, or the gap between its p and q arms when present.'
+  - 'For strata matching, provide a shared annotation, such as fixed A/B labels. The reading averages only within-stratum contacts, using the class-internal pixel counts from this map as weights.'
+  - The null shifts the class labels along the valid bins of each chromosome; it does not move classes between chromosomes, so trans enrichment against the null asks whether the class's own placement on each chromosome matters.
+  - All trans blocks are held in memory (float32); a human genome at 100 kb needs about 4 GB.
+reference: 'cooltools 0.7.0 saddle (cis on whole chromosomes and trans on chromosome pairs) with the class codes as a categorical track (n_bins = classes + 2, vrange spanning the codes), on a copy of the map with a weight column of 1.0; bin membership by bedtools intersect -u of bin midpoints. The golden runs both. Matched readings and per-chromosome sums are checked by direct enumeration of pixels.'
+sources:
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools saddle, expected_cis, expected_trans)
+  - Gel B. et al. 2016, Bioinformatics 32:289-291 (regioneR circularRandomizeRegions, permTest ntimes 100)
+  - Quinlan A.R. and Hall I.M. 2010, Bioinformatics 26:841-842 (bedtools intersect)

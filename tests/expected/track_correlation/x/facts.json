@@ -1,0 +1,13 @@
+{
+ "bin_size": 10000,
+ "definition": "pearson r of the log2 insulation scores over the bins finite in both samples, all analysed chromosomes pooled; no smoothing, no test",
+ "method": "pearson",
+ "samples": [
+  "A1",
+  "A2",
+  "B1",
+  "B2"
+ ],
+ "seconds": 0.09,
+ "window_bp": 30000
+}

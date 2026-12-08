@@ -1,0 +1,4 @@
+sample	condition	n_fixed	n_retained	frac_retained	n_calls	n_calls_in_fixed	frac_calls_in_fixed	n_new	frac_new	set_condition	frac_retained_same_condition	frac_new_same_condition
+A1	A	18	18		18	18		0		A		
+A2	A	18	11	0.6111111111	18	11	0.6111111111	7	0.3888888889	A		
+B1	B	18	11	0.6111111111	18	11	0.6111111111	7	0.3888888889	A	0.6111111111	0.3888888889

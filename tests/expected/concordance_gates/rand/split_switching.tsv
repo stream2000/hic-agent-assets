@@ -1,0 +1,4 @@
+condition	reference_condition	sample_reference	sample_condition	bins	switched_half1	switched_half2	n_reference_A	n_reference_B	n_same_way	expected_same_way	same_way_over_chance	over_chance_low	over_chance_high	n_chroms	n_A_to_B_both	expected_A_to_B_both	n_B_to_A_both	expected_B_to_A_both	at_chance	disagreement_reference	disagreement_condition	bins_left_out
+rand	ctrl	c1N	r1	900	0.501111	0.522222	468	432	247	235.019	1.05098	0.940558	1.14514	3	127	126.146	120	108.873	True	0	0.474444	0
+rand	ctrl	c1D	r1	900	0.501111	0.522222	468	432	247	235.019	1.05098	0.940558	1.14514	3	127	126.146	120	108.873	True	0	0.474444	0
+rand	ctrl	c2	r1	900	0.501111	0.522222	468	432	247	235.019	1.05098	0.940558	1.14514	3	127	126.146	120	108.873	True	0	0.474444	0

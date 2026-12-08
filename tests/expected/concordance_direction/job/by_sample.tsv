@@ -1,0 +1,7 @@
+sample	group	n_compared	same_unit_only	n_other_stratum	mean_r_to_reference	mean_switched_to_reference	direction_to_reference	kappa_to_reference	r_to_reference_min	within_unit	r_within_unit	own_control	r_to_own_control	switched_to_own_control	kappa_to_own_control	direction_to_own_control	split_pairs	split_pairs_at_chance	split_pairs_no_call	split_same_way_share	split_chance_share	split_over_chance	heldout_strength	heldout_low	heldout_high	own_segregation
+ctrl1	ctrl	2	False		0.9949819369	0.0225	-0.0125	0.9549465882	0.9947078379																	follows the reference
+ctrl2	ctrl	2	False		0.9946012799	0.02333333333	0.015	0.9533060578	0.9944947218																	follows the reference
+ctrl3	ctrl	2	False		0.9948753789	0.02083333333	-0.0025	0.9582860015	0.9944947218																	follows the reference
+treat1	treat	3	False		0.8212437144	0.1155555556	-0.1	0.7671111075	0.8185947299																	follows the reference
+treat2	treat	3	False		0.8200174833	0.1088888889	-0.1	0.7805175898	0.8171819787																	follows the reference
+treat3	treat	3	False		0.8217867359	0.1144444444	-0.09666666667	0.7693794362	0.8190637237																	follows the reference

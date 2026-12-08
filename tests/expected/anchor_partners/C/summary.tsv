@@ -1,0 +1,5 @@
+sample	condition	n_windows	median_trans_oe	median_masked_share	top_window	top_trans_oe
+wt_r1	wt	176	0.9996660801	0	chr3:50000-52000	1.200093757
+wt_r2	wt	176	0.9987619513	0	chr3:22000-24000	1.217500793
+mut_r1	mut	176	1.007213981	0	chr3:48000-50000	4.216930009
+mut_r2	mut	176	1.012962516	0	chr3:46000-48000	1.406892383

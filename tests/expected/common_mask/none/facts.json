@@ -1,0 +1,15 @@
+{
+ "bin_size": 1000,
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "n_bins": 40,
+ "n_masked": 3,
+ "on_these_data": [
+  "3 of 40 bins have no contact in at least one map: e 5.0% own, 2.6% more from the other maps; f 5.0% own, 2.6% more from the other maps. The mask takes most from e: a change read on each map's own pixels there also compares bins only the other maps read. Give masked_bins.tsv as mask= to a measure that takes it, and read the change under both sets of pixels"
+ ],
+ "seconds": 0.05,
+ "tool": "cooler pixels (rows with no contact)",
+ "weight": "NONE"
+}

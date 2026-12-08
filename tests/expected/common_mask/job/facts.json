@@ -1,0 +1,15 @@
+{
+ "bin_size": 1000,
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "n_bins": 40,
+ "n_masked": 3,
+ "on_these_data": [
+  "3 of 40 bins have no weight in at least one map: a 5.0% own, 2.6% more from the other maps; b 5.0% own, 2.6% more from the other maps; c 0.0% own, 7.5% more from the other maps. The mask takes most from c: a change read on each map's own pixels there also compares bins only the other maps read. Give masked_bins.tsv as mask= to a measure that takes it, and read the change under both sets of pixels"
+ ],
+ "seconds": 0.08,
+ "tool": "cooler bin table (weights)",
+ "weight": "weight"
+}

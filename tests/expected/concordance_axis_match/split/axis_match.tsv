@@ -1,0 +1,7 @@
+sample_a	condition_a	sample_b	condition_b	region	chrom	start	end	n	vector_a	vector_b	pearson	n_switched	frac_switched	r_E1_E1	r_E1_E2	r_E2_E1	r_E2_E2	other_structure	other_structure_by
+ctrl1	ctrl	ctrl2	ctrl	chr1_p	chr1	0	150000	150	E1	E1	0.99556	4	0.0266667	0.99556	0.0624391	0.052651	0.995326	False	
+ctrl1	ctrl	ctrl2	ctrl	chr1_q	chr1	150000	300000	150	E1	E1	0.995271	3	0.02	0.995271	0.125747	0.135837	0.991689	False	
+ctrl1	ctrl	kd1	kd	chr1_p	chr1	0	150000	150	E1	E1	0.995817	4	0.0266667	0.995817	0.0674511	0.0599981	0.994821	False	
+ctrl1	ctrl	kd1	kd	chr1_q	chr1	150000	300000	150	E1	E2	0.130942	76	0.506667	0.995941	0.130942	0.143783	0.993107	True	axes E1 and E2 r +0.13; ctrl1's axis E1 follows kd1's E1 (r +1.00); kd1's axis E2 follows ctrl1's E2 (r +0.99)
+ctrl2	ctrl	kd1	kd	chr1_p	chr1	0	150000	150	E1	E1	0.996101	4	0.0266667	0.996101	0.0518756	0.0540445	0.995336	False	
+ctrl2	ctrl	kd1	kd	chr1_q	chr1	150000	300000	150	E1	E2	0.127251	75	0.5	0.995274	0.127251	0.128198	0.991514	True	axes E1 and E2 r +0.13; ctrl2's axis E1 follows kd1's E1 (r +1.00); kd1's axis E2 follows ctrl2's E2 (r +0.99)

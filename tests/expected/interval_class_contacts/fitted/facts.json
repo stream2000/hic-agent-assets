@@ -1,0 +1,35 @@
+{
+ "bin_size": 1000,
+ "chroms": [
+  "chr1",
+  "chr2",
+  "chr3",
+  "chr4"
+ ],
+ "classes": [
+  "C1"
+ ],
+ "min_diag": 2,
+ "null_draws": 0,
+ "on_these_data": [
+  "Centromere-distance matching needs centromere positions from the arms reference or away_from classes.",
+  "trans O/E among bins in no class in the nearest end band: 0.842."
+ ],
+ "seconds": 0.86,
+ "tool": "cooltools 0.7.0 expected_cis / expected_trans, saddle O/E definition (class-pair sum over count of finite pixels), numpy",
+ "trans_pairs_left_out": {
+  "fits": [
+   "even",
+   "odd"
+  ],
+  "n": 4,
+  "why": "the classes were fitted on their trans contacts"
+ },
+ "view": [
+  "chr1",
+  "chr2",
+  "chr3",
+  "chr4"
+ ],
+ "weight": "weight"
+}

@@ -1,0 +1,16 @@
+order	sample	group
+1	xctrl_u3_1	ctrl
+2	xctrl_u5_1	ctrl
+3	xlone	ctrl
+4	xctrl_u4_1	ctrl
+5	xctrl_u0_2	ctrl
+6	xctrl_u1_1	ctrl
+7	xctrl_u0_1	ctrl
+8	xctrl_u2_1	ctrl
+9	xtreat_u0_1	treat
+10	xtreat_u4_1	treat
+11	xtreat_u0_2	treat
+12	xtreat_u1_1	treat
+13	xtreat_u2_1	treat
+14	xtreat_u3_1	treat
+15	xtreat_u5_1	treat

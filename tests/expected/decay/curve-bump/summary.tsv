@@ -1,0 +1,2 @@
+n_curve_bins	n_maxima	deriv_max_bp	deriv_max_prominence_over_noise	deriv_max_below_1mb_bp	deriv_max_below_1mb_prominence_over_noise	deriv_below_1mb_why_empty	ps_max_balanced_bp	ps_max_balanced_prominence_over_noise	ps_max_balanced_why_empty	ps_max_raw_bp	ps_max_raw_prominence_over_noise	ps_max_raw_why_empty	ps_max_bp	ps_max_counts	ps_max_cis_over_trans	ps_max_noise	ps_max_prominence_over_noise	ps_max_why_empty
+21	2	58888.28773	125.2353571	58888.28773	125.2353571		91597.50679	178.3668461		91597.51428	178.2831211		91597.51428	raw	2059.083475	0.002443537027	178.2831211	

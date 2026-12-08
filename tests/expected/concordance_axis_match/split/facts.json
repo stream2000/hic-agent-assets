@@ -1,0 +1,34 @@
+{
+ "axis_match": {
+  "pair_regions": 6,
+  "regions": "each pair on the view regions its maps were decomposed in (e1.tsv region)",
+  "tracks_not_read": []
+ },
+ "bins_all": 300,
+ "bins_any": 300,
+ "consensus_single_sample_conditions": [
+  "kd"
+ ],
+ "linkage": "complete",
+ "method": "pearson",
+ "on_these_data": [
+  "kd1 vs ctrl1 on split halves: 1 of 150 bins switch the same way on both halves (A->B 0, B->A 1) against 0 by chance (two halves switching independently within the reference class, n x p1 x p2 per direction: A->B 0 of 81 bins A on both reference halves, B->A 0 of 67; switched on each half 1.3%, 2.7%), 22.33 times chance on 1 chromosomes, too few for a chromosome-block interval: whether it is above chance cannot be told; own sign disagreement between halves ctrl1 1.3%, kd1 1.3%",
+  "kd vs ctrl: the condition means differ in sign in 3.3% of bins; per sample against the ctrl samples of other units, another sign in median 2.7% of bins for kd (1) and 2.3% among the ctrl samples (2, their own variation): net direction (A->B - B->A) / bins: kd +1.33%, ctrl +0.00%. These ranges describe the shared-reference scores."
+ ],
+ "other_structure": {
+  "pair_regions": 2,
+  "rule": "the two axes r^2 < 0.5 while one axis and a differently numbered vector of the other map have r^2 > 0.5 (either way)"
+ },
+ "reference_condition": "ctrl",
+ "reference_samples": [
+  "ctrl1",
+  "ctrl2"
+ ],
+ "samples": [
+  "ctrl1",
+  "ctrl2",
+  "kd1"
+ ],
+ "seconds": 0.18,
+ "window": null
+}

@@ -1,0 +1,10 @@
+contact	chrom1	chrom2	class_a	class_b	n_pixels	sum_oe	mean_oe
+cis	chr1	chr1	X	X	34	78.59532928	2.311627332
+cis	chr1	chr1	X	other	207	232.9432678	1.125329796
+cis	chr1	chr1	other	other	816	711.9771118	0.8725209704
+cis	chr2	chr2	X	X	8	15.32876968	1.91609621
+cis	chr2	chr2	X	other	138	133.8346558	0.9698163461
+cis	chr2	chr2	other	other	1124	1123.333252	0.9994068078
+trans	chr1	chr2	X	X	56	130.2430725	2.325769152
+trans	chr1	chr2	X	other	365	392.2366943	1.07462108
+trans	chr1	chr2	other	other	2100	1963.896729	0.9351889183

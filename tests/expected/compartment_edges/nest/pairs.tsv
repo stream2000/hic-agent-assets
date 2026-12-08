@@ -1,0 +1,4 @@
+reading	set_a	set_b	comparison	at_a	read_a	at_b	read_b	share_a	share_b	odds_ratio	p_fisher	share_difference	share_difference_block_low	share_difference_block_high	share_difference_blocks
+edge	a	b	a vs b	2	3	0	2	0.666667	0	inf	0.4	0.666667			1
+edge	a	all	a vs the rest of all	2	3	0	2	0.666667	0	inf	0.4	0.666667			1
+edge	b	all	b vs the rest of all	0	2	2	3	0	0.666667	0	0.4	-0.666667			1

@@ -1,0 +1,121 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "mean_drf",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "condition=t,group=t,reference_sample=R,role=treated,sample=S",
+     -0.0012447418391869321
+    ],
+    [
+     "condition=t,group=t,reference_sample=R,role=treated,sample=S2",
+     -0.0012858234047519205
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "pearson",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,pair=S ~ S2,role_a=treated,role_b=treated,sample_a=S,sample_b=S2",
+     0.4112285462814404
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "mean_abs_drf",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=t,group=t,reference_sample=R,role=treated,sample=S",
+     0.06343931486757971
+    ],
+    [
+     "condition=t,group=t,reference_sample=R,role=treated,sample=S2",
+     0.06424507191407575
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "sd_drf",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=t,group=t,reference_sample=R,role=treated,sample=S",
+     0.07952692963634511
+    ],
+    [
+     "condition=t,group=t,reference_sample=R,role=treated,sample=S2",
+     0.08013854814135574
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "n_segments",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=t,group=t,reference_sample=R,role=treated,sample=S",
+     0.0
+    ],
+    [
+     "condition=t,group=t,reference_sample=R,role=treated,sample=S2",
+     0.0
+    ]
+   ]
+  },
+  {
+   "base": "pearson",
+   "basis": [
+    ""
+   ],
+   "differs_by": "ranks or values",
+   "name": "spearman",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,pair=S ~ S2,role_a=treated,role_b=treated,sample_a=S,sample_b=S2",
+     0.386825696751731
+    ]
+   ]
+  }
+ ]
+}

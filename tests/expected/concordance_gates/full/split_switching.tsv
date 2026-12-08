@@ -1,0 +1,12 @@
+condition	reference_condition	sample_reference	sample_condition	bins	switched_half1	switched_half2	n_reference_A	n_reference_B	n_same_way	expected_same_way	same_way_over_chance	over_chance_low	over_chance_high	n_chroms	n_A_to_B_both	expected_A_to_B_both	n_B_to_A_both	expected_B_to_A_both	at_chance	disagreement_reference	disagreement_condition	bins_left_out
+treat	ctrl	c1N	t1	900	0.2	0.2	468	432	180	36.1783	4.97535	4.95044	4.998	3	98	20.5661	82	15.6122	False	0	0	0
+treat	ctrl	c1D	t1	900	0.2	0.2	468	432	180	36.1783	4.97535	4.95044	4.998	3	98	20.5661	82	15.6122	False	0	0	0
+treat	ctrl	c2	t1	900	0.2	0.2	468	432	180	36.1783	4.97535	4.95044	4.998	3	98	20.5661	82	15.6122	False	0	0	0
+treat	ctrl	c1N	t2	900	0.2	0.2	468	432	180	36.1783	4.97535	4.95044	4.998	3	98	20.5661	82	15.6122	False	0	0	0
+treat	ctrl	c1D	t2	900	0.2	0.2	468	432	180	36.1783	4.97535	4.95044	4.998	3	98	20.5661	82	15.6122	False	0	0	0
+noisy	ctrl	c1N	n1	900	0.0444444	0.0444444	468	432	0	1.63583	0	0	0	3	0	0.805186	0	0.830646	True	0	0.0888889	0
+noisy	ctrl	c1D	n1	900	0.0444444	0.0444444	468	432	0	1.63583	0	0	0	3	0	0.805186	0	0.830646	True	0	0.0888889	0
+noisy	ctrl	c2	n1	900	0.0444444	0.0444444	468	432	0	1.63583	0	0	0	3	0	0.805186	0	0.830646	True	0	0.0888889	0
+late	ctrl	c1N	l1	900	0	0	468	432	0	0				0	0	0	0	0	False	0	0	0
+late	ctrl	c1D	l1	900	0	0	468	432	0	0				0	0	0	0	0	False	0	0	0
+late	ctrl	c2	l1	900	0	0	468	432	0	0				0	0	0	0	0	False	0	0	0

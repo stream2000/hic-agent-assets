@@ -1,0 +1,59 @@
+name: cis_trans_probability
+title: Cis contact probability by distance against trans contact probability
+keywords: [nuclear_organization]
+question: 'Does cis contact probability stay above trans far along each chromosome, and how much of the map is trans?'
+not_for: 'Which chromosome pairs contact each other more than their trans totals predict: chromosome_pair_enrichment.'
+says: >-
+  Per chromosome, cis contact probability by distance band against the pooled trans level. Trans probability for
+  each chromosome pair is stored contacts over length1 x length2. Also the whole-map trans share, trans contacts
+  over cis contacts at least 20 kb apart, and the chromosome-level trans shares.
+read_first:
+  - 'The plateau and the cis-meets-trans distance use library thresholds (slope, span, contacts per band) with no field standard. They describe one map. Compare maps at the same distance bands.'
+  - 'The fraction of cis contacts below 20 kb changes the all-contact trans share even when the long-range cis and trans contacts stay constant.'
+readings:
+  main: {column: median_last_cis_over_trans, neutral: 1, basis: [n_measurable], answers: 'cis probability at the longest measurable distance over the chromosome''s pooled trans level (summed trans contacts over summed areas), median over measurable focal chromosomes'}
+  also:
+    - {column: trans_fraction, answers: 'the share of all contacts in scope that are trans, T/(C+T), with the main diagonal included in cis'}
+    - {column: short_cis_share, answers: 'the share of cis contacts at bin-start distances below 20 kb, including the main diagonal'}
+  beside:
+    - {column: trans_over_long_cis, of: trans_fraction, differs_by: 'cis contacts under 20 kb counted or left out', answers: 'trans contacts over cis contacts at bin-start distances of at least 20 kb, T/C_long'}
+per: sample
+recipe: cis_trans.py
+image: custardpy-3.6.1
+inputs: {map: 'the sample map; stored values are read without multiplying by balancing weights'}
+outputs:
+  probabilities: {file: probabilities.tsv, columns: {chrom: focal chromosome, distance_low_bp/distance_high_bp/distance_mid_bp: the band, cis_contacts: stored contacts, cis_possible_bp2: sum of bin-pair areas on the same grid in the band, cis_probability: contacts per bp^2, trans_max/trans_aggregate/trans_min: the chromosome's trans levels}}
+  trans_pairs: {file: trans_pairs.tsv, columns: {observed: stored contacts between the two chromosomes, possible_bp2: length1 x length2, trans_probability: observed / possible}}
+  chromosomes: {file: chromosomes.tsv, columns: {chromosome_part: autosomes or each sex chromosome apart or other contigs, chrom_length_bp: chromosome length, cis/trans: incident stored contacts in scope, trans_fraction: trans / (cis + trans), trans_over_cis: trans / cis, ends_share: chromosome share of all contact ends in scope, trans_max/trans_aggregate/trans_min: maximum pooled and minimum trans probabilities, trans_max_partner/trans_min_partner: the partners with the largest and smallest trans probability, plateau_reached/plateau_distance_bp: whether and where a plateau is found, not_evaluable: why there is no plateau, cis_reaches_trans/cis_reaches_trans_distance_bp: whether and where a measurable band first reaches the pooled trans level, last_cis_at_or_below_trans: whether the longest measurable band is at or below the pooled trans level, last_distance_bp: midpoint of the longest measurable band, last_cis_over_trans: cis probability over pooled trans at that band, ratio_reason: why the longest-distance ratio is empty}}
+  summary: {file: summary.tsv, columns: {n_cis_reaches_trans: focal chromosomes whose last measurable band is at or below pooled trans, n_measurable/n_not_measurable: focal chromosomes with or without a measurable longest-band ratio, length_rho/length_rho_n: Spearman correlation of trans share with autosome length and its number of usable autosomes}}
+summary: {table: summary, columns: [median_last_cis_over_trans, n_cis_reaches_trans, n_measurable, n_not_measurable, trans_fraction, trans_over_long_cis, short_cis_share, length_rho, length_rho_n]}
+cost: {cores: 1, minutes_per_sample_100kb: 2}
+parameters:
+  resolution:
+    default: 1000000
+    type: int
+    level: question
+    source: 'the band width (1 Mb bands): one band per diagonal; a finer layer gives the same bands from more diagonals'
+    says: 'The two shares split at 20 kb need bins of 20 kb or finer. The result gives the actual bin-start cut point when 20 kb falls between represented distances.'
+  chroms:
+    default: all_nuclear
+    choices: [all, autosomes, autosomes+X, all_nuclear]
+    level: question
+    source: 'every nuclear chromosome, no Y, M or contigs. The scope sets the trans pairs and every trans baseline'
+    alternatives: {autosomes: 'for an autosome-only question'}
+  cis_chroms: {default: [], type: list, level: question, source: 'empty = every chromosome in chroms gets a cis curve; a list limits the cis curves'}
+  cis_distance_bin_width: {default: 1000000, type: int, level: locked, source: 'Lieberman-Aiden et al. 2009 Fig. 2A (1 Mb distance bins)'}
+  slope_window_factor: {default: 1.25, type: float, level: convention, source: 'library (no field standard): the local slope is fitted over the bands within a factor 1.25 in distance (at least 4 bands)'}
+  max_decay_slope: {default: 0.25, type: float, level: convention, source: 'library (no field standard): a slope below -0.25 is still falling; information only'}
+  min_level_span: {default: 1.5, type: float, level: convention, source: 'library: the plateau spans at least 1.5x in distance'}
+  min_band_contacts: {default: 100, type: int, level: convention, source: 'library: a band with fewer contacts is not measurable (Poisson error about 10%)'}
+limits:
+  - Raw counts carry coverage biases; a chromosome's trans level is its own pairs' mean, so a chromosome with low mappability has lower cis and trans alike.
+  - At 1 Mb resolution the 0–1 Mb band has no off-diagonal opportunities. The cis curve uses off-diagonal opportunities only.
+  - The 20 kb boundary uses the bin-start definition in library_batches. Binning can blur the original read-pair distances.
+  - A random-endpoint baseline can give excess cis from short-range contacts alone. The longest measurable band addresses persistence across the chromosome.
+  - 'Whole-chromosome-pair O/E can identify pairs to investigate for a translocation. Confirm a translocation with breakpoint evidence.'
+sources:
+  - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (Fig. 2A, cis probability by distance against trans)
+  - Abdennur N. & Mirny L.A. 2020, Bioinformatics 36:311-316 (cooler)
+reference: compared with a direct run of cooler 0.9.3 (image hicagent-assets)

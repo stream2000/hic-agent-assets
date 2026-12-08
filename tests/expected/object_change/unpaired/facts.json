@@ -1,0 +1,80 @@
+{
+ "chromosomes": [
+  "chr1",
+  "chr2"
+ ],
+ "conditions": [
+  "KO"
+ ],
+ "fit": {
+  "common_bcv": 0.135215961362598,
+  "design": "~ condition",
+  "df_prior_median": 18.3702241130759,
+  "filter_threshold": 4.64314403489706,
+  "n_filtered": 0,
+  "norm_factors": {
+   "lib0": 1,
+   "lib1": 1,
+   "lib2": 1,
+   "lib3": 1
+  },
+  "residual_df": 2,
+  "tool": "edgeR 4.8.2, R version 4.5.2 (2025-10-31)"
+ },
+ "key": [
+  "chrom1",
+  "start1",
+  "end1",
+  "chrom2",
+  "start2",
+  "end2"
+ ],
+ "libraries": [
+  {
+   "condition": "WT",
+   "lib_size": 259873.0,
+   "library": "WT_u1",
+   "stratum": "",
+   "unit": "WT_u1"
+  },
+  {
+   "condition": "WT",
+   "lib_size": 340222.0,
+   "library": "WT_u2",
+   "stratum": "",
+   "unit": "WT_u2"
+  },
+  {
+   "condition": "KO",
+   "lib_size": 232617.0,
+   "library": "KO_u1",
+   "stratum": "",
+   "unit": "KO_u1"
+  },
+  {
+   "condition": "KO",
+   "lib_size": 287825.0,
+   "library": "KO_u2",
+   "stratum": "",
+   "unit": "KO_u2"
+  }
+ ],
+ "mode": "objects",
+ "n_objects": 32,
+ "objects": "<root>/data/object_change/loops.bedpe",
+ "on_these_data": [
+  "KO against WT: the count test at FDR 0.05 (~ condition): 16 fell and 1 rose of 32 tested, 32 objects; counting noise not given: the change is edgeR's fitted logFC over units, and the FDR row is the replicate-calibrated reading; the objects' summed counts, condition over reference, against the libraries: -31.1%."
+ ],
+ "reference_condition": "WT",
+ "resolution": 1000,
+ "seconds": 0.94,
+ "selected_on_from": "table",
+ "selected_on_read": {
+  "KO_u1": "high on 32 of 32 objects",
+  "KO_u2": "high on 32 of 32 objects",
+  "WT_u1": "high on 32 of 32 objects",
+  "WT_u2": "high on 32 of 32 objects"
+ },
+ "stratum_field": "none",
+ "test": "edgeR QL"
+}

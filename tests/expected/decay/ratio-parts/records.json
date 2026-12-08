@@ -1,0 +1,117 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "share_1",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "band_1=20000-80000,band_2=80000-180000",
+     0.22360674626949142
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "share_2",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "band_1=20000-80000,band_2=80000-180000",
+     0.3105287930799838
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "quantiles_from_bp 1e+03"
+   ],
+   "differs_by": "",
+   "name": "distance_q50",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "band_1=20000-80000,band_2=80000-180000",
+     52804.98553632783
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "cis_per_mb_vs_autosomes 0.915"
+   ],
+   "differs_by": "",
+   "name": "share_1 rows part=chrX",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,part=chrX",
+     0.22603668952645897
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "cis_per_mb_vs_autosomes 0.915"
+   ],
+   "differs_by": "",
+   "name": "share_2 rows part=chrX",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,part=chrX",
+     0.29793528712662093
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "quantiles_from_bp 1e+03; cis_per_mb_vs_autosomes 0.915"
+   ],
+   "differs_by": "",
+   "name": "distance_q50 rows part=chrX",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,part=chrX",
+     46031.5856180375
+    ]
+   ]
+  },
+  {
+   "base": "share_1",
+   "basis": [
+    ""
+   ],
+   "differs_by": "chromosome part (the autosomes and X apart)",
+   "name": "share_1 rows part=autosomes",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job",
+     0.2219389107439656
+    ]
+   ]
+  }
+ ]
+}

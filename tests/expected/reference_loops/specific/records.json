@@ -1,0 +1,37 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "n_loops",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "reference=WT,set=specific",
+     1.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "loop_length_median_bp",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "reference=WT,set=specific",
+     500000.0
+    ]
+   ]
+  }
+ ]
+}

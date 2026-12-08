@@ -1,0 +1,53 @@
+{
+ "block": {
+  "B": 20,
+  "max_block_share": 0.5,
+  "min_block_size": 3,
+  "seed": 0,
+  "selected_by": "the node of the average-linkage tree of -log2 O/E with the largest ratio of its mean O/E inside to its mean O/E of the pairs with one chromosome inside, among nodes of min_block_size to max_block_share of the chromosomes"
+ },
+ "bootstrap": {
+  "block_bp": 4000000,
+  "blocks_per_chromosome": {
+   "chr1": 6,
+   "chr10": 6,
+   "chr2": 6,
+   "chr3": 6,
+   "chr4": 6,
+   "chr5": 6,
+   "chr6": 6,
+   "chr7": 6,
+   "chr8": 6,
+   "chr9": 6
+  },
+  "draws": 200,
+  "failed_draws": 0,
+  "fdr": "Benjamini-Hochberg 1995 over the pairs, separately for p_enriched and p_depleted",
+  "median_se_ratio": 7.176978984954523e-10,
+  "read": "<root>/data/pair_bootstrap/sensitive.cool (1000000 bp)",
+  "seed": 0,
+  "weights": "Bayesian bootstrap (flat Dirichlet) over the blocks of each chromosome"
+ },
+ "chroms": [
+  "chr1",
+  "chr2",
+  "chr3",
+  "chr4",
+  "chr5",
+  "chr6",
+  "chr7",
+  "chr8",
+  "chr9",
+  "chr10"
+ ],
+ "chroms_left_out": [],
+ "counts": "raw counts summed over every pixel of that layer (no balancing; the sums do not depend on the resolution)",
+ "expected": "quasi_independence",
+ "on_these_data": [
+  "the block chr1, chr2, chr3. Read the other chromosomes in rank order by mean O/E with the block.",
+  "Group boundary varies with block length. The largest step down to 1 is 0.02, after chr4. 95% intervals for the step are 2 Mb [-0.40, 0.20], 4 Mb [0.02, 0.02], 8 Mb [0.02, 0.02].",
+  "Interval above 1 \u2014 chr4 1.02."
+ ],
+ "read": "<root>/data/pair_bootstrap/sensitive.cool (1000000 bp)",
+ "seconds": 1.27
+}

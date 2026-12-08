@@ -1,0 +1,72 @@
+name: compartment_switching
+title: A/B compartment switching between conditions (which bins switch, beyond the samples' own variation)
+keywords: [compartments]
+question: 'Which bins switch between A and B between two conditions (A and B apart), whether more than the samples differ among themselves, which way, and how alike the E1 tracks are; other conditions each placed against the reference.'
+not_for: 'How strongly A and B segregate (compartment_segregation; both together: compartment_comparison), subcompartments (subcompartment_profile), or whether a change sits in segment centres or at their edges (compartment_segment_change); a gain of long-range cis contacts between conditions is a distance-decay reading, not a compartment one (decay_ratio: each map''s cis share per distance band).'
+says: >-
+  Compares the A/B sign of each bin between a condition and a reference condition, per sample and over the registered
+  design, and places each other condition against the reference on its own (E1 r, kappa, switched share; no order
+  between them). It reports the retention of each starting class on the condition means of E1, the libraries of one unit
+  as the ruler, the criterion on these data (each sample against the reference samples' own variation as a descriptive range), the switches every sample shows, the switches on both split halves against chance for single maps, the
+  switching inside and outside given regions, the switch direction, and the regions where the compared maps' axes are
+  different structures (left out of every count).
+read_first:
+  - 'Every switch count carries the sign noise of bins with E1 near 0, and a count of A->B against B->A bins is no direction by itself: a direction stands only where the chromosome-block interval of net direction excludes zero. The criterion row says whether the switching exceeds the samples'' own variation; with one map per condition the split halves (e1_concordance halves=) set the switches on both halves against chance within the reference class, and a switching at chance is a validity problem. With libraries of one unit (same_unit pairs of one condition) their r and switched share are the ruler a pair of conditions is read against.'
+  - 'Where E1 of the condition shares under 16 % of its variance with the reference (genome E1 r at most 0.40: e1_concordance), its bin-by-bin sign differences are not read as switches: no switching is read; its own E1 is read on its own (own_segregation: no reproducible segregation, or a pattern of its own, from the held-out strength of its split halves), and the saddle strength on the reference''s fixed classes says how much of the reference layout the condition keeps.'
+  - 'Where the axes of two compared maps are different structures in a region (their r squared under 0.5 while one map''s axis follows another leading vector of the other map with r squared over 0.5; e1_concordance), the region is left out of every count, and the page names it in one line with the bins it took out. No second axis is run: whether each map''s own axis is a checkerboard is compartment_eigenvector''s problem (regions whose axis is not a checkerboard).'
+  - 'regions= (a BED) and min_delta= read the condition-mean switching inside and outside the intervals, and only the bins whose E1 moves by at least min_delta (scoped_switching.tsv): a read-through or targeted switch is read there, not on the genome-wide share.'
+  - 'A chromosome the question compares is no draw of one genome: homolog contigs of a phased map (registry contig_base: chrXmat and chrXpat) and a sex chromosome beside the autosomes are read apart in the parts section; the genome-wide readings pool them, and a problem says so.'
+readings_by_section:             # per section of the decision page (its heading starts with the name: _compartments.SECTIONS)
+  switching:
+    main: {step: concordance, table: consensus_switches, column: A_retained, also: [B_retained, n_mean_A_to_B, n_mean_B_to_A], answers: 'the retention of each starting class, A and B apart: of the bins A (B) on the reference condition''s mean E1, the share that keeps its sign on the condition''s mean (with one sample a condition, that sample''s sign); the classes differ in size, so one share over every bin hides which class moves'}
+    also:
+      - {step: concordance, table: by_sample, column: mean_switched_to_reference, answers: 'Another question: the criterion, whether each condition sample differs in sign from the reference samples more than they differ among themselves (descriptive ranges)'}
+      - {step: concordance, table: pairs, column: frac_switched, also: [pearson, median_chrom_pearson], answers: 'Another question: the libraries of one unit within one condition (same_unit), the ruler a pair of conditions is read against'}
+      - {step: concordance, table: consensus_switches, column: switched_consistent, answers: 'Another question: the switches every sample shows; the rule tightens with the number of samples, so a small share is no absence of switching'}
+      - {step: concordance, table: split_switching, column: n_same_way, also: [expected_same_way, over_chance_low, over_chance_high], answers: 'Another question: one map a side, the switches on both read halves against chance within the reference class (the chromosome-block interval of their ratio to chance)'}
+      - {step: concordance, table: scoped_switching, column: switched_share, also: [direction, n_A_to_B, n_B_to_A], answers: 'Another question: with regions= or min_delta=, the switching and its direction inside and outside the intervals and on bins that move by at least min_delta'}
+answers:
+  - which bins switch between A and B between two conditions
+  - how many A and B regions are retained between conditions
+  - is the A/B switching consistent across patients, cohorts or replicates
+  - do compartments switch more than replicates differ
+  - do compartments switch inside given regions (a read-through or targeted locus set)
+methods: [replicates_are_the_unit, selected_on_the_same_data]
+code: compartment_switching.py
+steps:
+  - compartment_eigenvector for every sample (whole chromosomes, E1 phased by GC)
+  - compartment_baseline of the reference condition (E1 of its pooled map)
+  - compartment_split_half of every sample of a condition with one unit (split_half auto)
+  - e1_concordance of all samples on E1 against the reference samples and the baseline (with the split halves, regions and min_delta given)
+  - compartment_profiles along `profile_chrom` (all samples, baseline on top)
+  - where E1 of every condition sample shares too little with the reference (r gate), compartment_strength on the reference baseline's fixed classes (with two reference units or more, also on the reference baseline pooled without each unit: that unit's maps, the maps paired with it and the unpaired maps of the other conditions)
+  - e1_concordance label_exchange for switching proportion and net direction, recomputed at each within-unit exchange on library-weighted condition means
+  - compartment_split_half at 250 kb for compared samples with a registered coarse layer and a fine H interval that includes 1 or is unavailable
+parameters:
+  reference: {default: null, level: question, source: the reference condition (for instance normal tissue); its mean E1 is the baseline}
+  condition: {default: null, level: question, source: the condition compared with the reference}
+  others: {default: all, level: question, source: 'other conditions, each placed against the reference on its own (all = every other registered condition; [] = none); no order between them'}
+  samples: {default: all, level: question, source: 'all = every sample of the conditions with a map; or a list of sample names'}
+  resolution: {default: 100000, level: question, source: 'as compartment_eigenvector (100 kb)', alternatives: {250000: 'the coarse companion to finer-layer held-out H when its interval includes 1 or is unavailable, on samples with 250 kb registered', 50000: 'when maps are deep and the question is about small compartment domains'}}
+  chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: as compartment_eigenvector}
+  profile_chrom: {default: first, level: question, source: 'display only: first = the first chosen chromosome; name the one a question asks for'}
+  genes: {default: null, level: question, source: 'optional: a GTF or GFF3 (gzipped or not; its gene rows) or a tab-separated gene table named .tsv, .txt or .bed (gzipped or not): with a header holding chrom, start, end and strand (0-based; gene_id and tss optional), or a headerless BED6 or BED12 (chrom, start, end, name, score, strand); each gene''s TSS is read from its strand. With it compartment_eigenvector reports each leading vector''s Spearman rho with gene density (an anchor fact of the axis); E1 and every reading unchanged unless orientation=gene_density'}
+  orientation: {default: gc, choices: [gc, gene_density], level: convention, source: 'as compartment_eigenvector: the track that signs E1 (A positive) in every step that decomposes a map (compartment_eigenvector, compartment_baseline, compartment_split_half); gene_density needs genes= and suits a map whose GC does not sign it (the e1 problem regions_unoriented, or GC weak on the species)'}
+  split_half:
+    default: auto
+    choices: [auto, all, none]
+    level: convention
+    source: 'auto = split every sample of a compared condition with one unit, whose reproducibility no replicate gives (reads halved at random, the pseudoreplicate of Landt et al. 2012; compartment_split_half); all = every compared sample; none = off. Adds steps only when a condition has one unit'
+    alternatives: {all: 'when replicates exist but each map''s own sign noise is wanted beside them, e.g. to see whether one shallow library drives the switches (2-3 min per map at 100 kb, up to about 13 when a half''s ICE converges slowly)', none: 'when the call is a quick look or the within-map noise is not needed; the switch counts then carry no split-half reading'}
+  regions: {default: null, level: question, source: 'optional: a BED (chrom, start, end, name optional) of intervals the question names (a read-through region, a locus set): e1_concordance reads the condition-mean switching and its direction inside them, outside them and over the genome, and per interval (scoped_switching.tsv, by_interval.tsv)'}
+  min_delta: {default: null, level: question, source: 'optional: count only the bins whose condition-mean E1 moves by at least this much (e1_concordance min_delta): a switch read beyond the sign noise of bins near 0, inside and outside regions='}
+  strata: {default: auto, level: convention, source: 'registry cohort/batch/series when the samples span several; none to pool'}
+limits:
+  - Label exchange needs at least two biological units represented in both conditions. Shared-reference scores describe map variation.
+  - A switch direction is resolved where the 95 % block interval of net direction (A->B minus B->A divided by eligible bins) excludes zero. An interval needs at least three chromosomes with switches.
+  - Other conditions are placed against the reference one by one; no order and no switch between two of them is read.
+  - Copy-number changes in tumours and cell lines move E1; nothing here corrects for them.
+sources:
+  - Johnstone S.E. et al. 2020, Cell 182:1474-1489 (Fig. 2, S4, STAR Methods)
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools)
+  - Landt S.G. et al. 2012, Genome Res 22:1813-1831 (pseudoreplicates)

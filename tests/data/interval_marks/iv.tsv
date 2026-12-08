@@ -1,0 +1,4 @@
+chrom	start	end	name
+chr1	0	1000	a
+chr1	1000	3000	b
+chr2	0	500	c

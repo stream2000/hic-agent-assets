@@ -1,0 +1,4 @@
+chrom	primary_part	sign_agreement	bins_compared	sign_kappa	aa_sum_genome_1to2	aa_count_genome_1to2	bb_sum_genome_1to2	bb_count_genome_1to2	ab_sum_genome_1to2	ab_count_genome_1to2	aa_sum_genome_2to1	aa_count_genome_2to1	bb_sum_genome_2to1	bb_count_genome_2to1	ab_sum_genome_2to1	ab_count_genome_2to1	heldout_strength
+chr1	True	0.958333	24	0.916667	27.6703	24	47.767	40	30.069	36	32.6928	28	52.4963	44	40.554	48	1.96254
+chr2	True	0.958333	24	0.916667	32.2775	28	34.289	28	33.6861	40	27.942	24	47.8859	40	35.5001	42	1.97068
+chr3	True	1	24	1	27.8865	24	47.6142	40	34.9199	42	32.1579	28	29.4691	24	30.2493	36	1.99911

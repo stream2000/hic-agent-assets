@@ -1,0 +1,88 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "r rows same_condition=False",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,condition_a=A,condition_b=B,sample_a=A1,sample_b=A1b",
+     0.9999999999999999
+    ],
+    [
+     "job=job,condition_a=A,condition_b=B,sample_a=A1,sample_b=A2b",
+     0.7984709574754738
+    ],
+    [
+     "job=job,condition_a=A,condition_b=B,sample_a=A2,sample_b=A1b",
+     0.7984709574754738
+    ],
+    [
+     "job=job,condition_a=A,condition_b=B,sample_a=A2,sample_b=A2b",
+     0.9999999999999999
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "r rows same_condition=True",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,condition_a=A,condition_b=A,sample_a=A1,sample_b=A2",
+     0.7984709574754738
+    ],
+    [
+     "job=job,condition_a=B,condition_b=B,sample_a=A1b,sample_b=A2b",
+     0.7984709574754738
+    ]
+   ]
+  },
+  {
+   "base": "r rows same_condition=False",
+   "basis": [
+    "n_bins 66",
+    "n_bins 61",
+    "n_bins 61",
+    "n_bins 72"
+   ],
+   "differs_by": "chromosome part (the autosomes and X apart)",
+   "name": "r rows part=autosomes, same_condition=False",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,chroms=chr1, chr2,condition_a=A,condition_b=B,sample_a=A1,sample_b=A1b",
+     0.9999999999999999
+    ],
+    [
+     "job=job,chroms=chr1, chr2,condition_a=A,condition_b=B,sample_a=A1,sample_b=A2b",
+     0.7197494139133145
+    ],
+    [
+     "job=job,chroms=chr1, chr2,condition_a=A,condition_b=B,sample_a=A2,sample_b=A1b",
+     0.7197494139133145
+    ],
+    [
+     "job=job,chroms=chr1, chr2,condition_a=A,condition_b=B,sample_a=A2,sample_b=A2b",
+     0.9999999999999998
+    ]
+   ]
+  }
+ ]
+}

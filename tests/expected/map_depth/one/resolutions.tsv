@@ -1,0 +1,2 @@
+bin_size	n_bins	n_bins_enough	fraction_enough	passes	median_contacts	min_contacts	min_fraction
+10000	80	80	1	True	8200	1000	0.8

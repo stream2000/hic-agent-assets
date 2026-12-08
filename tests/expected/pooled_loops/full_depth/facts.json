@@ -1,0 +1,35 @@
+{
+ "caller": "cooltools dots",
+ "chroms": [
+  "chr17"
+ ],
+ "deduplication": "identical BEDPE coordinates count once; nothing else is merged",
+ "dots_parameters": {
+  "clustering_radius": 20000,
+  "lambda_bin_fdr": 0.1,
+  "max_loci_separation": 10000000,
+  "max_nans_tolerated": 1,
+  "n_lambda_bins": 40
+ },
+ "expected": "cooltools expected_cis per region, unsmoothed balanced.avg, masked below the weight's ignore_diags",
+ "n_called": 3,
+ "n_duplicate_coordinates": 0,
+ "pool": {
+  "cis_contacts": 667280,
+  "converged": true,
+  "map": "<root>/out/pooled.cool",
+  "members": [
+   "WT1",
+   "WT2"
+  ],
+  "merge_tool": "hictk",
+  "nonconverged_chromosomes": [],
+  "pooled": true,
+  "selected_on": "WT1;WT2"
+ },
+ "resolution": 10000,
+ "seconds": 2.7,
+ "tool": "cooltools 0.7.0 dots",
+ "view": "chrom",
+ "weight": "weight"
+}

@@ -1,0 +1,48 @@
+{
+ "bin_size": 50000,
+ "chroms": [
+  "chr1"
+ ],
+ "conditions": [
+  "A",
+  "B"
+ ],
+ "contact_share_by_condition": {
+  "A": 0.7548621432254542,
+  "B": 0.24513785677454578
+ },
+ "contact_share_leans_toward": "A",
+ "cutoff": 0.13481258766518367,
+ "members": [
+  "A1",
+  "B1"
+ ],
+ "n_called": 4,
+ "n_domains": 3,
+ "n_evaluable": 4,
+ "on_these_data": "pooled over A (75.5% of the cis contacts), B (24.5% of the cis contacts): the summed raw counts weigh each library by its contacts, so a reading on these boundaries and domains leans toward the boundaries and domains of A, the condition with the larger share",
+ "pooling": {
+  "balance_params": {},
+  "balance_pixels": "all",
+  "balance_processes": 1,
+  "converged": true,
+  "initial_weight_members": [],
+  "max_iters": 2000,
+  "members": [
+   "A1",
+   "B1"
+  ],
+  "merge_tool": "cooler",
+  "nonconverged_chromosomes": [],
+  "pooled": true,
+  "pooled_pixels": "all",
+  "seconds": {
+   "balance": 0.09,
+   "merge": 0.9
+  }
+ },
+ "seconds": 1.14,
+ "threshold_rule": "Li",
+ "tool": "cooler merge + balance, cooltools 0.7.0 insulation",
+ "window_bp": 500000
+}

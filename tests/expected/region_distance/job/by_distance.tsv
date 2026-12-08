@@ -1,0 +1,5 @@
+region	region_window	kind	band	low_bp	high_bp	contacts	expected	oe	per_million_cis
+chr1:10000-22000	midpoint	internal_off_diagonal	0Mb-5kb	0	5000	3923	3863.710946	1.015345106	48321.13911
+chr1:10000-22000	midpoint	internal_off_diagonal	>=5kb	5000	-1	1072	1091.478582	0.9821539494	13204.24704
+chr1:10000-22000	midpoint	external_cis	0Mb-5kb	0	5000	1746	1654.254441	1.055460368	21506.17101
+chr1:10000-22000	midpoint	external_cis	>=5kb	5000	-1	7075	7132.119665	0.9919912077	87145.56697

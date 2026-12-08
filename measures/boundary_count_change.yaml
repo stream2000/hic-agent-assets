@@ -1,0 +1,67 @@
+name: boundary_count_change
+title: Number of insulation boundaries above one strength cutoff, and of domains and their size, per sample
+keywords: [domains_and_boundaries]
+question: 'How many boundaries each sample''s map has above one strength cutoff for every map, and how many domains its own calls make and how large they are, to compare between conditions.'
+not_for: 'Which boundaries are shared (boundary_consensus_retention) or how they changed (tadcompare_boundary_classes); counts follow depth and caller.'
+says: >-
+  One count per sample: the evaluable local minima of its insulation track whose boundary strength is at or above one
+  cutoff given for every sample (shared_cutoff; the cooltools rule is_boundary = strength >= cutoff, with the cutoff
+  given instead of set on each track), and the same at half and double that cutoff (by_cutoff.tsv). The calls under
+  the track's own cutoff are counted too (n_called_raw, n_called_evaluable; `calls` picks which is n_boundaries), read
+  beside with the window and the minima they are out of: that count moves with the map's depth and noise. The domains
+  are the spans between the boundaries the count reads (domains_from: the shared cutoff when one is given, else the
+  track's own calls). A track called by crane_delta holds strengths only on the bins it called, on the delta scale: it
+  cannot be counted at another cutoff, so its shared-cutoff counts are empty with that reason. The change between
+  conditions is hicrun.compare on n_boundaries_shared_cutoff.
+methods: [depth_dependent_readings]
+per: sample
+recipe: boundary_count.py
+image: custardpy-3.6.1
+inputs: {track: "the sample's insulation_track result (made again at this measure's `window`, 500 kb on the bin grid by default, when given at another)"}
+inputs_at: {track: {window: {param: window}}}   # tracks given at another window are made again at this measure's window (the track recipe reads it on its bin grid)
+outputs:
+  counts: {file: counts.tsv, columns: {n_boundaries_shared_cutoff: 'evaluable local minima whose boundary strength is at or above shared_cutoff, the cooltools rule with the cutoff given (empty without it)', n_minima_evaluable: 'evaluable local minima (bins with a boundary strength): the count above is out of these', n_called_raw: 'every is_boundary bin (the cutoff set on the track)', n_called_evaluable: of them on evaluable bins, n_boundaries: the count `calls` names, evaluable_mb: span of the evaluable bins, n_domains: 'spans between two consecutive boundaries on one chromosome, at the boundaries domains_from names', median_domain_kb: median of those spans, mean_domain_kb: mean of those spans, domains_from: 'shared_cutoff <value> (the evaluable minima at or above it) or the track''s own calls (all or evaluable)', n_boundaries_shared_cutoff_why_empty: 'why the shared-cutoff count is empty on a track that has a cutoff given (a crane_delta track)', median_domain_kb_why_empty: 'why the domain size is empty (no chromosome with two boundaries, or a crane_delta track at a cutoff)'}}
+  by_cutoff: {file: by_cutoff.tsv, columns: {shared_cutoff: 'the row''s cutoff: half, the given and double shared_cutoff', n_boundaries_shared_cutoff: as in counts.tsv at that cutoff, n_minima_evaluable: as in counts.tsv, n_domains: 'spans between two consecutive boundaries at that cutoff on one chromosome', median_domain_kb: median of those spans, mean_domain_kb: mean of those spans, median_domain_kb_why_empty: as in counts.tsv, window_bp: the window, evaluable_mb: as in counts.tsv, n_boundaries_shared_cutoff_why_empty: as in counts.tsv}}
+  by_chrom: {file: by_chrom.tsv}
+  parts: {file: parts.tsv, id_columns: [part], columns: {part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, n_boundaries_shared_cutoff: 'as counts, on the part''s bins', n_minima_evaluable: the same, n_called_raw: the same, n_called_evaluable: the same, evaluable_mb: the same, window_bp: the window}}
+summary: {table: counts, columns: [window_bp, n_boundaries_shared_cutoff, n_boundaries_shared_cutoff_why_empty, n_minima_evaluable, n_boundaries, n_called_raw, n_called_evaluable, evaluable_mb, n_domains, median_domain_kb, median_domain_kb_why_empty, mean_domain_kb, domains_from]}
+readings:
+  main: {column: n_boundaries_shared_cutoff, table: counts, basis: [window_bp, evaluable_mb, n_minima_evaluable], why_empty: n_boundaries_shared_cutoff_why_empty, answers: 'evaluable boundaries at or above one strength cutoff for every map (shared_cutoff), on maps drawn to equal depth when the depths differ (full depth beside): whether a map has more or fewer boundaries above that strength than another. Not how many fewer: the size of a difference moves with the cutoff (by_cutoff gives half and double it). Read with its window, evaluable span and the minima it counts from', absent: 'made only with shared_cutoff=: give one boundary strength for every map, for example the reference condition''s mean Li cutoff (insulation_track summary, cutoff), as boundary_comparison passes it'}
+  beside:
+    - {column: n_called_evaluable, table: counts, basis: [n_minima_evaluable, window_bp, evaluable_mb], answers: 'boundaries the track''s own cutoff calls on evaluable bins, out of its evaluable minima: each track sets its cutoff on its own strengths (Li), so this count moves with the map''s depth and noise; it is not the count between maps'}
+    - {column: median_domain_kb, table: counts, basis: [n_domains], why_empty: median_domain_kb_why_empty, answers: 'the number and size of domains: a domain is the span between two consecutive boundaries on one chromosome (Crane et al. 2015), at the boundaries domains_from names (the shared cutoff when one is given, else the track''s own calls); median size here, the mean beside it in counts.tsv. Fewer, larger domains and more, smaller ones are read from the same boundaries, so whatever moves their count moves them. Each track''s own cutoff follows that map''s strengths and calls a similar number of boundaries on a flatter map, so domains between its own calls come out of similar size in every map; at one cutoff for every map (shared_cutoff) and on a caller''s own domains the size moves with boundary strength (on the data checked, the maps with weaker boundaries had fewer, larger domains at the shared cutoff and under DI-HMM, and similar sizes under each map''s own cutoff). Where few boundaries clear the cutoff, the median is the spacing of the strongest boundaries left, several Mb, not a domain size in the usual sense: read it with n_domains'}
+    - {column: n_boundaries_shared_cutoff, table: parts, where: {part: autosomes}, basis: [n_minima_evaluable], differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same reading on the autosomes. The other chromosome parts are in parts.tsv'}
+  across:
+    - {table: by_cutoff, column: n_boundaries_shared_cutoff, by: shared_cutoff, param: shared_cutoff, basis: [n_minima_evaluable], why_empty: n_boundaries_shared_cutoff_why_empty, answers: 'the same count at half and double shared_cutoff (made with shared_cutoff=): a direction between conditions holds where it is the same at the three cutoffs; how many fewer moves with the cutoff'}
+    - {table: by_cutoff, column: median_domain_kb, of: median_domain_kb, by: shared_cutoff, param: shared_cutoff, basis: [n_domains], why_empty: median_domain_kb_why_empty, answers: 'the domains between the boundaries at half and double shared_cutoff and their median size (made with shared_cutoff=): whether fewer, larger domains in one map than another hold at the three cutoffs; empty where no chromosome keeps two boundaries'}
+cost: {cores: 1, minutes_per_sample_100kb: 0.033, minutes_range_100kb: [0.03, 0.05]}
+parameters:
+  window:
+    default: 500000
+    type: int
+    level: convention
+    source: 'Crane et al. 2015 Methods, "TAD Calling (Insulation Square Analysis)": a 500 kb x 500 kb square (50 bins at 10 kb), "a 500 kb square size captures best the major robust boundaries that change in the DC mutant" (C. elegans X), while a 100 kb square picks boundaries that only affect a few bins; cworld matrix2insulation default --is 500000. Read on the tracks'' bin grid: the nearest whole multiple of the bin size (cooltools needs a multiple), a tie (half a bin) rounded up, as cworld''s ceil gives it (40 kb bins: 520 kb; 10, 20, 25, 50 and 100 kb bins: 500 kb). Tracks given as tables at another window stop the job'
+    alternatives: {200000: 'sub-domain scale (a smaller square also calls boundaries inside domains; cooltools insulation tutorial: small windows resolve local structure)'}
+    decision: 'Which square, and so which boundaries. A 200 kb square also calls boundaries inside domains, so its boundary and shared counts run well above a 400-520 kb square''s, while the order between conditions can hold. 500 kb reads domain-scale boundaries (Crane et al. 2015). Take the scale the question asks about, give the window with every count and share, and compare counts only at one window.'
+  calls:
+    default: all
+    choices: [all, evaluable]
+    level: convention
+    source: 'cooltools 0.7.0 insulation: count all rows with is_boundary true'
+    alternatives: {evaluable: 'only calls on evaluable bins'}
+  shared_cutoff:
+    default: null
+    type: float_or_null
+    level: question
+    source: 'null = none (the count at one cutoff and by_cutoff are then not made). One boundary strength (the cooltools prominence of a minimum) for every sample, for example the reference condition''s mean Li cutoff (insulation_track summary, cutoff), which boundary_comparison passes. Papers and pipelines that count boundaries apply one strength to every map (Crane et al. 2015 removed boundaries below 0.1 in every sample; that number is on their delta scale and does not carry over to the prominence)'
+    decision: 'Numbers of boundaries between maps are read at one cutoff for every map: each map''s own cutoff moves with its depth and noise. Which cutoff the data do not settle: the count is given at half and double it as well (by_cutoff), and a direction between conditions is the one the three agree on. The size of a difference moves with the cutoff everywhere, so the count says whether a map has more or fewer boundaries above a strength, not how many fewer. At 0 the three cutoffs are one: by_cutoff has one row and says nothing of how the count moves with the cutoff.'
+limits:
+  - 'Each track sets its own cutoff on its own strengths (Li), so the count under it moves with the map''s depth and noise; it does not call a fixed share of the minima, and a shallow dip it keeps need not be noise. A count at one cutoff says on which side of a strength line a map has more boundaries; a loss of strength at the same positions is depth at fixed positions (boundary_insulation_change).'
+  - The count follows the window; compare at one window.
+sources:
+  - Crane E. et al. 2015, Nature 523:240-244
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools insulation)
+reference: compared with a direct run of cooltools 0.7.0, cooler 0.9.3 (images custardpy-3.6.1, hicagent-assets)
+depth_sensitive:
+  draws: 1
+  source: 'library convention for counts of called boundaries (one draw, seed 0, when the compared depths differ: the main reading at equal depth, full depth beside it); Yardimci et al. 2019 Genome Biol 20:57 (match depth before comparing maps); Forcato et al. 2017 Nat Methods 14:679 (TAD-call reproducibility grows with reads for every caller)'

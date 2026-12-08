@@ -1,0 +1,2 @@
+region	region_kind	region_window	n_bins	bin_bp	contact_ends	trans_ends	long_cis_ends	trans_fraction	trans_over_long_cis	trans_per_mb	coverage_per_mb	map_coverage_per_mb
+chr1:10000-22000	interval	midpoint	12	12000	27336	1387	680	0.0507389523	2.039705882	115583.3333	2278000	2148650

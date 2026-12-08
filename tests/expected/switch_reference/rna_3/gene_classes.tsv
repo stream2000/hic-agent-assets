@@ -1,0 +1,16 @@
+chrom	tss	strand	gene_id	bin_start	class	value	E1
+chr1	10	+	g1_0	0	A	6	1
+chr1	1010	+	g1_1	1000	A	4	1
+chr1	3010	+	g1_3	3000	A	5	1
+chr1	5010	+	g1_5	5000	B	1	-1
+chr1	8010	+	g1_8	8000	B	2	-1
+chr2	10	+	g2_0	0	A	6	1
+chr2	1010	+	g2_1	1000	A	4	1
+chr2	3010	+	g2_3	3000	A	5	1
+chr2	5010	+	g2_5	5000	B	1	-1
+chr2	8010	+	g2_8	8000	B	2	-1
+chr3	10	+	g3_0	0	A	6	1
+chr3	1010	+	g3_1	1000	A	4	1
+chr3	3010	+	g3_3	3000	A	5	1
+chr3	5010	+	g3_5	5000	B	1	-1
+chr3	8010	+	g3_8	8000	B	2	-1

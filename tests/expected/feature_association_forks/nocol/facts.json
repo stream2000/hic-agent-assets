@@ -1,0 +1,19 @@
+{
+ "bootstrap_blocks": "chromosomes",
+ "by": [],
+ "keys": [
+  "chrom",
+  "start",
+  "end"
+ ],
+ "not_read": {
+  "baseline_column": "x has no column 'reference_mean' (object_change's values table has it)"
+ },
+ "p_value": "t distribution, n - 2 - n_controls degrees of freedom, objects taken as independent",
+ "permutation": "circular shift of y along each chromosome's objects (whole objects moved)",
+ "permutations": 200,
+ "resampling": "objects with replacement within each line's set (a stratum within itself); residuals recomputed in every resample; percentile interval",
+ "seconds": 0.29,
+ "seed": 0,
+ "share_bins": 5
+}

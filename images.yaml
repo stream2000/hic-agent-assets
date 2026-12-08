@@ -1,0 +1,119 @@
+# Compute images the recipes run in.
+#   source:  where the image comes from.
+#            docker: <registry>/<repo>@sha256:<manifest digest>  a public image (tag: the tag it was resolved from,
+#                    size: download bytes). Docker and Podman pull it; Apptainer converts it to the SIF `local`; the
+#                    registered file (sha256, size) is the Apptainer conversion of it.
+#            url:    the registered SIF of an image the project builds, served for download (checked by its sha256).
+#            oci_url, oci_sha256, oci_size: the downloadable Docker archive, checksum and size in bytes.
+#            oci_image: the sha256 configuration ID of the image stored by Docker and Podman after loading.
+#            build:  the Dockerfile that makes that image, for Docker and Podman (they do not run a SIF): a local build,
+#                    keyed by the digest of its build files, apart from the registered SIF.
+#   local:   the SIF file name under the images root (Apptainer); sha256 and size are those of the registered file.
+#            A job key holds sha256 for every way of running the registered image (the SIF, the pull by the pinned
+#            docker digest, the OCI archive), whatever the engine; only a local build is keyed apart. The ledger records
+#            the digest that ran.
+#   same_results_as: {image: <name>, measures: [...]}  the measures whose outputs this image was shown to give equal in
+#            content to <name> (tables byte-equal, coolers by their content digest, facts apart from timing). With the
+#            runtime setting prefer_light_images on, their jobs run in this image instead of <name> (keyed by this
+#            image's own sha256); `hic export` replay may run their recorded <name> jobs here. Off, every job runs in
+#            the image its measure names. `compare` is the runtime's compare step (compare.py, a recipe of no measure).
+custardpy-3.6.1:
+  source: {docker: docker.io/rnakato/custardpy@sha256:67ad649ddc53a47d27addbb3ca2e4709cb5751a3437fcc816578d8f65fb35a32, tag: '3.6.1', size: 27573629608}
+  local: custardpy.3.6.1.sif
+  sha256: f9e185232a4a23716b1c5ac163d9de7af7200433ce89fe61c3362b0975614473
+  size: 20748713984
+  python: /opt/micromamba/bin/python
+  contains: cooler 0.9.3, cooltools 0.7.0, numpy 1.26.4, pandas 2.2.1, scipy 1.11.4, statsmodels, scikit-learn, pyarrow
+custardpy-slim-3.6.1:
+  # The programs and libraries of custardpy-3.6.1 the measures below call, copied from it (images/
+  # custardpy-slim-3.6.1.Dockerfile). Evidence (12-08): paired reference runs of every case row and script in both images
+  # gave byte-identical outputs for 64 measures and compare; for compartment_baseline, compartment_split_half, hic_to_cool,
+  # map_draw, map_halves, reference_boundaries and replicate_reproducibility the tables are byte-identical and the coolers
+  # equal by their content digest (their files differ in HDF5 metadata only; the ReplicateQC log in its timestamps), and
+  # a 25 kb hic_to_cool of a real 0.98 GB .hic gave the content digest of the conversion made in custardpy-3.6.1.
+  # loop_calls is not listed: its CUDA HiCCUPS route needs nvcc, which this image leaves out.
+  same_results_as:
+    image: custardpy-3.6.1
+    measures: [
+      ab_contact_ratio, anchor_motif_orientation, anchor_overlap, anchor_set_partners, arrowhead_domains,
+      boundary_clustering, boundary_consensus_retention, boundary_count_change, boundary_insulation_change,
+      boundary_per_boundary_change, boundary_retention, chromosome_pair_enrichment, cis_trans_probability,
+      class_contact_change, common_mask, compare, compartment_baseline, compartment_edge_proximity,
+      compartment_eigenvector, compartment_profiles, compartment_quartile_classes, compartment_segments,
+      compartment_split_half, compartment_strength, compartment_track_mean, contact_correlation_map,
+      contact_map, contact_map_ratio, decay_curve, decay_ratio, decay_slope, distal_local_ratio,
+      domain_rescaled_pileup, domain_strength, drf, e1_concordance, expression_by_compartment,
+      expression_change_by_compartment_switch, feature_association, genes_near_boundaries, hic_to_cool,
+      insulation_profile, insulation_track, insulation_track_correlation, insulation_variance,
+      interval_class_contacts, interval_class_overlap, interval_mark_change, library_batches,
+      loop_anchor_pair_contacts, loop_recovery, loop_retention, loop_strength, map_depth, map_draw, map_halves,
+      map_weights, multiscale_insulation, object_change, oci_feature_association, open_chromatin_index,
+      pseudobulk_expression, reference_boundaries, reference_loops, region_contact_counts,
+      region_pair_contacts, replicate_reproducibility, signal_by_class, site_pair_contacts,
+      site_stripe_profile, site_track_profile, virtual_4c_profile
+    ]
+  source:
+    url: https://hicagent.japaneast.cloudapp.azure.com/images/custardpy-slim-3.6.1.sif
+    oci_url: https://hicagent.japaneast.cloudapp.azure.com/images/custardpy-slim-3.6.1.oci.tar.gz
+    oci_sha256: c6417a57278caacd6dc70d98b82807634bebf878b19a30e92422c5f5b23513d1
+    oci_image: sha256:0d97fb0bf1a5c925b279b9e4ca517c40b470cc79fdb329dcbd22560131ff514a
+    oci_size: 1508298671
+    build: images/custardpy-slim-3.6.1.Dockerfile
+  local: custardpy-slim-3.6.1.sif
+  sha256: a44bb83fc1f0e1c522e94ea2e1cc725d7cc8be5b7342a154b1620ad32658c39b
+  size: 1420279808
+  python: /opt/micromamba/bin/python
+  contains: Python 3.10.13, cooler 0.9.3, cooltools 0.7.0, NumPy 1.26.4, pandas 2.2.1, SciPy 1.11.4, hictk 2.2.0, Juicer Tools 1.22.01, bedtools 2.31.0, R 4.5.2 with edgeR 4.8.2, ReplicateQC 0.0.1
+hicagent-assets:
+  source:
+    url: https://hicagent.japaneast.cloudapp.azure.com/images/hicagent-assets.sif
+    oci_url: https://hicagent.japaneast.cloudapp.azure.com/images/hicagent-assets.oci.tar.gz
+    oci_sha256: 0ea4d338c1315db4afbdb0a08d414e7f674fcca813713202f461245a37e8bf11
+    oci_image: sha256:03a05b488ff758c34da84344dbb863f385f05494db4e7182b0b32045491720bd
+    oci_size: 1034628235
+    build: images/hicagent-assets.Dockerfile
+  local: hicagent-assets.sif
+  sha256: a4b055fe797b08ffdec5394b0631acdf4e0c505a23af198fb7a7a490247cc484
+  size: 1003769856
+  python: /opt/hicagent-assets/bin/python
+  contains: hicreppy 0.1.0, cooler 0.9.3, cooltools 0.7.0, numpy 1.26.4, pandas 2.3.3, scipy 1.17.1 (the image many reference runs ran in; its environment record is hicagent-assets.sif.json beside it, environment_sha256 7cf3fe1a9361a344d5cb735e7fdb9c5d9d121bddc4c21fe0b78930a363e090a0, the environment file as of assets 973154a8; images/hicagent-assets.environment.yml is that file with comment-only edits)
+hmmlearn-0.2.2:
+  source:
+    url: https://hicagent.japaneast.cloudapp.azure.com/images/hmmlearn-0.2.2.sif
+    oci_url: https://hicagent.japaneast.cloudapp.azure.com/images/hmmlearn-0.2.2.oci.tar.gz
+    oci_sha256: d358a03da2e1fbb7ee35e8dde19fd7899ca6c65f8f3ca7c0b9bff10abdae8675
+    oci_image: sha256:8533bfd48856ae9c5c72a7509d78c1964e2b2b03824ac4268faba4054396039b
+    oci_size: 1473367017
+    build: images/hmmlearn-0.2.2.Dockerfile
+  local: hmmlearn-0.2.2.sif
+  sha256: c39af74fa96153ae26cd1082bfd90c3f097fab57f84f1f20df7aa7f5635ea413
+  size: 1421426688
+  python: /opt/micromamba/envs/python_base/bin/python3.10
+  contains: hmmlearn 0.2.2, numpy 2.2.6, scipy 1.15.2, scikit-learn 1.7.2, pandas 2.3.3, cooler 0.10.4 (the image of the gap-fill subcompartment reference)
+bioconductor-tadcompare-1.20.0:
+  source: {docker: quay.io/biocontainers/bioconductor-tadcompare@sha256:3866bad1d245ef9b68c97e80165a61e92c9e11d4a175da5ad758020104d3dad8, tag: 1.20.0--r45hdfd78af_0, size: 738099199}
+  local: bioconductor-tadcompare-1.20.0.sif
+  sha256: 1b575b32c6bfea174e682029741997cbc98f0e2e8c34ad6cc90b54356deb3c3f
+  size: 649940992
+  python: /usr/local/bin/python
+  contains: R 4.5.2, TADCompare 1.20.0, jsonlite, rhdf5
+bioconductor-diffhic-1.42.0:
+  source: {docker: quay.io/biocontainers/bioconductor-diffhic@sha256:993db3e8e7f8448a3629728d5ca8e53bfdf659436319096a06c99f5b8799c691, size: 597618666}
+  local: bioconductor-diffhic-1.42.0.sif
+  sha256: 3f580a8fe022620e5ca9e5820e7c0a3bc6b5f9567caadb5b898262b5c6e83454
+  size: 511578112
+  interpreter: [Rscript, --vanilla]
+  contains: R with diffHic 1.42.0, csaw 1.44.0, edgeR 4.8.2, rhdf5, jsonlite; no Python
+macs3-3.0.4:
+  source:
+    url: https://hicagent.japaneast.cloudapp.azure.com/images/macs3-3.0.4.sif
+    oci_url: https://hicagent.japaneast.cloudapp.azure.com/images/macs3-3.0.4.oci.tar.gz
+    oci_sha256: 39e89232ddce151cd638f70ba9d987a19c95ce785b31bca0ae3b81a016d0f5f5
+    oci_image: sha256:de754548cd6b1ae8344e5b477c368d683bbb7fab212ab4678dc5e0aa8d2dc439
+    oci_size: 190395121
+    build: images/macs3-3.0.4.Dockerfile
+  local: macs3-3.0.4.sif
+  sha256: 345da103a76121b51fb867cfa476d8c4f08787264b9da4db38f1bb75a3b6f6e1
+  size: 184238080
+  python: /usr/local/bin/python
+  contains: MACS3 3.0.4 (biocontainers macs3:3.0.4--py311hbd8efe9_0; the macs3 command), pyBigWig 0.3.24, pandas 2.3.3, numpy 2.4.2, scipy 1.17.1, Python 3.11 (built by images/macs3-3.0.4.def; images/macs3-3.0.4.Dockerfile is its OCI form)

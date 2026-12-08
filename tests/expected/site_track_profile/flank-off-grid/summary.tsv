@@ -1,0 +1,9 @@
+sample	condition	set	n_sites	n_left_out	n_sites_with_center	center	flank_mean	center_minus_flank	flank_bp
+WT1	WT	A	2	0	2	1	0	1	5000
+WT2	WT	A	2	0	2	1.4	0.2	1.2	5000
+KO1	KO	A	2	0	2	1.2	0.5	0.7	5000
+KO2	KO	A	2	0	2	1.5	0.9	0.6	5000
+WT1	WT	B	2	0	2	0.5	0	0.5	5000
+WT2	WT	B	2	0	2	0.7	0.2	0.5	5000
+KO1	KO	B	2	0	2	1	0.5	0.5	5000
+KO2	KO	B	2	0	2	1.2	0.9	0.3	5000

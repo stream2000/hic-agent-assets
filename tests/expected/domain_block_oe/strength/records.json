@@ -1,0 +1,136 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "n_pairs_inside 4.26e+03; n_pairs_between 4.11e+03; n_domains 6; n_selected_on_read 0; n_selected_unknown 6"
+   ],
+   "differs_by": "",
+   "name": "inside_over_between",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "",
+     0.8630568757862866
+    ]
+   ]
+  },
+  {
+   "base": "inside_over_between",
+   "basis": [
+    ""
+   ],
+   "differs_by": "distance expectation divided out or not",
+   "name": "domain_score",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "",
+     0.3431287918509079
+    ]
+   ]
+  },
+  {
+   "base": "inside_over_between",
+   "basis": [],
+   "differs_by": "chromosome part (the autosomes and X apart)",
+   "name": "inside_over_between rows part=autosomes",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "at": "all",
+   "base": "inside_over_between",
+   "differs_by": "band (the values in by_distance.tsv, column band)",
+   "name": "inside_over_between across band",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,band=0-200kb",
+     0.8630568757862866
+    ],
+    [
+     "job=job,band=200-500kb",
+     ""
+    ],
+    [
+     "job=job,band=500kb-1Mb",
+     ""
+    ],
+    [
+     "job=job,band=1-2Mb",
+     ""
+    ],
+    [
+     "job=job,band=all",
+     0.8630568757862866
+    ]
+   ]
+  },
+  {
+   "at": "all",
+   "base": "inside_over_between",
+   "differs_by": "band (the values in by_distance.tsv, column band)",
+   "name": "between_oe across band",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,band=0-200kb",
+     1.0636853589642514
+    ],
+    [
+     "job=job,band=200-500kb",
+     ""
+    ],
+    [
+     "job=job,band=500kb-1Mb",
+     ""
+    ],
+    [
+     "job=job,band=1-2Mb",
+     ""
+    ],
+    [
+     "job=job,band=all",
+     ""
+    ]
+   ]
+  },
+  {
+   "at": "all",
+   "base": "inside_over_between",
+   "differs_by": "band (the values in by_distance.tsv, column band)",
+   "name": "inside_oe across band",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,band=0-200kb",
+     0.9180209627273017
+    ],
+    [
+     "job=job,band=200-500kb",
+     ""
+    ],
+    [
+     "job=job,band=500kb-1Mb",
+     ""
+    ],
+    [
+     "job=job,band=1-2Mb",
+     ""
+    ],
+    [
+     "job=job,band=all",
+     ""
+    ]
+   ]
+  }
+ ]
+}

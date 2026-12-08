@@ -1,0 +1,28 @@
+{
+ "bin_size": 1000,
+ "cis_share_of_map": 0.9446163870337189,
+ "distance_bands": [
+  [
+   0,
+   5000
+  ],
+  [
+   5000,
+   -1
+  ]
+ ],
+ "map_coverage_per_mb": 2148650.0,
+ "membership": "midpoint",
+ "n_classes": 0,
+ "n_regions": 1,
+ "off_diagonal_from_bins": 1,
+ "on_these_data": [
+  "Whole-map mean coverage is 2.149e+06 contact ends per Mb across all bins. trans_by_region.tsv gives each region or class coverage over its selected bin spans. For the coverage of a class across the assembly, give its full-assembly BED to classes."
+ ],
+ "region_windows": [
+  "midpoint"
+ ],
+ "regions_without_bins": [],
+ "seconds": 0.05,
+ "summary_region": "chr1:10000-22000"
+}

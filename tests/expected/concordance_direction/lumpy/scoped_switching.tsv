@@ -1,0 +1,3 @@
+condition	reference_condition	scope	min_delta	bins	n_A	n_A_to_B	frac_A_to_B	n_B	n_B_to_A	frac_B_to_A	switched_share	direction	direction_block_low	direction_block_high	n_chroms	n_switch_chroms	mean_delta	n_toward_A	n_toward_B
+treat	ctrl	genome		2000	1000	15	0.015	1000	0	0	0.0075	0.0075	0	0.0175	20	3	-0.015	0	15
+treat	ctrl	genome	1	15	15	15	1	0	0		1	1	1	1	3	3	-2	0	15

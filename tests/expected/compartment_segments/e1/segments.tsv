@@ -1,0 +1,10 @@
+chrom	start	end	class	bins	bounded_left	bounded_right	used	why_not
+chr1	0	2000	B	2	False	True	False	fewer than 5 bins; not bounded by the other class on both sides
+chr1	2000	9000	A	7	True	True	True	
+chr1	9000	15000	B	6	True	False	False	not bounded by the other class on both sides
+chr1	16000	20000	A	4	False	False	False	fewer than 5 bins; not bounded by the other class on both sides
+chr2	0	3000	A	3	False	True	False	fewer than 5 bins; not bounded by the other class on both sides
+chr2	3000	8000	B	5	True	True	True	
+chr2	8000	11000	A	3	True	False	False	fewer than 5 bins; not bounded by the other class on both sides
+chr2	12000	18000	B	6	False	True	False	not bounded by the other class on both sides
+chr2	18000	20000	A	2	True	False	False	fewer than 5 bins; not bounded by the other class on both sides

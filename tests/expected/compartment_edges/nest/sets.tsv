@@ -1,0 +1,4 @@
+set	objects	objects_read	objects_left_out	at_edge	edge_share	edge_null_mean	edge_null_low	edge_null_high	edge_fold	p_edge	distance_median_bp
+a	4	3	1	2	0.666667	0.24	0	0.666667	2.77778	0.470588	0
+b	2	2	0	0	0	0	0	0		1	2000
+all	6	5	1	2	0.4	0.144	0	0.4	2.77778	0.470588	1500

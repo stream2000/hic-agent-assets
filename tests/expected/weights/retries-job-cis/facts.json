@@ -1,0 +1,57 @@
+{
+ "checked": true,
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "nonconverged_chromosomes": [],
+ "recovered": true,
+ "recovery": {
+  "attempts": [
+   {
+    "converged": false,
+    "masked": [],
+    "max_iters": 2,
+    "scope": "genome-wide",
+    "start": "ones",
+    "usable": true
+   },
+   {
+    "converged": false,
+    "masked": [],
+    "max_iters": 1000,
+    "scope": "genome-wide",
+    "start": "ones",
+    "usable": true
+   },
+   {
+    "converged": true,
+    "masked": [],
+    "max_iters": 1000,
+    "scope": "cis-only",
+    "start": "ones",
+    "usable": true
+   }
+  ],
+  "cis_fallback": "genome-wide retries did not converge",
+  "reason": "no positive finite weight in the selected chromosomes",
+  "scope": "cis-only",
+  "settings": {
+   "cis_only": true,
+   "ignore_diags": 0,
+   "mad_max": 0,
+   "max_iters": 1000,
+   "min_nnz": 0,
+   "tol": 1e-300
+  },
+  "stored_nonconverged_chromosomes": [
+   "chr1",
+   "chr2"
+  ],
+  "used": true
+ },
+ "resolution": 1000,
+ "seconds": 0.89,
+ "weight": "weight",
+ "weight_scope": "cis-only"
+}

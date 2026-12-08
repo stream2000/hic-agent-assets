@@ -1,0 +1,51 @@
+name: library_batches
+title: Library composition and library groups (batch hint)
+keywords: [map_quality]
+question: 'How each library is composed (cis share, contacts per distance band), and whether the samples group in a way that hints at a batch.'
+not_for: 'How alike the maps'' contact patterns are: replicate_scc, replicate_reproducibility.'
+says: >-
+  Per sample, how its library is composed: the cis fraction (cis over all raw contacts) and the share of raw cis
+  contacts in each distance band (below 20 kb, 20-100 kb, 100 kb-1 Mb, 1-10 Mb, 10 Mb and more); and, across the
+  samples, library groups formed by those shares. Samples of one condition in different groups are a hint to check
+  the sample sheet for a batch.
+read_first:
+  - 'The groups use a library rule (cuts at least twice the within-group spread and beyond counting noise) with no field source; the shares are the measurement.'
+  - 'A treatment that changes cis fraction or distance shares (cohesin or condensin loss) separates samples too: a split is a hint, not proof of a batch.'
+readings:
+  main: {column: cis_fraction, answers: 'cis over all raw contacts of each library (pairtools stats, Juicer statistics): trans and cis contacts set against each other'}
+  beside:
+    - {column: long_cis_share, answers: 'cis contacts at least long_range_bp apart / cis contacts: how far cis reaches, trans left out'}
+    - {column: long_cis_fraction, of: long_cis_share, differs_by: 'denominator (all contacts or the cis contacts)', answers: 'the same contacts / all contacts (long-range percentage of Juicer and 4DN QC) = cis_fraction x long_cis_share: less trans can raise it while long_cis_share falls'}
+  across:
+    - {table: far_cis, column: long_cis_share, of: long_cis_share, by: min_bp, param: long_range_bp, answers: 'from each lower limit'}
+    - {table: far_cis, column: long_cis_fraction, of: long_cis_fraction, by: min_bp, param: long_range_bp, answers: 'from each lower limit'}
+per: group
+recipe: library_batches.py
+image: custardpy-3.6.1
+inputs: {maps: 'every sample to check (samples=...), bound at the band resolution; group = condition'}
+outputs:
+  samples: {file: samples.tsv, columns: {library_group: 'L1, L2, ... (empty when there are no clean groups)', cis_fraction: cis / all raw contacts, cis_share_<band>: share of the raw cis contacts in the band, long_cis_share: 'cis at bin-start distance >= long_range_bp / cis', long_cis_fraction: the same / all contacts}}
+  far_cis: {file: far_cis.tsv, columns: {min_bp: 'each edge and long_range_bp', long_cis_share: as samples, long_cis_fraction: as samples, contacts: 'cis at >= min_bp'}}
+  sample_features: {file: sample_features.tsv, columns: {value: the share, numerator: contacts in it, denominator: contacts it is a share of}}
+  groups: {file: groups.tsv, columns: {groups: the cut, max_within: largest distance inside a group, min_across: smallest distance across groups, max_replicate: largest distance between two samples of one condition, conditions_in_several_groups: conditions whose samples fall in more than one group}}
+  group_features: {file: group_features.tsv}
+summary: {table: samples, columns: [cis_fraction, cis_share_lt_20kb, cis_share_20kb_100kb, cis_share_100kb_1mb, cis_share_1mb_10mb, cis_share_ge_10mb, long_cis_share, long_cis_fraction, library_group]}
+cost: {cores: 1, minutes_per_sample_100kb: 1}
+parameters:
+  resolution: {default: 10000, type: int, level: convention, source: 'the layer the distance bands are read at (bin-start distances; a bin wider than the first edge would blur it). cis_fraction always reads the coarsest layer of the same file (the sum is the same at every layer)'}
+  distance_edges: {default: [20000, 100000, 1000000, 10000000], type: list, level: convention, source: '20 kb (the short-range / ligation-artefact scale of pairtools and 4DN QC), 100 kb, 1 Mb, 10 Mb'}
+  long_range_bp:
+    default: 20000
+    type: int
+    level: convention
+    source: 'Juicer statistics and 4DN pairsqc: long-range cis contacts over 20 kb (bin-start distance here)'
+    decision: 'QC counts long range from 20 kb, far-contact analyses from some Mb; a change between libraries can turn with the limit (up from one, down from another; far_cis.tsv, every edge).'
+  counting_z: {default: 1.96, type: float, level: convention, source: 'library: a cut must exceed 1.96 binomial standard deviations of the share difference (two-sided 95% normal quantile)'}
+  gap_factor: {default: 2.0, type: float, level: convention, source: 'library (no field source): min_across at least 2 x max_within. Information only'}
+limits:
+  - Library groups are made from composition only; a treatment that changes cis fraction or distance shares (cohesin or condensin loss) also separates samples, so a split is a hint, not proof of a batch.
+  - At least three samples are needed for groups, and groups of one sample are not enumerated (at most n/2 groups).
+  - Raw counts from the whole file; chrY, chrM and contigs are in the totals.
+sources:
+  - Abdennur N. et al. 2023, pairtools (cis fraction and distance-band QC statistics)
+  - Leek J.T. et al. 2010, Nat Rev Genet 11:733-739 (batch effects)

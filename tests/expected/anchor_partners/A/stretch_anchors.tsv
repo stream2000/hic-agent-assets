@@ -1,0 +1,121 @@
+mask	stretch	anchor	sample	role	oe
+each	chr3:40000-52000	a1	wt_r1	reference	0.893186324
+each	chr3:40000-52000	a1	wt_r2	reference	0.9278307526
+each	chr3:40000-52000	a1	mut_r1	condition	3.57313501
+each	chr3:40000-52000	a1	mut_r2	condition	3.577594276
+each	chr3:40000-52000	a2	wt_r1	reference	0.9613179022
+each	chr3:40000-52000	a2	wt_r2	reference	0.9111046099
+each	chr3:40000-52000	a2	mut_r1	condition	3.402167784
+each	chr3:40000-52000	a2	mut_r2	condition	3.411126721
+each	chr3:40000-52000	a3	wt_r1	reference	
+each	chr3:40000-52000	a3	wt_r2	reference	
+each	chr3:40000-52000	a3	mut_r1	condition	
+each	chr3:40000-52000	a3	mut_r2	condition	
+each	chr3:86000-94000	a1	wt_r1	reference	0.9046641856
+each	chr3:86000-94000	a1	wt_r2	reference	0.9601484529
+each	chr3:86000-94000	a1	mut_r1	condition	0.9659928953
+each	chr3:86000-94000	a1	mut_r2	condition	1.048318323
+each	chr3:86000-94000	a2	wt_r1	reference	1.004066312
+each	chr3:86000-94000	a2	wt_r2	reference	0.8996113178
+each	chr3:86000-94000	a2	mut_r1	condition	1.117795821
+each	chr3:86000-94000	a2	mut_r2	condition	0.9723885826
+each	chr3:86000-94000	a3	wt_r1	reference	
+each	chr3:86000-94000	a3	wt_r2	reference	
+each	chr3:86000-94000	a3	mut_r1	condition	
+each	chr3:86000-94000	a3	mut_r2	condition	
+each	chr2:104000-110000	a1	wt_r1	reference	0.9604923043
+each	chr2:104000-110000	a1	wt_r2	reference	0.9336121203
+each	chr2:104000-110000	a1	mut_r1	condition	1.077784276
+each	chr2:104000-110000	a1	mut_r2	condition	1.068257926
+each	chr2:104000-110000	a2	wt_r1	reference	
+each	chr2:104000-110000	a2	wt_r2	reference	
+each	chr2:104000-110000	a2	mut_r1	condition	
+each	chr2:104000-110000	a2	mut_r2	condition	
+each	chr2:104000-110000	a3	wt_r1	reference	0.9258680013
+each	chr2:104000-110000	a3	wt_r2	reference	0.9236427467
+each	chr2:104000-110000	a3	mut_r1	condition	1.158273108
+each	chr2:104000-110000	a3	mut_r2	condition	0.9651396795
+each	chr1:80000-84000	a1	wt_r1	reference	
+each	chr1:80000-84000	a1	wt_r2	reference	
+each	chr1:80000-84000	a1	mut_r1	condition	
+each	chr1:80000-84000	a1	mut_r2	condition	
+each	chr1:80000-84000	a2	wt_r1	reference	0.9230705262
+each	chr1:80000-84000	a2	wt_r2	reference	0.9252762978
+each	chr1:80000-84000	a2	mut_r1	condition	1.152978528
+each	chr1:80000-84000	a2	mut_r2	condition	0.9701951866
+each	chr1:80000-84000	a3	wt_r1	reference	0.9891829849
+each	chr1:80000-84000	a3	wt_r2	reference	0.9820410887
+each	chr1:80000-84000	a3	mut_r1	condition	0.9909217442
+each	chr1:80000-84000	a3	mut_r2	condition	1.179358113
+each	chr3:18000-20000	a1	wt_r1	reference	0.9390977705
+each	chr3:18000-20000	a1	wt_r2	reference	0.9007255845
+each	chr3:18000-20000	a1	mut_r1	condition	1.03454723
+each	chr3:18000-20000	a1	mut_r2	condition	1.135678183
+each	chr3:18000-20000	a2	wt_r1	reference	0.9258680013
+each	chr3:18000-20000	a2	wt_r2	reference	0.902745852
+each	chr3:18000-20000	a2	mut_r1	condition	1.145818558
+each	chr3:18000-20000	a2	mut_r2	condition	0.9941352921
+each	chr3:18000-20000	a3	wt_r1	reference	
+each	chr3:18000-20000	a3	wt_r2	reference	
+each	chr3:18000-20000	a3	mut_r1	condition	
+each	chr3:18000-20000	a3	mut_r2	condition	
+common	chr3:40000-52000	a1	wt_r1	reference	0.893186324
+common	chr3:40000-52000	a1	wt_r2	reference	0.9278307526
+common	chr3:40000-52000	a1	mut_r1	condition	3.57313501
+common	chr3:40000-52000	a1	mut_r2	condition	3.577594276
+common	chr3:40000-52000	a2	wt_r1	reference	0.9613179022
+common	chr3:40000-52000	a2	wt_r2	reference	0.9111046099
+common	chr3:40000-52000	a2	mut_r1	condition	3.402167784
+common	chr3:40000-52000	a2	mut_r2	condition	3.411126721
+common	chr3:40000-52000	a3	wt_r1	reference	
+common	chr3:40000-52000	a3	wt_r2	reference	
+common	chr3:40000-52000	a3	mut_r1	condition	
+common	chr3:40000-52000	a3	mut_r2	condition	
+common	chr3:86000-94000	a1	wt_r1	reference	0.9046641856
+common	chr3:86000-94000	a1	wt_r2	reference	0.9601484529
+common	chr3:86000-94000	a1	mut_r1	condition	0.9659928953
+common	chr3:86000-94000	a1	mut_r2	condition	1.048318323
+common	chr3:86000-94000	a2	wt_r1	reference	1.004066312
+common	chr3:86000-94000	a2	wt_r2	reference	0.8996113178
+common	chr3:86000-94000	a2	mut_r1	condition	1.117795821
+common	chr3:86000-94000	a2	mut_r2	condition	0.9723885826
+common	chr3:86000-94000	a3	wt_r1	reference	
+common	chr3:86000-94000	a3	wt_r2	reference	
+common	chr3:86000-94000	a3	mut_r1	condition	
+common	chr3:86000-94000	a3	mut_r2	condition	
+common	chr2:104000-110000	a1	wt_r1	reference	0.9604923043
+common	chr2:104000-110000	a1	wt_r2	reference	0.9336121203
+common	chr2:104000-110000	a1	mut_r1	condition	1.077784276
+common	chr2:104000-110000	a1	mut_r2	condition	1.068257926
+common	chr2:104000-110000	a2	wt_r1	reference	
+common	chr2:104000-110000	a2	wt_r2	reference	
+common	chr2:104000-110000	a2	mut_r1	condition	
+common	chr2:104000-110000	a2	mut_r2	condition	
+common	chr2:104000-110000	a3	wt_r1	reference	0.9258680013
+common	chr2:104000-110000	a3	wt_r2	reference	0.9236427467
+common	chr2:104000-110000	a3	mut_r1	condition	1.158273108
+common	chr2:104000-110000	a3	mut_r2	condition	0.9651396795
+common	chr1:80000-84000	a1	wt_r1	reference	
+common	chr1:80000-84000	a1	wt_r2	reference	
+common	chr1:80000-84000	a1	mut_r1	condition	
+common	chr1:80000-84000	a1	mut_r2	condition	
+common	chr1:80000-84000	a2	wt_r1	reference	0.9230705262
+common	chr1:80000-84000	a2	wt_r2	reference	0.9252762978
+common	chr1:80000-84000	a2	mut_r1	condition	1.152978528
+common	chr1:80000-84000	a2	mut_r2	condition	0.9701951866
+common	chr1:80000-84000	a3	wt_r1	reference	0.9891829849
+common	chr1:80000-84000	a3	wt_r2	reference	0.9820410887
+common	chr1:80000-84000	a3	mut_r1	condition	0.9909217442
+common	chr1:80000-84000	a3	mut_r2	condition	1.179358113
+common	chr3:18000-20000	a1	wt_r1	reference	0.9390977705
+common	chr3:18000-20000	a1	wt_r2	reference	0.9007255845
+common	chr3:18000-20000	a1	mut_r1	condition	1.03454723
+common	chr3:18000-20000	a1	mut_r2	condition	1.135678183
+common	chr3:18000-20000	a2	wt_r1	reference	0.9258680013
+common	chr3:18000-20000	a2	wt_r2	reference	0.902745852
+common	chr3:18000-20000	a2	mut_r1	condition	1.145818558
+common	chr3:18000-20000	a2	mut_r2	condition	0.9941352921
+common	chr3:18000-20000	a3	wt_r1	reference	
+common	chr3:18000-20000	a3	wt_r2	reference	
+common	chr3:18000-20000	a3	mut_r1	condition	
+common	chr3:18000-20000	a3	mut_r2	condition	

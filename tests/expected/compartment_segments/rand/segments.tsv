@@ -1,0 +1,76 @@
+chrom	start	end	class	bins	bounded_left	bounded_right	used	why_not
+chr3	0	13000	A	13	False	True	False	not bounded by the other class on both sides
+chr3	13000	14000	B	1	True	True	False	fewer than 5 bins
+chr3	14000	15000	A	1	True	True	False	fewer than 5 bins
+chr3	15000	20000	B	5	True	False	False	not bounded by the other class on both sides
+chr3	21000	24000	B	3	False	True	False	fewer than 5 bins; not bounded by the other class on both sides
+chr3	24000	25000	A	1	True	True	False	fewer than 5 bins
+chr3	25000	26000	B	1	True	True	False	fewer than 5 bins
+chr3	26000	40000	A	14	True	True	True	
+chr3	40000	50000	B	10	True	True	True	
+chr3	50000	51000	A	1	True	True	False	fewer than 5 bins
+chr3	51000	53000	B	2	True	True	False	fewer than 5 bins
+chr3	53000	63000	A	10	True	True	True	
+chr3	63000	64000	B	1	True	True	False	fewer than 5 bins
+chr3	64000	65000	A	1	True	True	False	fewer than 5 bins
+chr3	65000	76000	B	11	True	True	True	
+chr3	76000	88000	A	12	True	True	True	
+chr3	88000	89000	B	1	True	True	False	fewer than 5 bins
+chr3	89000	90000	A	1	True	True	False	fewer than 5 bins
+chr3	90000	100000	B	10	True	False	False	not bounded by the other class on both sides
+chr3	101000	104000	A	3	False	False	False	fewer than 5 bins; not bounded by the other class on both sides
+chr3	105000	115000	A	10	False	True	False	not bounded by the other class on both sides
+chr3	115000	126000	B	11	True	True	True	
+chr3	126000	127000	A	1	True	True	False	fewer than 5 bins
+chr3	127000	128000	B	1	True	True	False	fewer than 5 bins
+chr3	128000	139000	A	11	True	True	True	
+chr3	139000	150000	B	11	True	True	True	
+chr3	150000	151000	A	1	True	True	False	fewer than 5 bins
+chr3	151000	152000	B	1	True	True	False	fewer than 5 bins
+chr3	152000	162000	A	10	True	True	True	
+chr3	162000	163000	B	1	True	True	False	fewer than 5 bins
+chr3	163000	165000	A	2	True	True	False	fewer than 5 bins
+chr3	165000	166000	B	1	True	False	False	fewer than 5 bins; not bounded by the other class on both sides
+chr3	167000	177000	B	10	False	True	False	not bounded by the other class on both sides
+chr3	177000	186000	A	9	True	False	False	not bounded by the other class on both sides
+chr3	187000	188000	A	1	False	True	False	fewer than 5 bins; not bounded by the other class on both sides
+chr3	188000	200000	B	12	True	True	True	
+chr3	200000	202000	A	2	True	False	False	fewer than 5 bins; not bounded by the other class on both sides
+chr3	203000	214000	A	11	False	True	False	not bounded by the other class on both sides
+chr3	214000	215000	B	1	True	True	False	fewer than 5 bins
+chr3	215000	216000	A	1	True	True	False	fewer than 5 bins
+chr3	216000	225000	B	9	True	False	False	not bounded by the other class on both sides
+chr3	226000	239000	A	13	False	True	False	not bounded by the other class on both sides
+chr3	239000	241000	B	2	True	True	False	fewer than 5 bins
+chr3	241000	242000	A	1	True	True	False	fewer than 5 bins
+chr3	242000	250000	B	8	True	False	False	not bounded by the other class on both sides
+chr3	251000	253000	B	2	False	True	False	fewer than 5 bins; not bounded by the other class on both sides
+chr3	253000	258000	A	5	True	False	False	not bounded by the other class on both sides
+chr3	259000	264000	A	5	False	True	False	not bounded by the other class on both sides
+chr3	264000	266000	B	2	True	True	False	fewer than 5 bins
+chr3	266000	267000	A	1	True	True	False	fewer than 5 bins
+chr3	267000	276000	B	9	True	True	True	
+chr3	276000	280000	A	4	True	False	False	fewer than 5 bins; not bounded by the other class on both sides
+chr3	281000	291000	A	10	False	True	False	not bounded by the other class on both sides
+chr3	291000	301000	B	10	True	True	True	
+chr3	301000	303000	A	2	True	True	False	fewer than 5 bins
+chr3	303000	304000	B	1	True	False	False	fewer than 5 bins; not bounded by the other class on both sides
+chr3	305000	314000	A	9	False	True	False	not bounded by the other class on both sides
+chr3	314000	320000	B	6	True	False	False	not bounded by the other class on both sides
+chr3	321000	324000	B	3	False	True	False	fewer than 5 bins; not bounded by the other class on both sides
+chr3	324000	325000	A	1	True	True	False	fewer than 5 bins
+chr3	325000	327000	B	2	True	True	False	fewer than 5 bins
+chr3	327000	328000	A	1	True	False	False	fewer than 5 bins; not bounded by the other class on both sides
+chr3	329000	337000	A	8	False	True	False	not bounded by the other class on both sides
+chr3	337000	338000	B	1	True	True	False	fewer than 5 bins
+chr3	338000	340000	A	2	True	True	False	fewer than 5 bins
+chr3	340000	352000	B	12	True	True	True	
+chr3	352000	353000	A	1	True	True	False	fewer than 5 bins
+chr3	353000	354000	B	1	True	True	False	fewer than 5 bins
+chr3	354000	365000	A	11	True	True	True	
+chr3	365000	375000	B	10	True	True	True	
+chr3	375000	376000	A	1	True	True	False	fewer than 5 bins
+chr3	376000	379000	B	3	True	True	False	fewer than 5 bins
+chr3	379000	380000	A	1	True	False	False	fewer than 5 bins; not bounded by the other class on both sides
+chr3	381000	391000	A	10	False	True	False	not bounded by the other class on both sides
+chr3	391000	400000	B	9	True	False	False	not bounded by the other class on both sides

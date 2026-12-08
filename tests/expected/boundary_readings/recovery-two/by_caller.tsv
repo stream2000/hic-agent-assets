@@ -1,0 +1,7 @@
+calling_sample	sample	condition	n_calls	n_positions	median_depth	mean_depth	median_local_depth	median_flank_level	n_selected_high	n_selected_low	n_selected_on_read	n_selected_unknown	selected_on_read_mixed
+Ra	Rb	R	5	5	0.8	0.66	0.8	0	0	0	0	0	0
+Ra	B1	B	5	5	0.45	0.49	0.45	0	0	0	0	0	0
+Ra	B2	B	5	5	0.45	0.49	0.45	0	0	0	0	0	0
+Rb	Ra	R	4	4	0.8	0.8	0.8	0	0	0	0	0	0
+Rb	B1	B	4	4	0.625	0.5875	0.625	0	0	0	0	0	0
+Rb	B2	B	4	4	0.625	0.5875	0.625	0	0	0	0	0	0

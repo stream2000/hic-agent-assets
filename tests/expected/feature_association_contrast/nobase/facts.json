@@ -1,0 +1,15 @@
+{
+ "by": [],
+ "keys": [
+  "chrom",
+  "start",
+  "end"
+ ],
+ "not_read": {
+  "baseline_column": "x has no column 'reference_mean' (object_change's values table has it)"
+ },
+ "other_scale": "log2_ratio",
+ "p_value": "t distribution, n - 2 - n_controls degrees of freedom, objects taken as independent",
+ "resampling": "objects with replacement within each line's set (a stratum within itself); residuals recomputed in every resample; percentile interval",
+ "seconds": 0.03
+}

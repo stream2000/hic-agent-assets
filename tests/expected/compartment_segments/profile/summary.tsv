@@ -1,0 +1,9 @@
+sample	condition	set	n_sites	n_left_out	n_sites_with_center	center	flank_mean	center_minus_flank	flank_bp	center_bp_weighted	flank_mean_bp_weighted
+WT1	WT	A_centre	6	0	6	1	1	0	2000	1	1
+WT2	WT	A_centre	6	0	6	1	1	0	2000	1	1
+KO1	KO	A_centre	6	0	6	1	1	0	2000	1	1
+KO2	KO	A_centre	6	0	6	1	1	0	2000	1	1
+WT1	WT	A_edge	12	0	12	1	0.5833333333	0.4166666667	2000	1	0.5769230769
+WT2	WT	A_edge	12	0	12	1	0.5833333333	0.4166666667	2000	1	0.5769230769
+KO1	KO	A_edge	12	0	12	1.5	0.5833333333	0.9166666667	2000	1.5	0.5769230769
+KO2	KO	A_edge	12	0	12	1.5	0.5833333333	0.9166666667	2000	1.5	0.5769230769

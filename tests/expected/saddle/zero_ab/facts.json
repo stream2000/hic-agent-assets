@@ -1,0 +1,54 @@
+{
+ "bin_size": 1000,
+ "chromosome_parts": {
+  "autosomes": [
+   "chr1",
+   "chr2"
+  ]
+ },
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "classes": "sign",
+ "decade_bands": [
+  [
+   0,
+   1000000
+  ],
+  [
+   1000000,
+   10000000
+  ],
+  [
+   10000000,
+   -1
+  ]
+ ],
+ "distance_bands": [
+  [
+   0,
+   -1
+  ]
+ ],
+ "grouping": "file",
+ "grouping_from": "a given file",
+ "ignore_diags": 2,
+ "min_diag": 2,
+ "n_regions": 2,
+ "qrange": [
+  0,
+  1
+ ],
+ "regions_with_undefined_ratios": [
+  {
+   "high_bp": -1,
+   "low_bp": 0,
+   "region": "chr1"
+  }
+ ],
+ "regions_without_track": [],
+ "seconds": 0.11,
+ "tool": "cooltools 0.7.0 saddle (expected_cis balanced.avg per region, ignore_diags 2; one balanced-matrix read per region), digitize over the view for the genome row and over each region alone for its own row, saddle per region summed (min_diag 2; sums by bincount), outer groups dropped; strength = saddle_strength at k=1",
+ "track_bins_with_value": 36
+}

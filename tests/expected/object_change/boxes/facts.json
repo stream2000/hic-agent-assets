@@ -1,0 +1,57 @@
+{
+ "choices": {
+  "selected_on": {
+   "chosen": {
+    "unknown": 3
+   },
+   "means": "it is not known on which maps these objects were selected (no selected_on column, or unknown in it): give selected_on= (the labels of the maps they were called or chosen on, ;-joined, :low for chosen low, the component maps of a pooled map; none for a set chosen on no map read here)",
+   "of": 3,
+   "unit": "objects",
+   "value": "auto"
+  }
+ },
+ "chromosomes": [
+  "chr1",
+  "chr2"
+ ],
+ "conditions": [
+  "KO"
+ ],
+ "key": [
+  "chrom",
+  "start",
+  "end"
+ ],
+ "libraries": [
+  {
+   "condition": "WT",
+   "lib_size": 259873.0,
+   "library": "WT_u1",
+   "stratum": "",
+   "unit": "u1"
+  },
+  {
+   "condition": "KO",
+   "lib_size": 232617.0,
+   "library": "KO_u1",
+   "stratum": "",
+   "unit": "u1"
+  }
+ ],
+ "mode": "objects",
+ "n_objects": 3,
+ "objects": "<root>/data/object_change/domains.bed",
+ "on_these_data": [
+  "KO against WT: no count test (it needs two units in each condition); counting noise only, 1 unit(s) against 1: variation between units is not measured; the objects' summed counts, condition over reference, against the libraries: +1.2%."
+ ],
+ "reference_condition": "WT",
+ "resolution": 1000,
+ "seconds": 0.22,
+ "selected_on_from": "unknown",
+ "selected_on_read": {
+  "KO_u1": "none of 3 objects",
+  "WT_u1": "none of 3 objects"
+ },
+ "stratum_field": "none",
+ "test": "none"
+}

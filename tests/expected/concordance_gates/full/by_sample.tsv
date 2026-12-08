@@ -1,0 +1,8 @@
+sample	group	n_compared	same_unit_only	n_other_stratum	mean_r_to_reference	mean_switched_to_reference	direction_to_reference	kappa_to_reference	r_to_reference_min	within_unit	r_within_unit	own_control	r_to_own_control	switched_to_own_control	kappa_to_own_control	direction_to_own_control	split_pairs	split_pairs_at_chance	split_pairs_no_call	split_same_way_share	split_chance_share	split_over_chance	heldout_strength	heldout_low	heldout_high	own_segregation
+c1N	ctrl	1	False		0.9881276074	0	0	1	0.9881276074	c1N vs c1D: r 0.988 (per chromosome, median 0.988)	0.9876807468															follows the reference
+c1D	ctrl	1	False		0.9872884429	0	0	1	0.9872884429	c1D vs c1N: r 0.988 (per chromosome, median 0.988)	0.9876807468															follows the reference
+c2	ctrl	2	False		0.9877080251	0	0	1	0.9872884429																	follows the reference
+t1	treat	3	False		0.5850946672	0.2	0.01777777778	0.5999288762	0.5826972421								3	0	0	0.2	0.04019815537	4.975352679				follows the reference
+t2	treat	2	False		0.5886275993	0.2	0.01777777778	0.5999288762	0.5866465303								2	0	0	0.2	0.04019815537	4.975352679				follows the reference
+n1	noisy	3	False		0.9878740151	0	0	1	0.9875096517								3	3	0	0	0.001817590816	0				follows the reference
+l1	late	3	False		0.01785303835	0.5011111111	0.02777777778	-0.001599005064	0.01304742223								3	0	0	0	0					unlike the reference

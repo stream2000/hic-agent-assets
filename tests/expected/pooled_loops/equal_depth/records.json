@@ -1,0 +1,63 @@
+{
+ "gates": [
+  {
+   "items": [
+    ""
+   ],
+   "kind": "validity",
+   "n": 1,
+   "object": "samples",
+   "of": 1
+  }
+ ],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "n_loops",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "caller=cooltools dots",
+     3.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "loop_length_median_bp",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "caller=cooltools dots",
+     300000.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "loop_length_q90_bp",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "caller=cooltools dots",
+     340000.0
+    ]
+   ]
+  }
+ ]
+}

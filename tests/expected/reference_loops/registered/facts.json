@@ -1,0 +1,31 @@
+{
+ "anchor_widths_bp": [
+  10000
+ ],
+ "calls_per_set": {
+  "HiCCUPS list": 2
+ },
+ "choices": {
+  "match_tolerance_bp": {
+   "chosen": {
+    "sum of anchor widths (anchors 10,000 bp; tolerance 20,000 bp)": 1
+   },
+   "means": "sum of the anchor widths: both ends of the left anchors within the sum of the two left-anchor widths, both ends of the right anchors within the sum of the two right-anchor widths (5 kb against 5 kb: 10 kb, Juicer CompareLists' default; 25 kb against 25 kb: 50 kb); give match_tolerance_bp=<bp> for one tolerance at all four ends",
+   "of": 1,
+   "unit": "loop lists",
+   "value": "auto"
+  }
+ },
+ "made_from": "the union of 1 call lists (HiCCUPS list)",
+ "match": {
+  "rule": "sum of the anchor widths: both ends of the left anchors within the sum of the two left-anchor widths, both ends of the right anchors within the sum of the two right-anchor widths (5 kb against 5 kb: 10 kb, Juicer CompareLists' default; 25 kb against 25 kb: 50 kb)",
+  "tolerance_bp": null
+ },
+ "n_sets_given": 1,
+ "seconds": 0.05,
+ "set": "union",
+ "set_lines": {
+  "HiCCUPS list": "2 calls (HiCCUPS list; selected on unknown), 2 of the set's 2 loops matched by its calls alone"
+ },
+ "united": "seed rule: the finest loop first (smallest sum of anchor widths, then the one more sets called, then by coordinate) takes the not yet taken loops matching it; the seed's coordinates written"
+}

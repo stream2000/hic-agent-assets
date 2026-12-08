@@ -1,0 +1,12 @@
+{
+ "bootstrap_blocks": "chromosomes",
+ "genes": 15,
+ "genes_naming_no_value_row": 0,
+ "genes_naming_several_value_rows": 0,
+ "genes_on_other_chromosomes": 5,
+ "genes_with_value": 15,
+ "permutation": "circular shift of the class track along each chromosome (bins rotated, genes fixed)",
+ "permutations": 29,
+ "seconds": 0.08,
+ "seed": 0
+}

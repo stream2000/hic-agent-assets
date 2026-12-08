@@ -1,0 +1,44 @@
+{
+ "bin_size": 10000,
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "depth": {
+  "A": 965683.0,
+  "A2": 965683.0,
+  "B": 1048242.0
+ },
+ "pairs": [
+  [
+   "A",
+   "A2"
+  ],
+  [
+   "A",
+   "B"
+  ],
+  [
+   "A2",
+   "B"
+  ]
+ ],
+ "parameters_file": {
+  "GenomeDISCO|norm": "sqrtvc",
+  "GenomeDISCO|removeDiag": "yes",
+  "GenomeDISCO|scoresByStep": "no",
+  "GenomeDISCO|subsampling": "lowest",
+  "GenomeDISCO|tmax": 3,
+  "GenomeDISCO|tmin": 3,
+  "GenomeDISCO|transition": "yes",
+  "HiC-Spector|n": 20,
+  "HiCRep|h": 5,
+  "HiCRep|maxdist": 5000000,
+  "QuASAR|rebinning": "resolution",
+  "SGE|text": "\"-l h_vmem=3G\"",
+  "slurm|text": "\"--mem 3G\""
+ },
+ "processes": 2,
+ "seconds": 62.95,
+ "tool": "3DChromatin_ReplicateQC (CustardPy 3.6.1 image, env ReplicateQC: GenomeDISCO, HiC-Spector, hifive 1.5.6 QuASAR) preprocess / qc / concordance / summary"
+}

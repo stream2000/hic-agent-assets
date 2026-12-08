@@ -1,0 +1,3 @@
+sample	condition	n_pairs	n_eligible	site_bin_share	center_oe	center_oe_median	chroms_left_out	center_over_donut	center_over_donut_why_empty	scaled_contacts	balanced_cis_total	center_oe_shifted_control	center_oe_over_shifted_control	n_control_windows	n_control_eligible
+A	a	28	28	0.0625	1.061490809	1.001823974			the window (flank 3,000 bp) is narrower than the donut (7 bins a side)	7193.964808	162155.4712	1.019624919	1.041060089	56	39
+B	b	28	28	0.0625	0.9846296877	0.9542917907			the window (flank 3,000 bp) is narrower than the donut (7 bins a side)	6451.74704	159639.4444	1.0601589	0.9287567058	56	39

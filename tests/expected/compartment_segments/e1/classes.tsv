@@ -1,0 +1,3 @@
+class	runs	segments	bins_in_runs	bins_in_segments	share_bins_in_segments	median_length_bp	short	unbounded
+A	5	1	19	7	0.368421	7000	4	4
+B	4	1	19	5	0.263158	5000	1	3

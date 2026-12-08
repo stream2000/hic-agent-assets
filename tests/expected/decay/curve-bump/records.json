@@ -1,0 +1,37 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "ps_max_counts: raw; ps_max_prominence_over_noise 178; ps_max_noise 0.00244; ps_max_cis_over_trans 2.06e+03"
+   ],
+   "differs_by": "",
+   "name": "ps_max_bp",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "ps_max_counts=raw",
+     91597.5142774026
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "deriv_max_below_1mb_prominence_over_noise 125"
+   ],
+   "differs_by": "",
+   "name": "deriv_max_below_1mb_bp",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "ps_max_counts=raw",
+     58888.28773052524
+    ]
+   ]
+  }
+ ]
+}

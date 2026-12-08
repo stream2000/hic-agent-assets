@@ -1,0 +1,71 @@
+{
+ "aggregate": "center_oe = sum of balanced observed / sum of expected over the centre pixels of the eligible loops (Juicer APA, coolpup.py 0.9.5 --expected and 1.1.0 --not_ooe sum before dividing); center_oe_median = median of the per-loop centre O/E",
+ "bin_size": 1000,
+ "center_window": 3,
+ "choices": {
+  "selected_on": {
+   "chosen": {
+    "unknown": 6
+   },
+   "means": "it is not known on which maps these loops were selected (no selected_on column, or unknown in it): give selected_on= (the labels of the maps they were called or chosen on, ;-joined, :low for chosen low, the component maps of a pooled map; none for a set chosen on no map read here)",
+   "of": 6,
+   "unit": "loops",
+   "value": "auto"
+  }
+ },
+ "chromosome_names": "as given",
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "classes": {
+  "far": {
+   "n_eligible": 3,
+   "n_given": 3,
+   "n_measured": 3
+  },
+  "near": {
+   "n_eligible": 3,
+   "n_given": 4,
+   "n_measured": 4
+  }
+ },
+ "common_support": "a loop counts where its centre is finite in every map",
+ "distance_range": "10,000 bp to 40,000 bp",
+ "donut": {
+  "center_over_donut": "empty: the window (flank 3,000 bp) is narrower than the donut (7 bins a side)"
+ },
+ "flank": 3000,
+ "lowest_anchor_coverage": {
+  "chrom": "chr1",
+  "end": 23000,
+  "estimated_from": "balancing weights (a weight is about 1 / coverage): per anchor bin read with a weight on every map, the median weight over the maps over this map's, over the median of that ratio on this map's anchor bins",
+  "line": "lowest anchor coverage: 0.795 of the other maps (B, chr1:22,000-23,000; estimated from the balancing weights; a finite weight says only that the bin took part in balancing)",
+  "map": "B",
+  "start": 22000,
+  "value": 0.7953308314422656
+ },
+ "n_duplicate_coordinates": 7,
+ "n_given": 9,
+ "n_measured": 7,
+ "n_rows_on_unknown_chromosome": 0,
+ "n_rows_read": 16,
+ "near_diagonal_mask": [
+  "ignore_diags not recorded on bins/weight; cooltools default 2"
+ ],
+ "on_these_data": [
+  "where each class sat against every loop of the call, map by map (center_oe 3 x 3; below or above by the chromosome-block interval of the class over every loop): A (every loop 1.4): below every loop (no interval: fewer than 3 chromosomes): far 1.35; above every loop (no interval: fewer than 3 chromosomes): near 1.42; B (every loop 1.08): below every loop (no interval: fewer than 3 chromosomes): far 0.918; above every loop (no interval: fewer than 3 chromosomes): near 1.16. Give it in the answer beside each class's change: a class below every loop in the map before the change was a set of weaker loops before it, one above, of stronger loops. The classes keep one order in every map: far < near."
+ ],
+ "removed_longer_than_max": 0,
+ "removed_not_analysed_chromosome": 0,
+ "removed_shorter_than_min": 1,
+ "removed_trans": 1,
+ "seconds": 1.94,
+ "selected_on_from": "unknown",
+ "selected_on_read": {
+  "A": "none of 6 loops",
+  "B": "none of 6 loops"
+ },
+ "view": "chrom",
+ "window_bins": 7
+}

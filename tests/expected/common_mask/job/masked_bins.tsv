@@ -1,0 +1,4 @@
+chrom	start	end	n_maps_masked	maps_masked
+chr1	2000	3000	1	a
+chr1	3000	4000	2	a,b
+chr2	5000	6000	1	b

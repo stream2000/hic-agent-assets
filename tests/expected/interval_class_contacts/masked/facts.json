@@ -1,0 +1,26 @@
+{
+ "bin_size": 1000,
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "classes": [
+  "X"
+ ],
+ "min_diag": 2,
+ "null_draws": 0,
+ "on_these_data": [
+  "Common mask removes 4 additional bins. Main, matched and shifted readings use the common pixels. The own-pixel columns use this map\u2019s readable bins.",
+  "X core intervals in trans have 38% masked pixels on the read bin set. Use region_pair_contacts(flanked={\"X\": BED}) for core and flanked pairs. Those readings compare each window pair with its expected contact level.",
+  "Centromere-distance matching needs centromere positions from the arms reference or away_from classes.",
+  "cis O/E among bins in no class in the nearest end band: 1.06.",
+  "trans O/E among bins in no class in the nearest end band: 1.17."
+ ],
+ "seconds": 0.35,
+ "tool": "cooltools 0.7.0 expected_cis / expected_trans, saddle O/E definition (class-pair sum over count of finite pixels), numpy",
+ "view": [
+  "chr1",
+  "chr2"
+ ],
+ "weight": "weight"
+}

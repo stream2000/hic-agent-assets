@@ -1,0 +1,5 @@
+condition	unit	value	stratum	samples	unit_basis
+KO	KO1	2		KO1	library (no unit registered)
+KO	KO2	2.5		KO2	library (no unit registered)
+WT	WT1	1		WT1	library (no unit registered)
+WT	WT2	1.2		WT2	library (no unit registered)

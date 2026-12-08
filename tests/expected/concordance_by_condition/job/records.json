@@ -1,0 +1,382 @@
+{
+ "gates": [
+  {
+   "items": [
+    "line1",
+    "line2"
+   ],
+   "kind": "validity",
+   "n": 2,
+   "object": "samples whose E1 shares little with the reference",
+   "of": 6
+  }
+ ],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "switched_mean_sign_all",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,condition=line,large_by_chrom=chr1 86:90,mean_by_chrom=chr1 90:94,reference_condition=normal",
+     0.46
+    ],
+    [
+     "job=job,condition=tumour,mean_by_chrom=chr1 2:7,reference_condition=normal",
+     0.0225
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "switched_consistent",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,condition=line,large_by_chrom=chr1 86:90,mean_by_chrom=chr1 90:94,reference_condition=normal",
+     0.469565
+    ],
+    [
+     "job=job,condition=tumour,mean_by_chrom=chr1 2:7,reference_condition=normal",
+     0.00546448
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "pearson",
+   "other_sign": [],
+   "role": "main",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "median_r",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,against=normal,condition=normal,sample=normal1",
+     0.995398916
+    ],
+    [
+     "job=job,against=tumour,condition=normal,sample=normal1",
+     0.962207219
+    ],
+    [
+     "job=job,against=line,condition=normal,sample=normal1",
+     0.05205254914
+    ],
+    [
+     "job=job,against=normal,condition=normal,sample=normal2",
+     0.995398916
+    ],
+    [
+     "job=job,against=tumour,condition=normal,sample=normal2",
+     0.9621751775
+    ],
+    [
+     "job=job,against=line,condition=normal,sample=normal2",
+     0.05225380482
+    ],
+    [
+     "job=job,against=normal,condition=tumour,sample=tumour1",
+     0.965583182
+    ],
+    [
+     "job=job,against=tumour,condition=tumour,sample=tumour1",
+     0.9282288662
+    ],
+    [
+     "job=job,against=line,condition=tumour,sample=tumour1",
+     0.04631821178
+    ],
+    [
+     "job=job,against=normal,condition=tumour,sample=tumour2",
+     0.9587992145
+    ],
+    [
+     "job=job,against=tumour,condition=tumour,sample=tumour2",
+     0.9282288662
+    ],
+    [
+     "job=job,against=line,condition=tumour,sample=tumour2",
+     0.05452094173
+    ],
+    [
+     "job=job,against=normal,condition=line,sample=line1",
+     0.04738865757
+    ],
+    [
+     "job=job,against=tumour,condition=line,sample=line1",
+     0.04692639154
+    ],
+    [
+     "job=job,against=line,condition=line,sample=line1",
+     ""
+    ],
+    [
+     "job=job,against=normal,condition=line,sample=line2",
+     0.05691769639
+    ],
+    [
+     "job=job,against=tumour,condition=line,sample=line2",
+     0.05391276197
+    ],
+    [
+     "job=job,against=line,condition=line,sample=line2",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "mean_switched_to_reference",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "group=normal,same_unit_only=False,sample=normal1",
+     0.015
+    ],
+    [
+     "group=normal,same_unit_only=False,sample=normal2",
+     0.015
+    ],
+    [
+     "group=tumour,same_unit_only=False,sample=tumour1",
+     0.05
+    ],
+    [
+     "group=tumour,same_unit_only=False,sample=tumour2",
+     0.045
+    ],
+    [
+     "group=line,same_unit_only=False,sample=line1",
+     0.4725
+    ],
+    [
+     "group=line,same_unit_only=False,sample=line2",
+     0.475
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "direction_to_reference",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "group=normal,same_unit_only=False,sample=normal1",
+     -0.01
+    ],
+    [
+     "group=normal,same_unit_only=False,sample=normal2",
+     0.01
+    ],
+    [
+     "group=tumour,same_unit_only=False,sample=tumour1",
+     -0.005
+    ],
+    [
+     "group=tumour,same_unit_only=False,sample=tumour2",
+     -0.0075
+    ],
+    [
+     "group=line,same_unit_only=False,sample=line1",
+     -0.005
+    ],
+    [
+     "group=line,same_unit_only=False,sample=line2",
+     -0.0125
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "p_share",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "n_large_A_to_B",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition=line,large_by_chrom=chr1 86:90,mean_by_chrom=chr1 90:94,reference_condition=normal",
+     86.0
+    ],
+    [
+     "job=job,condition=tumour,mean_by_chrom=chr1 2:7,reference_condition=normal",
+     0.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "switched_mean_sign",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition=line,reference_condition=normal",
+     0.4625
+    ],
+    [
+     "job=job,condition=line,reference_condition=normal",
+     0.5
+    ],
+    [
+     "job=job,condition=line,reference_condition=normal",
+     0.5125
+    ],
+    [
+     "job=job,condition=line,reference_condition=normal",
+     0.4
+    ],
+    [
+     "job=job,condition=line,reference_condition=normal",
+     0.425
+    ],
+    [
+     "job=job,condition=tumour,reference_condition=normal",
+     0.1125
+    ],
+    [
+     "job=job,condition=tumour,reference_condition=normal",
+     0.0
+    ],
+    [
+     "job=job,condition=tumour,reference_condition=normal",
+     0.0
+    ],
+    [
+     "job=job,condition=tumour,reference_condition=normal",
+     0.0
+    ],
+    [
+     "job=job,condition=tumour,reference_condition=normal",
+     0.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "mean_r_to_reference",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "group=normal,same_unit_only=False,sample=normal1",
+     0.995398916
+    ],
+    [
+     "group=normal,same_unit_only=False,sample=normal2",
+     0.995398916
+    ],
+    [
+     "group=tumour,same_unit_only=False,sample=tumour1",
+     0.965583182
+    ],
+    [
+     "group=tumour,same_unit_only=False,sample=tumour2",
+     0.9587992145
+    ],
+    [
+     "group=line,same_unit_only=False,sample=line1",
+     0.04738865757
+    ],
+    [
+     "group=line,same_unit_only=False,sample=line2",
+     0.05691769639
+    ]
+   ]
+  }
+ ]
+}

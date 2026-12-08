@@ -1,0 +1,26 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "added_share",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "condition=e,sample=e",
+     0.02631578947
+    ],
+    [
+     "condition=f,sample=f",
+     0.02631578947
+    ]
+   ]
+  }
+ ]
+}

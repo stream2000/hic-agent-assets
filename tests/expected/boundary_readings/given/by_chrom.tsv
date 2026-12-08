@@ -1,0 +1,5 @@
+sample	chrom	median_depth	median_local_depth
+A1	chr1	0.8	0.8
+A2	chr1	0.8	0.8
+B1	chr1	0.5	1
+B2	chr1	0.5	1

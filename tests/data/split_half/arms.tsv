@@ -1,0 +1,7 @@
+chrom	start	end	name
+chr1	0	12000	chr1_p
+chr1	12000	24000	chr1_q
+chr2	0	12000	chr2_p
+chr2	12000	24000	chr2_q
+chr3	0	12000	chr3_p
+chr3	12000	24000	chr3_q

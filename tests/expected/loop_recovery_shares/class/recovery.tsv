@@ -1,0 +1,61 @@
+feature_id	condition	value	recovery	median_recovery	difference	ranked
+L3_0	kd	2.2	-0.2	0.6	-0.8	True
+L3_1	kd	2.2	-0.2	0.6	-0.8	True
+L3_2	kd	1.8	0.2	0.6	-0.4	True
+L3_3	kd	1.8	0.2	0.6	-0.4	True
+L3_4	kd	1.8	0.2	0.6	-0.4	True
+L3_5	kd	1.8	0.2	0.6	-0.4	True
+L3_6	kd	1.4	0.6	0.6	0	True
+L3_7	kd	1.4	0.6	0.6	0	True
+L3_8	kd	1.4	0.6	0.6	0	True
+L3_9	kd	1.4	0.6	0.6	0	True
+L3_10	kd	1.4	0.6	0.6	0	True
+L3_11	kd	1.4	0.6	0.6	0	True
+L3_12	kd	0.8	1.2	0.6	0.6	True
+L3_13	kd	0.8	1.2	0.6	0.6	True
+L3_14	kd	0.8	1.2	0.6	0.6	True
+L3_15	kd	0.8	1.2	0.6	0.6	True
+L3_16	kd	1.7		0.6		False
+L3_17	kd	1.7		0.6		False
+L3_18	kd	1.7		0.6		False
+L3_19	kd	1.7		0.6		False
+L4_0	kd	2.2	-0.2	0.6	-0.8	True
+L4_1	kd	2.2	-0.2	0.6	-0.8	True
+L4_2	kd	1.8	0.2	0.6	-0.4	True
+L4_3	kd	1.8	0.2	0.6	-0.4	True
+L4_4	kd	1.8	0.2	0.6	-0.4	True
+L4_5	kd	1.8	0.2	0.6	-0.4	True
+L4_6	kd	1.4	0.6	0.6	0	True
+L4_7	kd	1.4	0.6	0.6	0	True
+L4_8	kd	1.4	0.6	0.6	0	True
+L4_9	kd	1.4	0.6	0.6	0	True
+L4_10	kd	1.4	0.6	0.6	0	True
+L4_11	kd	1.4	0.6	0.6	0	True
+L4_12	kd	0.8	1.2	0.6	0.6	True
+L4_13	kd	0.8	1.2	0.6	0.6	True
+L4_14	kd	0.8	1.2	0.6	0.6	True
+L4_15	kd	0.8	1.2	0.6	0.6	True
+L4_16	kd	1.7		0.6		False
+L4_17	kd	1.7		0.6		False
+L4_18	kd	1.7		0.6		False
+L4_19	kd	1.7		0.6		False
+L5_0	kd	2.2	-0.2	0.6	-0.8	True
+L5_1	kd	2.2	-0.2	0.6	-0.8	True
+L5_2	kd	1.8	0.2	0.6	-0.4	True
+L5_3	kd	1.8	0.2	0.6	-0.4	True
+L5_4	kd	1.8	0.2	0.6	-0.4	True
+L5_5	kd	1.8	0.2	0.6	-0.4	True
+L5_6	kd	1.4	0.6	0.6	0	True
+L5_7	kd	1.4	0.6	0.6	0	True
+L5_8	kd	1.4	0.6	0.6	0	True
+L5_9	kd	1.4	0.6	0.6	0	True
+L5_10	kd	1.4	0.6	0.6	0	True
+L5_11	kd	1.4	0.6	0.6	0	True
+L5_12	kd	0.8	1.2	0.6	0.6	True
+L5_13	kd	0.8	1.2	0.6	0.6	True
+L5_14	kd	0.8	1.2	0.6	0.6	True
+L5_15	kd	0.8	1.2	0.6	0.6	True
+L5_16	kd	1.7		0.6		False
+L5_17	kd	1.7		0.6		False
+L5_18	kd	1.7		0.6		False
+L5_19	kd	1.7		0.6		False

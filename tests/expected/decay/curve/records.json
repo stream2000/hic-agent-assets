@@ -1,0 +1,37 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "ps_max_counts: raw"
+   ],
+   "differs_by": "",
+   "name": "ps_max_bp",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "ps_max_balanced_why_empty=no strict interior local maximum of P(s) in the search range,ps_max_counts=raw,ps_max_raw_why_empty=no strict interior local maximum of P(s) in the search range",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "deriv_max_below_1mb_prominence_over_noise 0.0153"
+   ],
+   "differs_by": "",
+   "name": "deriv_max_below_1mb_bp",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "ps_max_balanced_why_empty=no strict interior local maximum of P(s) in the search range,ps_max_counts=raw,ps_max_raw_why_empty=no strict interior local maximum of P(s) in the search range",
+     274622.80373590824
+    ]
+   ]
+  }
+ ]
+}

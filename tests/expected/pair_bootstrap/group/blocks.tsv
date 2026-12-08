@@ -1,0 +1,2 @@
+n_chroms	n_block	block_chroms	mean_oe_within	mean_oe_between	oe_ratio	null_mean_label	p_label	null_mean_selected	p_selected	p_floor	B	seed	min_block_size	max_block_share	selected_by	n	min_n	not_evaluable
+10	3	chr1,chr2,chr3	1.430587782	0.7536763883	1.898145947	1.022460482	0.04761904762	1.461623138	0.04761904762	0.04761904762	20	0	3	0.5	the node of the average-linkage tree of -log2 O/E with the largest ratio of its mean O/E inside to its mean O/E of the pairs with one chromosome inside, among nodes of min_block_size to max_block_share of the chromosomes	10	6	

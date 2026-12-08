@@ -1,0 +1,14 @@
+# Built from the biocontainers image quay.io/biocontainers/macs3:3.0.4--py311hbd8efe9_0 (apptainer pull to macs3-3.0.4.sif),
+# then `apptainer build --fakeroot macs3-3.0.4-bw.sif macs3-3.0.4.def` (apptainer 1.5.5); registered as macs3-3.0.4 in
+# images.yaml. pyBigWig reads bigWig tracks; numpy is held at the version the base image ships.
+Bootstrap: localimage
+From: macs3-3.0.4.sif
+
+%post
+    echo "numpy==2.4.2" > /tmp/constraints.txt
+    python -m pip install --no-cache-dir --only-binary=:all: -c /tmp/constraints.txt pyBigWig==0.3.24 pandas==2.3.3
+    python -c "import pyBigWig, pandas, numpy, MACS3; print('ok', pandas.__version__, numpy.__version__, pyBigWig.numpy)"
+    rm -f /tmp/constraints.txt
+
+%labels
+    contains MACS3 3.0.4 (biocontainers macs3:3.0.4--py311hbd8efe9_0), pyBigWig 0.3.24, pandas 2.3.3, numpy 2.4.2, scipy 1.17.1

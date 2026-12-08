@@ -1,0 +1,74 @@
+name: decay_curve
+title: Contact decay curve P(s) and its derivative
+keywords: [contact_decay]
+question: 'How contact probability falls with distance in each map, P(s) and its slope, and where the slope peaks above its noise (below 1 Mb, the peak reads the size of loops or extruded loops).'
+not_for: 'One slope over a distance range (decay_slope) or the share of contacts per distance band (decay_ratio).'
+says: >-
+  The curve and its local log-log slope use balanced contacts per valid pixel when weights are available.
+  The main P(s) maximum uses raw counts per possible pair. The values table also gives the balanced P(s)
+  maximum and the maximum of the slope, each with its prominence over local scatter.
+read_first:
+  - 'A small prominence relative to the local scatter gives weak evidence for a second diagonal. Read it alongside the balanced maximum, its distance across replicates of similar depth, and the chromosome map. cis over trans near 1 means contacts there are near the mean trans level.'
+  - 'ps_maxima.tsv keeps candidates on pooling steps and beyond the tail start (half the N50). When chromosomes leave the pool near a maximum, the source of the rise is unresolved.'
+per: sample
+recipe: decay_curve.py
+image: custardpy-3.6.1
+inputs: {map: the sample's balanced map}
+outputs:
+  summary: {file: summary.tsv, columns: {ps_max_bp: the P(s) maximum on the selected main count space, ps_max_counts: raw or balanced, ps_max_noise: local scatter of log P(s), ps_max_cis_over_trans: P(s) at that maximum divided by the pooled per-pixel trans mean in the same count space, ps_max_raw_bp: the most prominent maximum on raw counts, ps_max_balanced_bp: the same on balanced contacts, 'ps_max_*_why_empty': why an estimate is empty, deriv_max_bp: the most prominent slope maximum, deriv_max_below_1mb_bp: the same among slope maxima below 1 Mb}}
+  curve: {file: curve.tsv, columns: {distance_bp: weighted mean distance of the log bin, low_bp/high_bp: bin edges, n_valid: valid pixels, balanced_ps: balanced contacts per valid pixel, ps: balanced_ps / its value at normalize_at_bp (= balanced_ps when null)}}
+  derivative: {file: derivative.tsv, columns: {distance_bp: midpoint in log distance, slope: d log P / d log s after smoothing, slope_unsmoothed: the same difference quotient before smoothing}}
+  maxima: {file: maxima.tsv, columns: {peak_bp: parabola vertex in log distance, peak_slope: slope there, observed_bp: the bin, prominence: scipy peak_prominences, noise: local scatter of the unsmoothed slope, prominence_over_noise: prominence divided by local scatter}}
+  ps_curve: {file: ps_curve.tsv, columns: {distance_bp: geometric-bin distance, ps: contacts per valid (balanced) or possible (raw) pair, step_share: share of pairs on chromosomes ending in neighboring bins, counts: balanced or raw}}
+  ps_maxima: {file: ps_maxima.tsv, columns: {past_tail_start: 'the maximum lies past the tail start and is excluded from summary unless peak_range is set', step_share: 'the local share of pairs on chromosomes leaving the pool', noise: local scatter of log P(s)}}
+  cumulative: {file: cumulative.tsv, columns: {separation_bins: diagonal (bin separation), separation_bp: separation_bins x bin size, contacts: raw cis contacts on that diagonal pooled over chromosomes, cumulative_contacts: at that separation or less, cumulative_share: 'share of all cis contacts at that separation or less (cumulative only)'}}
+summary: {table: summary, columns: [ps_max_bp, ps_max_counts, ps_max_prominence_over_noise, ps_max_noise, ps_max_cis_over_trans, ps_max_why_empty, ps_max_balanced_bp, ps_max_balanced_prominence_over_noise, ps_max_balanced_why_empty, ps_max_raw_bp, ps_max_raw_prominence_over_noise, ps_max_raw_why_empty, deriv_max_bp, deriv_max_prominence_over_noise, deriv_max_below_1mb_bp, deriv_max_below_1mb_prominence_over_noise, deriv_below_1mb_why_empty]}
+readings:
+  main: {column: ps_max_bp, why_empty: ps_max_why_empty, basis: [ps_max_counts, ps_max_prominence_over_noise, ps_max_noise, ps_max_cis_over_trans], answers: 'where P(s) on raw counts over possible pairs rises again, as at a mitotic second diagonal. The reading uses balanced counts when only that count space is requested'}
+  also:
+    - {column: deriv_max_below_1mb_bp, why_empty: deriv_below_1mb_why_empty, basis: [deriv_max_below_1mb_prominence_over_noise], answers: 'the size of loops or extruded loops (Gassler et al. 2017), from the most prominent slope maximum below 1 Mb. Compare where replicates put the shoulder and report its prominence over the local scatter'}
+cost: {cores: 2, minutes_per_sample_100kb: 0.91, minutes_range_100kb: [0.17, 1.7]}
+parameters:
+  resolution:
+    default: 10000
+    type: int
+    level: question
+    source: 'cooltools contacts_vs_distance tutorial (1 kb, "could be lowered to 10kb"); 10 log bins per decade are resolved from about 100 kb at 10 kb bins'
+    alternatives: {100000: 'when only a coarse layer exists or the question is about the 1-10 Mb range (for example a mitotic second diagonal); distances below about 1 Mb are then not resolved'}
+  chroms:
+    default: all_nuclear
+    choices: [all, autosomes, autosomes+X, all_nuclear]
+    level: question
+    source: 'every nuclear chromosome (no Y, W, M or unplaced contigs), the chromosomes decay_slope and decay_ratio read; the combined curve weights chromosomes by valid pixels, so the ones left out add little, and a short contig adds a pooling step where it ends. decay_slope and decay_ratio report separate chromosome parts'
+    alternatives: {autosomes: 'when sex chromosomes differ between the samples compared (sex, X inactivation, aneuploidy)', all: 'when Y, W, the mitochondrial genome or the unplaced contigs are part of the question'}
+  weight: {default: weight, type: str, level: convention, source: stored ICE weights (cooler balance), alternatives: {NONE: }}
+  bins_per_decade: {default: 10, type: int, level: locked, source: 'cooltools 0.7.0 logbin_expected bins_per_order_magnitude default'}
+  ignore_diags: {default: null, type: int, level: convention, source: 'the ignore_diags recorded by balancing, or 2 if absent (cooltools expected_cis and cooler balance defaults). An explicit integer takes precedence.'}
+  derivative_smoothing_sigma: {default: 1.3, type: float, level: convention, source: 'cooltools 0.7.0 combine_binned_expected (expected.py:1783–1788) uses robust_gauss_filter with sigma 1.3 log bins, or 0.13 decades at 10 bins per decade', alternatives: {0: 'no smoothing, to see the raw slope steps (noisier maxima)'}}
+  distance_range: {default: null, type: list, level: question, source: 'null = every log bin; [low_bp, high_bp] keeps the curve and slope inside it'}
+  normalize_at_bp: {default: null, type: float, level: question, source: 'null = balanced_ps as measured', alternatives: {100000: 'when curves of different depth are overlaid: divides each by its value at one distance every curve resolves (100 kb is a common anchor)'}}
+  peak_range: {default: null, type: list, level: question, source: 'null uses the supported log bins (P(s) maxima up to the tail start). [low_bp, high_bp] sets the search range. P(s) prominence and noise use the full curve within distance_range.'}
+  ps_counts:
+    default: [balanced, raw]
+    type: list
+    level: question
+    source: 'raw counts per possible pair (Gibcus et al. 2018) and balanced contacts per valid pair (cooltools expected_cis)'
+    decision: 'The P(s) maximum is read on raw counts per possible pair, as in Gibcus et al. 2018 and in the raw-count decay pipeline. Balancing drops low-coverage bins and reweights the rest, which can move or obscure weak rises. Read the balanced maximum in the values table to check a weak one. Set a single count space to request only that geometric-bin reading.'
+    alternatives: {'[balanced]': 'use a balanced-only P(s) maximum', '[raw]': 'compute geometric-bin P(s) and its maxima on raw counts only'}
+  cumulative: {default: false, type: bool, level: question, source: 'off: no cumulative table',
+    alternatives: {true: 'cumulative.tsv: the share of raw cis contacts at each bin separation or less (a cumulative contact-distance distribution), from the stored counts of every diagonal'}}
+  ps_bin_ratio: {default: 1.12, type: float, level: convention, source: 'Gibcus et al. 2018 Methods (geometric distance bins of ratio 1.12)'}
+  ps_min_nvalid: {default: 200, type: float, level: convention, source: 'cooltools 0.7.0 logbin_expected min_nvalid default'}
+  ps_step_share: {default: 0.01, type: float, level: convention, source: 'library: when at least 1% of pooled pairs sit on chromosomes ending near a candidate maximum, the source of the rise is unresolved. Those candidates remain in ps_maxima.tsv and are excluded from the values table. The 1% cutoff is provisional and should be checked on further examples.'}
+  ps_noise_window: {default: 15, type: int, level: convention, source: 'library: estimate scatter of log P(s) or the unsmoothed slope from third differences in the local flanks, using MAD / (0.6745 sqrt(20)) (Hampel 1974 and Hall, Kay & Titterington 1990). Each flank starts five bins from the maximum.'}
+limits:
+  - The cumulative share is per bin separation, resolved to the bin size. It counts raw stored values on every diagonal.
+  - With fewer than four finite third differences in the flanks, scatter uses third differences over the available curve. A zero scatter is reported as zero and the ratio is empty in the maxima tables.
+sources:
+  - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (contact probability versus distance)
+  - Gibcus J.H. et al. 2018, Science 359:eaao6135 (mitotic P(s), second diagonal, 1.12 bins)
+  - Gassler J. et al. 2017, EMBO J 36:3600-3618 (P(s) derivative and loop size)
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools expected_cis, logbin_expected)
+  - Hall P., Kay J.W. & Titterington D.M. 1990, Biometrika 77:521-528 (difference-based variance estimation)
+  - Hampel F.R. 1974, J Am Stat Assoc 69:383-393 (median absolute deviation as a robust scale)
+reference: 'In custardpy-3.6.1, direct cooltools 0.7.0 expected_cis, logbin_expected and combine_binned_expected for the curve and derivative, direct pixel sums for geometric-bin P(s) and cumulative shares, and synthetic maxima and pooling steps.'

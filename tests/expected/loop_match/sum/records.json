@@ -1,0 +1,53 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "frac_retained",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "condition=B,sample=B",
+     0.6111111111111112
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "frac_calls_in_fixed",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "condition=B,sample=B",
+     0.6111111111111112
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "frac_new",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=B,sample=B",
+     0.3888888888888889
+    ]
+   ]
+  }
+ ]
+}

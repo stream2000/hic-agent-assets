@@ -1,0 +1,19 @@
+condition	reference_condition	scope	min_delta	bins	n_A	n_A_to_B	frac_A_to_B	n_B	n_B_to_A	frac_B_to_A	switched_share	direction	direction_block_low	direction_block_high	n_chroms	n_switch_chroms	mean_delta	n_toward_A	n_toward_B
+treat	ctrl	genome		900	468	98	0.209402	432	82	0.189815	0.2	0.0177778	0.00666667	0.0266667	3	3	-0.0371961	441	459
+treat	ctrl	genome	1	180	98	98	1	82	82	1	1	0.0888889	0.0333333	0.133333	3	3	-0.173487	82	98
+treat	ctrl	in_regions		230	123	98	0.796748	107	82	0.766355	0.782609	0.0695652	0.0181818	0.133333	3	3	-0.139393	103	127
+treat	ctrl	in_regions	1	180	98	98	1	82	82	1	1	0.0888889	0.0333333	0.133333	3	3	-0.173487	82	98
+treat	ctrl	outside_regions		670	345	0	0	325	0	0	0	0			3	0	-0.0021136	338	332
+treat	ctrl	outside_regions	1	0	0	0		0	0						0	0		0	0
+noisy	ctrl	genome		900	468	0	0	432	0	0	0	0			3	0	-4.27818e-05	451	449
+noisy	ctrl	genome	1	0	0	0		0	0						0	0		0	0
+noisy	ctrl	in_regions		230	123	0	0	107	0	0	0	0			3	0	0.00219598	121	109
+noisy	ctrl	in_regions	1	0	0	0		0	0						0	0		0	0
+noisy	ctrl	outside_regions		670	345	0	0	325	0	0	0	0			3	0	-0.000811313	330	340
+noisy	ctrl	outside_regions	1	0	0	0		0	0						0	0		0	0
+late	ctrl	genome		900	468	238	0.508547	432	213	0.493056	0.501111	0.0277778	0.00666667	0.04	3	3	-0.0583384	427	473
+late	ctrl	genome	1	455	240	218	0.908333	215	192	0.893023	0.901099	0.0571429	0.0337838	0.0714286	3	3	-0.0889277	213	242
+late	ctrl	in_regions		230	123	64	0.520325	107	57	0.53271	0.526087	0.0304348	0.00909091	0.0833333	3	3	-0.0429123	108	122
+late	ctrl	in_regions	1	117	61	57	0.934426	56	51	0.910714	0.923077	0.0512821	-0.03125	0.193548	3	3	-0.0425392	56	61
+late	ctrl	outside_regions		670	345	174	0.504348	325	156	0.48	0.492537	0.0268657	0.00416667	0.0526316	3	3	-0.063634	319	351
+late	ctrl	outside_regions	1	338	179	161	0.899441	159	141	0.886792	0.893491	0.0591716	0.0327869	0.1	3	3	-0.104985	157	181

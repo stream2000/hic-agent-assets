@@ -1,0 +1,28 @@
+name: depth_dependent_readings
+title: Readings that follow depth are compared at equal depth
+says: >-
+  Some readings change in expectation with the contacts a map holds: counts of called features (loops, boundaries,
+  domains, differential bin pairs), the correlation and reproducibility of sparse rows (SCC, correlation maps, E1
+  agreement), the variance of a noisy track, how dense a map looks. Two maps of different depth differ in them with
+  nothing changed in the cells. Ratios read at fixed positions (O/E at given loops, insulation at a given set, the
+  P(s) slope, saddle strength) keep their expected value; depth only changes their noise.
+approach:
+  - 'The equal-depth draw (map_draw): each compared map thinned binomially per chromosome, cis contacts only, to the lowest cis contacts of that chromosome among the compared maps, then ICE-balanced on cis with its own settings; one draw, seed 0 (cooltools sample; HiCRep and GenomeDISCO likewise subsample to the shallower map).'
+  - 'A measure whose reading follows depth declares depth_sensitive draws 1: when the compared maps hold different cis contacts hicrun redoes it on the drawn maps and writes <column>_equal_depth beside each full-depth column. A ratio measure takes depth_draws=1 on request. The card''s Depth line gives each map''s cis contacts and the depth ratio.'
+report: >-
+  compare a reading that follows depth (a count, a correlation, a variance, a map by eye) at equal depth (the
+  *_equal_depth columns; equal_depth=true for maps) with the full-depth value beside it; when only the full-depth
+  reading differs, say it follows depth; a small gap between the two can be the one draw's noise.
+deviate:
+  - 'Trans readings: the draw keeps cis only, so they stay at full depth; say so.'
+  - 'Pooled maps of unequal size: each map is drawn, not each pooled side, so pooled sides still differ in depth.'
+  - 'A very shallow map sets the depth of every draw; leave it out of the draw, or report the full-depth reading with the depth ratio, and say which.'
+  - 'Another target (every map to one fixed count, to match a published analysis) is map_draw with targets=; state it.'
+sources:
+  - 'Compartment depth calibration: on own-E1 in-sample strength, 27 maps drawn at a depth ratio of at least four read 1.6–9.8% higher after thinning (median 3%). A separate held-out check on the colorectal tumor map BRD3378 (GSE133928, Johnstone et al. 2020), read 1.5% and 4.5% lower at one-quarter and one-eighth depth. The compartment query reports the ratio of the two condition medians.'
+  - 'Yardimci G.G. et al. 2019, Genome Biol 20:57 (match depth before comparing maps)'
+  - 'Yang T. et al. 2017, Genome Res 27:1939-1949 (HiCRep: SCC depends on depth, compare at equal depth)'
+  - 'Ursu O. et al. 2018, Bioinformatics 34:2701-2707 (GenomeDISCO; 3DChromatin_ReplicateQC subsamples to the lower depth)'
+  - 'Forcato M. et al. 2017, Nat Methods 14:679-685 (TAD and loop calls grow with reads for every caller)'
+  - 'Rao S.S.P. et al. 2014, Cell 159:1665-1680 (loop calls grow with depth)'
+  - 'Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools sample)'

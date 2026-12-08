@@ -1,0 +1,199 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "cis_fraction",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "condition=A,sample=s0",
+     0.8104696179094428
+    ],
+    [
+     "condition=A,sample=s1",
+     0.6687799380107072
+    ],
+    [
+     "condition=B,sample=s2",
+     0.5436730123180291
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "long_cis_share",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=A,sample=s0",
+     0.4315680166147456
+    ],
+    [
+     "condition=A,sample=s1",
+     0.4425953233621234
+    ],
+    [
+     "condition=B,sample=s2",
+     0.4399588053553038
+    ]
+   ]
+  },
+  {
+   "base": "long_cis_share",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "denominator (all contacts or the cis contacts)",
+   "name": "long_cis_fraction",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=A,sample=s0",
+     0.34977276552768893
+    ],
+    [
+     "condition=A,sample=s1",
+     0.2959988729219498
+    ],
+    [
+     "condition=B,sample=s2",
+     0.23919372900335945
+    ]
+   ]
+  },
+  {
+   "at": 3000.0,
+   "base": "long_cis_share",
+   "differs_by": "long_range_bp (the values in far_cis.tsv, column min_bp)",
+   "name": "long_cis_share across long_range_bp",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,condition=A,sample=s0",
+     0.5291796469366563
+    ],
+    [
+     "job=job,condition=A,sample=s0",
+     0.4315680166147456
+    ],
+    [
+     "job=job,condition=A,sample=s0",
+     0.30612668743509863
+    ],
+    [
+     "job=job,condition=A,sample=s0",
+     0.13021806853582554
+    ],
+    [
+     "job=job,condition=A,sample=s1",
+     0.5363387402570045
+    ],
+    [
+     "job=job,condition=A,sample=s1",
+     0.4425953233621234
+    ],
+    [
+     "job=job,condition=A,sample=s1",
+     0.31093322098167264
+    ],
+    [
+     "job=job,condition=A,sample=s1",
+     0.13187276174425952
+    ],
+    [
+     "job=job,condition=B,sample=s2",
+     0.5474768280123584
+    ],
+    [
+     "job=job,condition=B,sample=s2",
+     0.4399588053553038
+    ],
+    [
+     "job=job,condition=B,sample=s2",
+     0.3141091658084449
+    ],
+    [
+     "job=job,condition=B,sample=s2",
+     0.13861997940267765
+    ]
+   ]
+  },
+  {
+   "at": 3000.0,
+   "base": "long_cis_fraction",
+   "differs_by": "long_range_bp (the values in far_cis.tsv, column min_bp)",
+   "name": "long_cis_fraction across long_range_bp",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,condition=A,sample=s0",
+     0.4288840262582057
+    ],
+    [
+     "job=job,condition=A,sample=s0",
+     0.34977276552768893
+    ],
+    [
+     "job=job,condition=A,sample=s0",
+     0.24810637939740782
+    ],
+    [
+     "job=job,condition=A,sample=s0",
+     0.10553778825113616
+    ],
+    [
+     "job=job,condition=A,sample=s1",
+     0.35869258946182025
+    ],
+    [
+     "job=job,condition=A,sample=s1",
+     0.2959988729219498
+    ],
+    [
+     "job=job,condition=A,sample=s1",
+     0.20794590025359255
+    ],
+    [
+     "job=job,condition=A,sample=s1",
+     0.08819385742462664
+    ],
+    [
+     "job=job,condition=B,sample=s2",
+     0.29764837625979845
+    ],
+    [
+     "job=job,condition=B,sample=s2",
+     0.23919372900335945
+    ],
+    [
+     "job=job,condition=B,sample=s2",
+     0.1707726763717805
+    ],
+    [
+     "job=job,condition=B,sample=s2",
+     0.0753639417693169
+    ]
+   ]
+  }
+ ]
+}

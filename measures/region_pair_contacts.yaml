@@ -1,0 +1,130 @@
+name: region_pair_contacts
+title: Contacts between named regions, chromosome ends and interval flanks
+keywords: [nuclear_organization]
+question: 'How much two named windows contact each other, in cis or trans.'
+not_for: 'For a focal contact between two anchors, use loop_strength with one BEDPE row. Give the centre width in bins if the question specifies a loop scale.'
+says: >-
+  Gives O/E, local enrichment and whole-map share for each pair of windows and summarizes each class.
+  Supply BEDPE pairs, named intervals with flanks, or chromosome ends. A flanked landmark class also gives
+  between-chromosome pairs of cores, and of cores with their flanks.
+read_first:
+  - 'For comparisons, call common_mask at the same resolution and give its masked_bins.tsv as mask=. All main readings then use common pixels and oe_own_pixels gives the O/E on each map’s own pixels.'
+  - 'Boxes are full rectangles of the symmetric matrix. A window with itself is a full square. Cis pixels below ignore_diags are omitted.'
+per: sample
+recipe: region_pairs.py
+image: custardpy-3.6.1
+inputs:
+  map: "the sample's map at resolution"
+  pairs: 'optional BEDPE of window pairs (chrom1 start1 end1 chrom2 start2 end2, optional name and class)'
+  flanked: 'named files (optional): {class: BED}; each interval supplies its core and two flanks'
+  mask: 'optional, by content: the masked_bins.tsv of common_mask over the maps of the comparison at the same resolution'
+outputs:
+  classes:
+    file: classes.tsv
+    id_columns: [class, contact]
+    columns:
+      class: 'BEDPE class, flanked class and role, or chromosome ends'
+      contact: 'cis or trans'
+      n_pairs/n_pairs_read: 'all pairs and pairs with readable O/E'
+      n_pairs_other_expected: 'pairs assigned the same-distance background of other chromosomes'
+      n_pixels: 'finite pixels in the boxes'
+      masked_share: 'fraction of eligible box pixels on masked bins'
+      expected_source: 'own (chromosome or chromosome pair), other_chromosomes, or mixed'
+      oe: 'ratio of the sums of observed and expected among the same readable pairs'
+      oe_median: 'median pair O/E'
+      oe_over_corners: 'O/E over the O/E of the four corner blocks, using pairs with both terms'
+      n_corner_pixels/n_corner_across_diagonal: 'corner pixels read and pixels omitted across the cis diagonal'
+      per_million: 'observed contacts in distinct stored pixels per box, per million contacts in scope on the same mask and diagonal cutoff. A pixel in two boxes counts once for each pair.'
+      observed_per_million_readable/expected_per_million: 'observed and expected contacts in distinct stored pixels per box on the same readable pairs, per million contacts in scope. A pixel in two boxes counts once for each pair. O/E uses the full rectangles.'
+      expected_self_share: 'pixel-count-weighted mean of the pairs’ self shares'
+      flank_strength_median/n_flank_strength: 'median Galazka flank strength and the number of intervals with a value'
+      oe_own_pixels/masked_share_own_pixels: 'with mask, the O/E and masked fraction on this map’s own pixels'
+      oe_why_empty/oe_over_corners_why_empty/per_million_why_empty/flank_strength_why_empty: 'reason a reading is empty'
+      show_on_page: 'expanded trans landmark windows are shown when at least a quarter of their core-pair pixels are masked'
+  pairs:
+    file: pairs.tsv
+    columns:
+      class/name/interval/chrom1..end2: 'the pair class, name, flanked interval and two windows'
+      contact/separation_bp: 'cis or trans and the cis distance between window midpoints'
+      n_pixels/n_box/n_masked: 'finite, geometrically eligible and masked pixels'
+      observed/expected: 'summed observed and expected over the rectangle'
+      expected_self_share: 'cis: geometric fraction of the diagonals occupied by the box, weighted by the box pixels on each diagonal. Trans: the box’s share of its chromosome-pair contacts.'
+      stored: 'observed rectangle contacts on the map’s own pixels'
+      oe/expected_source/oe_own_pixels/per_million/expected_per_million: 'as in classes.tsv, per pair'
+      corner_observed/corner_expected: 'summed observed and expected around the rectangle'
+      n_corner_pixels/n_corner_across_diagonal/oe_over_corners: 'as in classes.tsv, per pair'
+      flank_strength: 'across-flank contacts divided by one quarter of the sum of the two flank squares'
+      oe_why_empty/oe_over_corners_why_empty/per_million_why_empty/flank_strength_why_empty: 'reason a reading is empty'
+  ends_by_width:
+    file: ends_by_width.tsv
+    id_columns: [class, contact, ends_bp]
+    columns: {ends_bp: 'end window width in bp', class/contact/oe/masked_share/oe_why_empty: 'as in classes.tsv'}
+  ends_by_side:
+    file: ends_by_side.tsv
+    id_columns: [class, contact, end_sides]
+    columns: {end_sides: 'all, left_left, left_right or right_right in assembly coordinates', class/contact/oe/masked_share/oe_why_empty: 'as in classes.tsv'}
+  flanks_by_width:
+    file: flanks_by_width.tsv
+    id_columns: [class, contact, flank_bp, flank_multiple]
+    columns: {flank_bp: 'fixed width in bp when specified', flank_multiple: 'width in interval lengths at the default', class/contact/oe/oe_why_empty/masked_share/flank_strength_median/flank_strength_why_empty/show_on_page: 'as in classes.tsv'}
+summary:
+  table: classes
+  columns: [class, contact, n_pairs, n_pairs_read, expected_source, oe, oe_over_corners, per_million, observed_per_million_readable, expected_per_million, flank_strength_median, n_flank_strength, masked_share, oe_own_pixels, masked_share_own_pixels, oe_why_empty, oe_over_corners_why_empty, per_million_why_empty, flank_strength_why_empty, show_on_page]
+readings:
+  main: {column: oe, table: classes, where: {show_on_page: 'yes'}, why_empty: oe_why_empty, basis: [masked_share], answers: 'how much more the windows contact than their distance predicts in cis or their chromosome pair predicts in trans'}
+  beside:
+    - {column: oe_over_corners, table: classes, where: {show_on_page: 'yes'}, why_empty: oe_over_corners_why_empty, answers: 'how high the box is relative to the surrounding blocks of the same size. When the whole neighbourhood changes together, this reading can stay steady or move in the opposite direction', differs_by: 'enrichment over neighbouring boxes of the same size'}
+    - {column: per_million, table: classes, where: {show_on_page: 'yes'}, why_empty: per_million_why_empty, answers: 'how much of the map’s contacts the box holds. The expected share is in expected_per_million', differs_by: 'share of all contacts in scope'}
+    - {column: flank_strength_median, table: classes, where: {class: '*:across_flanks', show_on_page: 'yes'}, why_empty: flank_strength_why_empty, answers: 'the Galazka 2016 contrast of contacts across the interval against the two flank squares', differs_by: 'contacts relative to the two flank squares'}
+    - {column: oe_own_pixels, table: classes, where: {show_on_page: 'yes'}, answers: 'O/E on each map’s own pixels when a common mask is supplied', differs_by: 'each map’s own pixels'}
+  across:
+    - {table: ends_by_width, column: oe, by: ends_bp, param: ends_bp, basis: [masked_share], why_empty: oe_why_empty, answers: 'end O/E and masked share with half and double the end window'}
+    - {table: ends_by_side, column: oe, by: end_sides, at: all, neutral: 1, why_empty: oe_why_empty, answers: 'whether assembly-end combinations lie on opposite sides of the chromosome-pair expectation. See ends_by_side.tsv for the combinations'}
+    - {table: flanks_by_width, column: oe, by: flank_bp, param: flank_bp, where: {class: '*:across_flanks'}, why_empty: oe_why_empty, answers: 'across-flank O/E at half and double the specified flank width'}
+    - {table: flanks_by_width, column: oe, by: flank_multiple, at: 1, where: {class: '*:across_flanks'}, why_empty: oe_why_empty, answers: 'across-flank O/E with each flank half, one and twice the interval length'}
+cost: {cores: 4, minutes_per_sample_100kb: 0.14, minutes_range_100kb: [0.12, 0.38]}
+balanced_trans: ['weight != NONE']
+parameters:
+  resolution: {default: null, type: int, level: question, source: 'the map layer read; choose from the window scale and map depth'}
+  chroms: {default: all_nuclear, level: question, source: 'the set’s nuclear chromosome scope for trans pairs, map totals and the cis background from other chromosomes'}
+  weight:
+    default: weight
+    level: convention
+    source: 'stored ICE weights (cooltools clr_weight_name default); NONE reads the stored values'
+    alternatives: {NONE: 'stored values with bins whose entire row has no finite nonzero value treated as missing'}
+    decision: >-
+      Balanced (ICE), as the papers and pipelines read region pairs. Balancing gives bins the same total, so a
+      gain or loss of a window’s total contacts is divided out and O/E reads whether the two windows prefer each
+      other. weight=NONE keeps that gain. Where the contacts in question make up much of their bins’ totals,
+      balancing also reduces the measured magnitude of the effect. Give both weights on the same valid pixels when
+      the claim concerns the magnitude of such a change.
+  balance_scope:
+    default: stored
+    choices: [stored, cis-only]
+    level: convention
+    source: 'the stored weight’s scope (cooler balance --cis-only); per_million reads contacts in that scope'
+    alternatives: {cis-only: 'per-chromosome ICE for every map (cooler balance --cis-only), with the balanced cis total and empty trans readings'}
+  ignore_diags: {default: null, type: int, level: convention, source: 'the ignore_diags the map was balanced with, or 2 (cooler balance default) when no setting is recorded'}
+  flank_bp:
+    default: null
+    type: int
+    level: convention
+    source: >-
+      Default each interval’s own length (coolpuppy 1.1.0 rescale_flank=1). A landmark class has at most two
+      intervals per chromosome in scope on average (one centromere or two ends per chromosome). Larger classes
+      retain the within-chromosome flank summaries. Give pairs= with a BEDPE for specific trans pairs.
+    decision: 'Flanks as wide as each interval read the contacts across it. A fixed width can reach much farther into neighbouring chromatin around a short interval. Give a fixed width when the question specifies a distance.'
+  ends_bp:
+    default: null
+    type: int
+    level: question
+    source: 'a value makes end windows of that many bases at both ends of each chosen chromosome'
+    decision: 'Narrow end windows read the ends themselves. Wider ones extend into the arms. Give the width with a claim about end contacts.'
+limits:
+  - 'Cis expected uses whole chromosomes (cooltools expected_cis), including across arms. A box occupying at least half of its own expected by geometric pixel count uses only other chromosomes at those distances.'
+  - 'Trans expected is the chromosome-pair mean (cooltools expected_trans and Juicer convention). It asks whether the box is enriched within its chromosome pair. chromosome_pair_enrichment asks whether the entire pair is enriched given the trans margins. FAN-C and HiCMatrix use a pooled expected. The product of whole-map bin margins and the product of row and column margins within a chromosome pair are two models. Converting a pair mean to a pooled mean requires the same weights, pixel support and individual pair.'
+reference: 'Direct cooler matrix sums and diagonal and chromosome-pair means on synthetic unequal chromosomes, with known masks and flanks.'
+sources:
+  - Galazka J.M. et al. 2016, Genome Res 26:1069-1080 (Fig. 4C)
+  - Open2C et al. 2024, PLoS Comput Biol 20:e1012067 (expected_cis and expected_trans)
+  - Abdennur N. and Mirny L.A. 2020, Bioinformatics 36:311-316 (cooler)

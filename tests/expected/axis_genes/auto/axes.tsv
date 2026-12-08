@@ -1,0 +1,3 @@
+region	chrom	start	end	chosen	A_fraction	minority_share	n_A_bins	n_B_bins	one_sided	not_checkerboard	two_block_action	eigval_E1	step_r2_E1	step_break_E1	eigval_E2	step_r2_E2	step_break_E2	eigval_E3	step_r2_E3	step_break_E3	axis_step_r2	axis_step_break	eigval_ratio_2_1	gc_rho_E1	gc_rho_E2	gc_rho_E3	best_gc_vector	gene_rho_E1	gene_rho_E2	gene_rho_E3	best_gene_vector
+chr1	chr1	0	24000	E3	0.541667	0.458333	13	11	False	False		2.83544			-2.64457			1.25132					-0.932684	0.771874	0.0704907	0.091638	E1	-0.251668	0.0369582	0.988191	E3
+chr2	chr2	0	24000	E1	0.5	0.5	12	12	False	False		2.83544			-2.64457			1.25132					-0.932684	0.771874	0.0704907	0.091638	E1	0.988191	-0.0457577	-0.249028	E1

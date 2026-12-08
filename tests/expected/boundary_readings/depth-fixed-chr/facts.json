@@ -1,0 +1,33 @@
+{
+ "bin_size": 1000,
+ "definition": "insulation depth = -log2 insulation score of the track (higher = stronger boundary); median over the positions evaluable in every measured track",
+ "held_out": {
+  "callers": [
+   "A1",
+   "A2"
+  ],
+  "reference_condition": "A"
+ },
+ "local_definition": "local dip = the lower of the highest log2 insulation scores within 3 bins (3000 bp, flank_windows 1 of the 3000 bp window) on each side of the bin, minus the score at the bin; median over the same positions; flank level = that lower flank maximum (score units), so at each position depth = local dip - flank level; background = each reading over every evaluable bin of the sample's track",
+ "n_joint": 2,
+ "n_set": 2,
+ "on_these_data": [
+  "the depth and the local dip at the held-out positions order the conditions the other way in 1 of 1 pairs of conditions (A against B): the flank level (0 to 0.5 over the samples) parts them; the depth follows the domains around the boundaries, the local dip does not",
+  "the local dip at the held-out positions is 0.8 to 1 over the samples, its floor at ordinary bins 0 to 0"
+ ],
+ "positions_source": "every row of <root>/data/boundary_readings/fixed-chr.tsv",
+ "samples": [
+  "A1",
+  "A2",
+  "B1",
+  "B2"
+ ],
+ "seconds": 0.34,
+ "selected_on_read": {
+  "A1": "high on 2 of 2 boundaries",
+  "A2": "high on 2 of 2 boundaries",
+  "B1": "none of 2 boundaries",
+  "B2": "none of 2 boundaries"
+ },
+ "window_bp": 3000
+}

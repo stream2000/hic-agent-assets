@@ -1,0 +1,94 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "diff",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,boundary=chr1:0-20000,condition=R,sample=R",
+     0.0
+    ],
+    [
+     "job=job,boundary=chr1:40000-60000,condition=R,sample=R",
+     0.0
+    ],
+    [
+     "job=job,boundary=chr1:0-20000,condition=A,sample=A",
+     -0.2
+    ],
+    [
+     "job=job,boundary=chr1:40000-60000,condition=A,sample=A",
+     -0.20000000000000007
+    ],
+    [
+     "job=job,boundary=chr1:0-20000,condition=B,sample=B",
+     -0.2
+    ],
+    [
+     "job=job,boundary=chr1:40000-60000,condition=B,sample=B",
+     -0.20000000000000007
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "n_Loss",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "reference_sample=R",
+     0.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "n_Gain",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "reference_sample=R",
+     2.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "n_clusters",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "reference_sample=R",
+     1.0
+    ]
+   ]
+  }
+ ]
+}

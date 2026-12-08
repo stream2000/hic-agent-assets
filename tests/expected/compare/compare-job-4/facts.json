@@ -1,0 +1,32 @@
+{
+ "conditions": [
+  "30"
+ ],
+ "effect_kind": "difference",
+ "family": "the primary tests of this call (BH)",
+ "reference": "0",
+ "seconds": 0.05,
+ "units": {
+  "0": 3,
+  "30": 3
+ },
+ "within": "batch",
+ "yardstick": {
+  "30 vs 0": {
+   "effects": {
+    "b1": -0.6,
+    "b2": -0.8999999999999999,
+    "b3": -0.30000000000000004
+   },
+   "field": "batch",
+   "larger": 0,
+   "of": 3,
+   "reference": {
+    "b1": 1.0,
+    "b2": 2.0,
+    "b3": 1.5
+   },
+   "spread": 1.0
+  }
+ }
+}

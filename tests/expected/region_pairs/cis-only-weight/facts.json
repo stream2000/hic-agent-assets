@@ -1,0 +1,18 @@
+{
+ "bin_size": 1000,
+ "chroms": [
+  "chr1",
+  "chr2"
+ ],
+ "min_diag": 2,
+ "n_pairs": 2,
+ "on_these_data": [
+  "per_million reads each box's balanced contacts over the map's balanced cis contacts: the weight 'weight' balances cis only (cooler balance --cis-only, or a Juicer per-chromosome vector), so the trans boxes have no per_million and no oe"
+ ],
+ "per_million_scope": "cis",
+ "per_million_scope_why": "the weight 'weight' was fitted per chromosome (cooler balance --cis-only): it balances cis only",
+ "per_million_total": 19663.945770900493,
+ "seconds": 0.24,
+ "tool": "cooltools 0.7.0 expected_cis (whole chromosomes, unsmoothed) and expected_trans",
+ "weight": "weight"
+}

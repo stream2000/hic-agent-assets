@@ -1,0 +1,228 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "only_A_share 0"
+   ],
+   "differs_by": "",
+   "name": "only_A_minus_only_B rows caller=insulation",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,condition_a=A,condition_b=B",
+     -1.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "share_A_lacking_consensus_in_B rows caller=insulation",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,condition_a=A,condition_b=B",
+     0.0
+    ]
+   ]
+  },
+  {
+   "against": [
+    "vs A among themselves 0.25"
+   ],
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "replicate_miss_A_in_B rows caller=insulation",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition_a=A,condition_b=B",
+     0.25
+    ]
+   ]
+  },
+  {
+   "base": "only_A_minus_only_B rows caller=insulation",
+   "basis": [],
+   "differs_by": "boundary caller (insulation or the calls= caller)",
+   "name": "only_A_minus_only_B rows caller=*_domains",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "only_A_minus_only_B rows caller=insulation",
+   "basis": [
+    "only_A_none_share 0"
+   ],
+   "differs_by": "what counts as specific (no consensus boundary of the other condition nearby, or no call in any of its replicates)",
+   "name": "only_none_A_minus_only_none_B rows caller=insulation",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition_a=A,condition_b=B",
+     -1.0
+    ]
+   ]
+  },
+  {
+   "base": "only_A_minus_only_B rows caller=insulation",
+   "basis": [
+    "only_A_lost_share 0; only_A_lost_in_B 0; only_A_weakened_in_B 0; only_A_kept_in_B 0; only_A_unreadable_in_B 0; only_B_lost_in_A 1; only_B_weakened_in_A 0; only_B_kept_in_A 0; only_B_unreadable_in_A 0; same_A_lost_share 1 (interval 1 to 1); matched_A_lost_in_B_share 0; only_A_lost_in_B_held_out 1"
+   ],
+   "differs_by": "what counts as specific (no consensus boundary of the other condition nearby, or the other condition's dip under the low cut)",
+   "name": "only_lost_A_minus_only_lost_B rows caller=insulation",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition_a=A,condition_b=B",
+     -1.0
+    ]
+   ]
+  },
+  {
+   "base": "only_A_minus_only_B rows caller=insulation",
+   "basis": [],
+   "differs_by": "chromosome part (the autosomes and X apart)",
+   "name": "only_A_minus_only_B rows part=autosomes, caller=insulation",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "at": "all",
+   "base": "only_A_minus_only_B rows caller=insulation",
+   "differs_by": "min_replicates (the values in by_replicates.tsv, column min_replicates)",
+   "name": "only_A_minus_only_B across min_replicates",
+   "other_sign": {
+    "1": [
+     "job=job,condition_a=A,condition_b=B"
+    ],
+    "majority": [
+     "job=job,condition_a=A,condition_b=B,min_replicates=majority"
+    ]
+   },
+   "role": "across",
+   "rows": [
+    [
+     "job=job,condition_a=A,condition_b=B,min_replicates=all",
+     -1.0
+    ],
+    [
+     "job=job,condition_a=A,condition_b=B,min_replicates=majority",
+     2.0
+    ],
+    [
+     "job=job,condition_a=A,condition_b=B",
+     2.0
+    ]
+   ]
+  },
+  {
+   "at": "all",
+   "base": "share_A_lacking_consensus_in_B rows caller=insulation",
+   "differs_by": "min_replicates (the values in by_replicates.tsv, column min_replicates)",
+   "name": "share_A_lacking_consensus_in_B across min_replicates",
+   "other_sign": {
+    "1": [],
+    "majority": []
+   },
+   "role": "across",
+   "rows": [
+    [
+     "job=job,condition_a=A,condition_b=B,min_replicates=all",
+     0.0
+    ],
+    [
+     "job=job,condition_a=A,condition_b=B,min_replicates=majority",
+     0.75
+    ],
+    [
+     "job=job,condition_a=A,condition_b=B",
+     0.75
+    ]
+   ]
+  },
+  {
+   "at": "",
+   "base": "only_A_minus_only_B rows caller=insulation",
+   "differs_by": "window (the values in by_window.tsv, column window)",
+   "name": "only_A_minus_only_B across window",
+   "other_sign": {},
+   "role": "across",
+   "rows": []
+  },
+  {
+   "at": "",
+   "base": "share_A_lacking_consensus_in_B rows caller=insulation",
+   "differs_by": "window (the values in by_window.tsv, column window)",
+   "name": "share_A_lacking_consensus_in_B across window",
+   "other_sign": {},
+   "role": "across",
+   "rows": []
+  },
+  {
+   "at": 2.0,
+   "base": "only_A_minus_only_B rows caller=insulation",
+   "differs_by": "tolerance_bins (the values in by_radius.tsv, column tolerance_bins)",
+   "name": "only_A_minus_only_B across tolerance_bins",
+   "other_sign": {
+    "1": [],
+    "4": []
+   },
+   "role": "across",
+   "rows": [
+    [
+     "job=job,condition_a=A,condition_b=B,min_replicates=all",
+     -1.0
+    ],
+    [
+     "job=job,condition_a=A,condition_b=B,min_replicates=all",
+     -1.0
+    ],
+    [
+     "job=job,condition_a=A,condition_b=B,min_replicates=all",
+     -1.0
+    ]
+   ]
+  },
+  {
+   "at": 2.0,
+   "base": "share_A_lacking_consensus_in_B rows caller=insulation",
+   "differs_by": "tolerance_bins (the values in by_radius.tsv, column tolerance_bins)",
+   "name": "share_A_lacking_consensus_in_B across tolerance_bins",
+   "other_sign": {
+    "1": [],
+    "4": []
+   },
+   "role": "across",
+   "rows": [
+    [
+     "job=job,condition_a=A,condition_b=B,min_replicates=all",
+     0.0
+    ],
+    [
+     "job=job,condition_a=A,condition_b=B,min_replicates=all",
+     0.0
+    ],
+    [
+     "job=job,condition_a=A,condition_b=B,min_replicates=all",
+     0.0
+    ]
+   ]
+  }
+ ]
+}

@@ -1,0 +1,3 @@
+fit	low_bp	high_bp	slope	n_points	cis_far_over_trans
+range_1	20000	80000	0.1907047369	6	1509.916914
+10kb-100kb	10000	100000	-0.1479942924	10	2007.717485

@@ -1,0 +1,79 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "heldout_strength",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "chroms=chr1, chr2, chr3,part=autosomes",
+     2.37769
+    ]
+   ]
+  },
+  {
+   "base": "heldout_strength",
+   "basis": [
+    ""
+   ],
+   "differs_by": "where the corner bins are chosen (on the other half or on the same half)",
+   "name": "insample_strength",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "chroms=chr1, chr2, chr3,part=autosomes",
+     2.39973
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    ""
+   ],
+   "differs_by": "",
+   "name": "sign_agreement",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "chroms=chr1, chr2, chr3,part=autosomes",
+     0.972222
+    ]
+   ]
+  },
+  {
+   "at": "all",
+   "base": "heldout_strength",
+   "differs_by": "band (the values in by_distance.tsv, column band)",
+   "name": "heldout_strength across band",
+   "other_sign": {},
+   "role": "across",
+   "rows": [
+    [
+     "job=job,band=all",
+     2.37769
+    ],
+    [
+     "job=job,band=0-1Mb",
+     2.37769
+    ],
+    [
+     "job=job,band=1Mb-10Mb,not_evaluable=no A-A, B-B, A-B corner pixels with a finite O/E (AA_count 0, BB_count 0, AB_count 0)",
+     ""
+    ],
+    [
+     "job=job,band=10Mb-,not_evaluable=no A-A, B-B, A-B corner pixels with a finite O/E (AA_count 0, BB_count 0, AB_count 0)",
+     ""
+    ]
+   ]
+  }
+ ]
+}

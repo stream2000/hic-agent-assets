@@ -1,0 +1,3 @@
+chrom	start	end	condition	reference	p_counts	design	n_units	effect	n_up	n_down	reference_mean	test	p	p_floor	q_bh
+chr1	20000	21000	B	A	registered pairs, one difference per unit (design table unit)	paired	2	-0.4	0	2	0.8	none (too few pairs)		0.5	
+chr1	40000	41000	B	A	registered pairs, one difference per unit (design table unit)	paired	2	-0.4	0	2	0.8	none (too few pairs)		0.5	

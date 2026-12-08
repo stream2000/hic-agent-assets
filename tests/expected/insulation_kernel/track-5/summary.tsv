@@ -1,0 +1,2 @@
+window_bp	window_bins	threshold_rule	cutoff	n_scored_bins	n_evaluable_bins	n_called	n_called_evaluable
+5000	5	Li	0.5445177842	42	150	12	11

@@ -1,0 +1,2 @@
+by_value	x	x_column	y	y_column	scope	stratum	n	n_missing	n_controls	spearman	spearman_low	spearman_high	spearman_p	pearson	pearson_low	pearson_high	pearson_p	bootstrap_valid	not_evaluable	other_scale	spearman_other_scale	spearman_other_scale_low	spearman_other_scale_high	spearman_other_scale_block_low	spearman_other_scale_block_high	p_perm_other_scale	n_other_scale	p_perm_other_scale_q
+	change	change	peak	peak	all		600	0	0	-0.3002484743			5.767624786e-14	-0.3030815571			3.257451323e-14	0		log2_ratio	0.01066198671						600	

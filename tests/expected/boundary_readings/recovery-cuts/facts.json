@@ -1,0 +1,30 @@
+{
+ "bin_size": 1000,
+ "definition": "insulation depth = -log2 insulation score of the track (higher = stronger boundary); median over the positions evaluable in every measured track",
+ "held_out": {
+  "callers": [
+   "R1",
+   "R2",
+   "R3"
+  ],
+  "reference_condition": "R"
+ },
+ "local_definition": "local dip = the lower of the highest log2 insulation scores within 3 bins (3000 bp, flank_windows 1 of the 3000 bp window) on each side of the bin, minus the score at the bin; median over the same positions; flank level = that lower flank maximum (score units), so at each position depth = local dip - flank level; background = each reading over every evaluable bin of the sample's track",
+ "on_these_data": [
+  "the depth and the local dip at the held-out positions order the conditions alike",
+  "the local dip at the held-out positions is 0 to 0.8 over the samples, its floor at ordinary bins 0 to 0; within 2 times its own floor in C1: most of their dip is what an ordinary bin shows, so their order against each other is not read from it",
+  "per boundary, of R's held-out boundaries (5 with its dip above its floor), the share where each condition regains under 1/3, 1/3 to 2/3 and at least 2/3 of R's gain from C (not recovered / partly / as R; under 1/2 in brackets): B 0.57 / 0.00 / 0.43 (0.57); the end point without the baseline (rule ratio) is in recovery.tsv",
+  "not recovered read another way (main: both flanks at 3 kb): B: one rising flank 0.35"
+ ],
+ "samples": [
+  "R1",
+  "R2",
+  "R3",
+  "C1",
+  "C2",
+  "B1",
+  "B2"
+ ],
+ "seconds": 0.55,
+ "window_bp": 3000
+}

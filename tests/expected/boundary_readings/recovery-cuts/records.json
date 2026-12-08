@@ -1,0 +1,263 @@
+{
+ "gates": [],
+ "readings": [
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "held_out_median_depth",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "condition=R,held_out_callers=R2;R3,sample=R1",
+     0.8
+    ],
+    [
+     "condition=R,held_out_callers=R1;R3,sample=R2",
+     0.8
+    ],
+    [
+     "condition=R,held_out_callers=R1;R2,sample=R3",
+     0.8
+    ],
+    [
+     "condition=C,held_out_callers=R1;R2;R3,sample=C1",
+     0.0
+    ],
+    [
+     "condition=C,held_out_callers=R1;R2;R3,sample=C2",
+     0.4000000000000001
+    ],
+    [
+     "condition=B,held_out_callers=R1;R2;R3,sample=B1",
+     0.5083333333333333
+    ],
+    [
+     "condition=B,held_out_callers=R1;R2;R3,sample=B2",
+     0.5083333333333333
+    ]
+   ]
+  },
+  {
+   "against": [
+    "vs R among themselves 0.0667"
+   ],
+   "base": "",
+   "basis": [
+    "share_partly_recovered 0; share_recovered 0.433; reference_floor_on: held_out"
+   ],
+   "differs_by": "",
+   "name": "share_not_recovered rows role=main",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,against=R,baseline=C,condition=B,flank_rule=lower,reference_floor_on=held_out,rule=gain",
+     0.5666666666666667
+    ]
+   ]
+  },
+  {
+   "against": [
+    "vs R among themselves 0.0667"
+   ],
+   "base": "share_not_recovered rows role=main",
+   "basis": [
+    "share_partly_recovered 0; share_recovered 0.65; reference_floor_on: held_out"
+   ],
+   "differs_by": "flank rule (both flanks rise, or one is enough)",
+   "name": "share_not_recovered rows role=flank",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,against=R,baseline=C,condition=B,flank_rule=higher,reference_floor_on=held_out,rule=gain",
+     0.35000000000000003
+    ]
+   ]
+  },
+  {
+   "base": "held_out_median_depth",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "the background of the dip (the chromosome mean of the score, or the flanks within one window)",
+   "name": "held_out_median_local_depth",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=R,held_out_callers=R2;R3,sample=R1",
+     0.8
+    ],
+    [
+     "condition=R,held_out_callers=R1;R3,sample=R2",
+     0.8
+    ],
+    [
+     "condition=R,held_out_callers=R1;R2,sample=R3",
+     0.8
+    ],
+    [
+     "condition=C,held_out_callers=R1;R2;R3,sample=C1",
+     0.0
+    ],
+    [
+     "condition=C,held_out_callers=R1;R2;R3,sample=C2",
+     0.4000000000000001
+    ],
+    [
+     "condition=B,held_out_callers=R1;R2;R3,sample=B1",
+     0.5083333333333333
+    ],
+    [
+     "condition=B,held_out_callers=R1;R2;R3,sample=B2",
+     0.5083333333333333
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "held_out_median_flank_level",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=R,held_out_callers=R2;R3,sample=R1",
+     0.0
+    ],
+    [
+     "condition=R,held_out_callers=R1;R3,sample=R2",
+     0.0
+    ],
+    [
+     "condition=R,held_out_callers=R1;R2,sample=R3",
+     0.0
+    ],
+    [
+     "condition=C,held_out_callers=R1;R2;R3,sample=C1",
+     0.0
+    ],
+    [
+     "condition=C,held_out_callers=R1;R2;R3,sample=C2",
+     0.0
+    ],
+    [
+     "condition=B,held_out_callers=R1;R2;R3,sample=B1",
+     0.0
+    ],
+    [
+     "condition=B,held_out_callers=R1;R2;R3,sample=B2",
+     0.0
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "background_median_local_depth",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "condition=R,held_out_callers=R2;R3,sample=R1",
+     0.0
+    ],
+    [
+     "condition=R,held_out_callers=R1;R3,sample=R2",
+     0.0
+    ],
+    [
+     "condition=R,held_out_callers=R1;R2,sample=R3",
+     0.0
+    ],
+    [
+     "condition=C,held_out_callers=R1;R2;R3,sample=C1",
+     0.0
+    ],
+    [
+     "condition=C,held_out_callers=R1;R2;R3,sample=C2",
+     0.0
+    ],
+    [
+     "condition=B,held_out_callers=R1;R2;R3,sample=B1",
+     0.0
+    ],
+    [
+     "condition=B,held_out_callers=R1;R2;R3,sample=B2",
+     0.0
+    ]
+   ]
+  },
+  {
+   "base": "held_out_median_depth",
+   "basis": [],
+   "differs_by": "held-out or selected set",
+   "name": "median_depth",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "median_depth",
+   "basis": [],
+   "differs_by": "the background of the dip (the chromosome mean of the score, or the flanks within one window)",
+   "name": "median_local_depth",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "base": "held_out_median_depth",
+   "basis": [],
+   "differs_by": "chromosome part (the autosomes and X apart)",
+   "name": "held_out_median_depth rows part=autosomes",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
+   "at": "",
+   "base": "held_out_median_depth",
+   "differs_by": "window (the values in by_window.tsv, column window)",
+   "name": "held_out_median_depth across window",
+   "other_sign": {},
+   "role": "across",
+   "rows": []
+  }
+ ]
+}

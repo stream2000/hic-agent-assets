@@ -1,0 +1,23 @@
+{
+ "bins": 20,
+ "bins_per_class": {
+  "A": 10,
+  "B": 10
+ },
+ "bootstrap_blocks": "chromosomes",
+ "classes": "sign",
+ "permutation": "circular shift of the class track along each chromosome",
+ "permutations": 29,
+ "seconds": 0.08,
+ "seed": 0,
+ "signals": {
+  "mark": {
+   "bins": 20,
+   "bins_with_value": 20,
+   "chromosomes_not_in_track": [],
+   "format": "bedGraph"
+  }
+ },
+ "tool": "pyBigWig stats mean exact (bigWig) or covered-base mean (bedGraph); scipy mannwhitneyu two-sided, spearmanr; Benjamini-Hochberg over the table",
+ "track_column": "E1"
+}

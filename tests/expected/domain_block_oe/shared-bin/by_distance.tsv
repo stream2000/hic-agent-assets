@@ -1,0 +1,6 @@
+band	inside_over_between	inside_oe	between_oe	n_pairs_inside	n_pairs_between	weight_share	why_empty	halves_why_empty
+0-200kb							two neighbouring domains meet inside one bin at this resolution, so that bin would be inside both and between them	two neighbouring domains meet inside one bin at this resolution, so that bin would be inside both and between them
+200-500kb							two neighbouring domains meet inside one bin at this resolution, so that bin would be inside both and between them	two neighbouring domains meet inside one bin at this resolution, so that bin would be inside both and between them
+500kb-1Mb							two neighbouring domains meet inside one bin at this resolution, so that bin would be inside both and between them	two neighbouring domains meet inside one bin at this resolution, so that bin would be inside both and between them
+1-2Mb							two neighbouring domains meet inside one bin at this resolution, so that bin would be inside both and between them	two neighbouring domains meet inside one bin at this resolution, so that bin would be inside both and between them
+all							two neighbouring domains meet inside one bin at this resolution, so that bin would be inside both and between them	two neighbouring domains meet inside one bin at this resolution, so that bin would be inside both and between them

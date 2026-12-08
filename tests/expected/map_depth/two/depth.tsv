@@ -1,0 +1,2 @@
+total_contacts	cis_contacts	trans_contacts	cis_share	layer_bp	map_resolution_bp	fraction_enough_at_finest_examined	finest_examined_bp	map_resolution_note	trans_share_nuclear
+328000	328000	0	1	20000	10000	1	10000	10000 bp, the finest stored size, passes: the map may support finer bins than the file stores	0
