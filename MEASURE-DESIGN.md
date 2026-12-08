@@ -318,7 +318,19 @@ fixed-classes reading, and where the two have opposite signs a validity problem 
 **Goal served.** Correctness and reproducibility. The agent does not have to remember to match depth or to hold data
 out, and every run gets the same robustness reading.
 
-**Enforcement and honesty.** Fourteen measures declare `depth_sensitive`, and the runtime does the draws. The
+**Where full depth stays the default, the data say when to redraw.** A reading whose expected value depth does not
+move by construction keeps full depth with a `why_off`. One that moves only past some depth difference carries a
+`check: {ratio, source}` instead: at or over that ratio of the compared maps' depth, the Choices line marks
+`depth_draws=0` as a default the data decide, with the ratio and the call to run (`depth_draws=1`). The first is the
+saddle strength read on each map's own E1 (`compartment_strength` with `facts: {grouping: own}`, and the
+`depth_draws` of `compartment_comparison` and `compartment_segregation`), from 2×. The ratio comes from the library's
+own runs: over the 13 compartment questions' equal-depth calls, how far the equal-depth change moved from the
+full-depth change grew with the pair's depth ratio (median 7 % below 1.5×, 17 % at 1.5–2×, 37 % at 2–3×, 97 % at
+3–4×), while on fixed classes it stayed near a fifth at every ratio from 1.5× (the noise of one draw), so only the
+own-E1 reading is checked. Full depth stays the default because the three sources disagree: the papers that match
+depth draw down unconditionally, and neither the tools nor the lab pipeline (CustardPy) draw at all.
+
+**Enforcement and honesty.** Fifteen measures declare `depth_sensitive`, and the runtime does the draws. The
 `robust` line is the old form: four measures that compare nothing still carry it (`hic_to_cool`, `contact_map`,
 `contact_correlation_map`, `compartment_profiles`); every other measure says it in `readings:` (3.15), which the
 runtime prints with this call's values. The evidence behind such claims is uneven, and nothing audits them:

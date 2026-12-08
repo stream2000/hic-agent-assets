@@ -9,6 +9,9 @@
   (the rule reads the data and the registry, never a comparison or a condition); the fallback is a value the parameter
   accepts; `auto` is one of the parameter's choices;
 - decision: one sentence of text;
+- check (the depth ratio from which a reading at full depth moves with depth: under a measure's depth_sensitive, or on
+  a query's depth parameter): ratio (a number of at least 1) and source; on a parameter, rerun (the value that reads at
+  equal depth, one it accepts); facts, where given, a mapping;
 - problems (validity conditions): kind, when, object, means, action; `when` reads summary columns; every name=value in
   the action is a parameter of the measure with a value it accepts, or an input; a bare word in backticks is a column,
   a parameter or a measure; where a query runs the measure as a step (its problems are forwarded into the query's
@@ -49,6 +52,22 @@ def columns(record, table):
 def accepted(entry):
     vals = {str(v) for v in (entry.get('choices') or [])} | {str(k) for k in (entry.get('alternatives') or {})}
     return vals | {str(entry.get('default'))}
+
+
+def check_depth_check(where, check, entry=None):
+    """A `check:` block (hicrun.result.depth_check_choice reads it)."""
+    if not isinstance(check, dict):
+        bad.append(f'{where}: check is not a mapping (ratio, source)')
+        return
+    ratio = check.get('ratio')
+    if not isinstance(ratio, (int, float)) or ratio < 1:
+        bad.append(f'{where}: check ratio {ratio!r} is not a number of at least 1')
+    if not (isinstance(check.get('source'), str) and check['source'].strip()):
+        bad.append(f'{where}: check has no source')
+    if 'facts' in check and not isinstance(check['facts'], dict):
+        bad.append(f'{where}: check facts is not a mapping')
+    if entry is not None and str(check.get('rerun')) not in accepted(entry):
+        bad.append(f'{where}: check rerun {check.get("rerun")!r} is not a value the parameter accepts')
 
 
 def declared(column, cols):
@@ -134,6 +153,8 @@ for name, m in sorted(measures.items()):
     summary_table = (m.get('summary') or {}).get('table')
     check_readings(name, m, lambda r, m=m: columns(m, r.get('table') or summary_table), params=m.get('parameters') or {})
     params = m.get('parameters') or {}
+    if isinstance(m.get('depth_sensitive'), dict) and 'check' in m['depth_sensitive']:
+        check_depth_check(f'{name} depth_sensitive', m['depth_sensitive']['check'])
     inputs = set(m.get('inputs') or {})
     refs = set(m.get('references') or [])
     for key, entry in params.items():
@@ -194,6 +215,9 @@ for name, m in sorted(measures.items()):
                 bad.append(f'{where}: action names `{word}`, not a column, parameter or measure')
 
 for name, q in sorted(queries.items()):
+    for key, entry in (q.get('parameters') or {}).items():
+        if isinstance(entry, dict) and 'check' in entry:
+            check_depth_check(f'{name} {key}', entry['check'], entry)
     if 'readings' in q:
         bad.append(f'{name}: a query declares readings_by_section (per section of its page); readings is the measure form')
     block = q.get('readings_by_section')

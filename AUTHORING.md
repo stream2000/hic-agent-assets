@@ -136,6 +136,7 @@ depth_sensitive:                  # optional: the numbers follow sequencing dept
   draws: 1                        # equal-depth draws by default when the compared depths differ (0 = on request only)
   source: <why: tool docs or method paper>
   why_off: <when draws is 0: why full depth is the default>
+  check: {ratio: <x>, facts: {<fact>: <value>}, source: <the calibration>}   # when draws is 0: from which depth ratio of the compared maps a full-depth reading moves with depth; at or over it the Choices line says the data decide
 p_counts: {<p or q column>: <what it counts: units, bins, genes, regions, circular shifts>}   # when not units
 depth_line: false                 # optional: no Depth line (map_depth, map_draw themselves)
 balanced_trans: [<parameter condition>, ...]   # optional: true, or the calls (one condition holding is enough) that read trans contacts with the map's balancing weights
@@ -358,6 +359,13 @@ on the call's page ([MEASURE-DESIGN.md](MEASURE-DESIGN.md) 3.15 says why):
     chosen: {<value>: <count>}, of: <number of objects>, unit: <what they are>, fallback: true|false, reason: <why it
     fell back, one text for every map>, table: <file listing every object>}`. The runtime renders it in Choices and
     turns a fallback into a validity problem;
+  - a full-depth reading that moves with depth from some depth ratio of the compared maps on: `check: {ratio, facts,
+    source}` under `depth_sensitive` (a measure; `facts` limits it to the jobs whose facts match, such as
+    `{grouping: own}`), or `check: {ratio, rerun, source}` on the query's depth parameter (the query passes
+    `QueryResult(depth={'ratio': <ratio>, 'what': <what the ratio compares>})`). At or over the ratio the runtime
+    prints `depth_draws=0 [maps differ in depth: R×; rerun with depth_draws=1 to read at equal depth] (default, the
+    data decide)` and PROBLEMS.md lists it; below it, nothing. The `source` is the calibration that put the ratio
+    there;
   - where a reading on the page cannot be read as it is, or the agent is to do something: a gate, `problems:` (below);
   - where the library has already chosen by the data and the reading on the page is the one to read: an `on these
     data` fact (`facts.on_these_data`), or, in a query, a settled fork.

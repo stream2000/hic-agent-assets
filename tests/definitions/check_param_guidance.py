@@ -18,7 +18,7 @@ from hicrun import catalog  # noqa: E402
 from hicrun.describe import param_entry  # noqa: E402
 
 FIELDS = {'default', 'type', 'level', 'source', 'says', 'choices', 'alternatives', 'nearest', 'finest', 'prefer',
-          'decision', 'auto'}   # decision, auto: shapes checked by check_decision_fields.py
+          'decision', 'auto', 'check'}   # decision, auto, check: shapes checked by check_decision_fields.py
 LEVELS = {'locked', 'convention', 'question'}
 shared = catalog.shared_parameters()
 bad, used = [], set()

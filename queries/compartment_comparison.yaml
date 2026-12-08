@@ -54,6 +54,7 @@ parameters:
     level: convention
     source: 'fixed classes use full depth. Own-E1 corners can follow sample noise, especially on shallow maps (methods/depth_dependent_readings).'
     alternatives: {1: 'draw the compared maps to the lowest cis depth per chromosome and recalculate only their own-E1 strength beside full depth (Abramo et al. 2019).'}
+    check: {ratio: 2, rerun: 1, source: 'library calibration on own-E1 corners (verify-depth, 12-03: 13 compartment questions, 74 pairs of conditions redone at equal depth): the full-depth change of a pair moved at equal depth by a median 7% of its size at depth ratios 1-1.5 (53 pairs), 17% at 1.5-2 (10), 37% at 2-3 (7) and 97% at 3-4 (4), by more than a quarter in 8 of the 11 pairs at 2 or more; every own-E1 map drawn at a ratio of 4 or more read higher after the draw (42 of 42 draws, 1.6-9.8%). Fixed classes moved by about a fifth at every ratio from 1.5 on, with no rise with the ratio (the noise of one draw), so they are not checked. No paper or tool sets a ratio: papers that match depth draw every compared map to the shallowest (Abramo et al. 2019; Yardimci et al. 2019); cooltools sample, HiCExplorer hicNormalize --normalize smallest and chromosight --subsample leave it to the caller; CustardPy does not draw before saddle strength'}
   strata: {default: auto, level: convention, source: 'registry cohort/batch/series when the samples span several; none to pool'}
 limits:
   - The limits of compartment_switching and compartment_segregation (on their pages).

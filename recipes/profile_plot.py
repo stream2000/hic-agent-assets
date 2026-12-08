@@ -51,7 +51,9 @@ def main():
         ax.fill_between(x, 0, np.where(y < 0, y, 0), color='#2e6fb7', linewidth=0, step='mid')
         ax.set_ylim(-lim, lim)
         ax.set_yticks([])
-        ax.set_ylabel(f'{label}\n{groups[label]}', rotation=0, ha='right', va='center', fontsize=6)
+        group = groups[label]
+        ylabel = f'{label}\n{group}' if group and group != label else label
+        ax.set_ylabel(ylabel, rotation=0, ha='right', va='center', fontsize=6)
         for side in ('top', 'right', 'left'):
             ax.spines[side].set_visible(False)
     axes[-1].set_xlabel(f'chr{want} (Mb)')

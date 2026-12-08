@@ -1370,10 +1370,14 @@ def page_result(hic, name, folder, ds, params, s, results, rows, comparisons, sw
     keys = ('strength_pooled', 'segregation_pooled') if segregation else ('strength_baseline',)
     detail = ['## Per-sample values', '', f'{folder / "values.tsv"} (one row per sample; the steps\' result files in '
               'steps.tsv)', '', *by_chrom]
+    # the depth ratio the own-E1 strength is read at (depth_draws' check: the Choices line says when it reaches the
+    # ratio from which that change moves with depth); none where own E1 is not read (every E1 collapsed)
+    depth = {'ratio': s['ratio'], 'what': f'median cis contacts of {s["ref"]} and {s["cond"]}'} \
+        if segregation and s.get('ratio') and not collapsed else {}
     return hic.QueryResult(name, folder, results, gates=gates, readings=readings, forks=forks,
                            design=design_text(rows, comparisons, s['ref'], s['cond'], keys),
                            subject=subject_text(ds, params, s['ref'], s['cond']), columns=columns, more=list(more),
-                           detail='\n'.join(detail))
+                           detail='\n'.join(detail), depth=depth)
 
 
 def steps_of(s):
