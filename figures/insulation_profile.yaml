@@ -1,0 +1,10 @@
+name: insulation_profile
+title: Mean insulation around the sites
+measure: insulation_profile
+reads: [profile.tsv]
+look_for: >-
+  The depth of the dip at the centre against the flanks, and whether conditions differ in depth or only in width.
+  A dip that is shallower in one condition and equal at the flanks is weaker insulation; a profile that is lower
+  everywhere reflects the track baseline, not the sites.
+parameters:
+  max_sets: {default: 4, type: int, level: convention, source: 'one panel per site set; more than four panels cannot be compared by eye'}

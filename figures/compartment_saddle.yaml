@@ -1,0 +1,11 @@
+name: compartment_saddle
+title: Saddle plots of compartment strength
+measure: compartment_strength
+reads: [saddle.tsv, strength.tsv]
+look_for: >-
+  The corners: the top-left and bottom-right (same-type contacts, red) against the off-diagonal (A-B contacts, blue).
+  A checkerboard that sharpens or fades between samples is the change in strength the table reports; a saddle
+  with one bright corner only means one compartment type carries the signal.
+parameters:
+  max_samples: {default: 6, type: int, level: convention, source: 'six panels fit one row at report width'}
+  color_limit_log2: {default: null, type: float, level: convention, source: 'null = the 98th percentile of |log2 observed/expected| over every panel, so panels share one scale and can be compared'}

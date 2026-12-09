@@ -1,0 +1,11 @@
+name: decay_curve
+title: Contact probability P(s) and its slope
+measure: decay_curve
+reads: [curve.tsv, derivative.tsv, summary.tsv]
+look_for: >-
+  Whether the curves keep the same shape across samples, and where the slope (right) has a shoulder or a peak.
+  A shoulder below 1 Mb is the loop or extruded-loop scale; a rise of P(s) at several Mb is a second diagonal.
+  Curves that differ only in height differ in depth or normalisation, not in how contacts fall with distance.
+parameters:
+  max_series: {default: 12, type: int, level: convention, source: 'a legend of more than a dozen lines cannot be read; the rest are left out and the figure says how many'}
+  mark_slope_maximum: {default: true, type: bool, level: convention, source: 'draws the slope maximum below 1 Mb that decay_curve reports (deriv_max_below_1mb_bp), so the figure and the values table show the same number'}

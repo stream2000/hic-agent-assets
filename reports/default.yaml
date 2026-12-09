@@ -1,0 +1,9 @@
+name: default
+title: Default report of a finished session
+# What the report page of a session holds, in this order. Every part is made from the run's records and the figures
+# below; no text in it is written by a model.
+sections: [answer, rests_on, pictures, figures, reproduce]
+figures:
+  max: 6
+  # figures are shown in this order; those not listed follow in name order
+  order: [decay_curve, compartment_saddle, insulation_profile]
