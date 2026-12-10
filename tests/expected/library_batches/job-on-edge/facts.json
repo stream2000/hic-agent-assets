@@ -21,7 +21,20 @@
   10000
  ],
  "n_samples": 3,
+ "orientation_edges": [
+  0,
+  100,
+  500,
+  1000,
+  2000,
+  5000,
+  10000,
+  15000,
+  20000
+ ],
  "pipeline_qc": [],
+ "pipeline_qc_fields": {},
+ "pipeline_qc_format": {},
  "read": {
   "s0": {
    "bands": "<root>/data/library_batches/map0.cool",
@@ -36,5 +49,5 @@
    "cis_fraction": "<root>/data/library_batches/map2.cool"
   }
  },
- "seconds": 0.1
+ "seconds": 0.29
 }

@@ -1,26 +1,33 @@
 name: library_batches
 title: Library composition and library groups (batch hint)
 keywords: [map_quality]
-question: 'How each library is composed (cis share, contacts per distance band; mapping, duplicate and valid-pair rates where the pipeline QC lies beside the map), and whether the samples group in a way that hints at a batch.'
+question: 'How each library is composed (cis share, contacts per distance band; mapping, duplicate and valid-pair rates and pair orientation by distance where the pipeline QC lies beside the map), and whether the samples group in a way that hints at a batch.'
 not_for: 'How alike the maps'' contact patterns are: replicate_scc, replicate_reproducibility.'
 says: >-
   Per sample, how its library is composed: the cis fraction (cis over all raw contacts) and the share of raw cis
   contacts in each distance band (below 20 kb, 20-100 kb, 100 kb-1 Mb, 1-10 Mb, 10 Mb and more); and, across the
   samples, library groups formed by those shares. Samples of one condition in different groups are a hint to check
   the sample sheet for a batch. Where the pipeline's QC is registered beside a map (alignment_stats: the pairtools
-  dedup stats, or CustardPy's mapping_stats.txt made from them; hic register records a CustardPy sample folder's
-  qc_report/), each sample also gets the counts of its library before binning: how many read pairs mapped, the PCR
-  duplicate share, the valid pairs and the cis share of the pairs, per sample and per condition ("not available"
-  where none is registered). They are not grouping features.
+  dedup stats, CustardPy's mapping_stats.txt made from them, or Juicer's statistics; hic register records a CustardPy
+  sample folder's qc_report/ and the statistics Juicer writes beside a map in aligned/), each sample also gets the
+  counts of its library before binning: how many read pairs mapped, the PCR duplicate share, the valid pairs and the
+  cis share of the pairs, per sample and per condition ("not available" where none is registered). From pairtools
+  stats, it also gives the share of each pair orientation (FF, FR, RF, RR) of the cis pairs in MultiQC's distance
+  bands: ligation products read each orientation about a quarter, so an excess of one orientation at short distance
+  is a library product (FR inward: unligated or dangling ends; RF outward: self-circles), and contacts at those
+  distances are not read as chromatin. They are not grouping features.
 read_first:
   - 'The groups use a library rule (cuts at least twice the within-group spread and beyond counting noise) with no field source; the shares are the measurement.'
   - 'A treatment that changes cis fraction or distance shares (cohesin or condensin loss) separates samples too: a split is a hint, not proof of a batch.'
 readings:
   main: {column: cis_fraction, answers: 'cis over all raw contacts of each library (pairtools stats, Juicer statistics): trans and cis contacts set against each other'}
   beside:
-    - {column: dup_fraction, why_empty: qc_why_empty, answers: 'PCR duplicates / mapped read pairs, from the pipeline QC beside the map (pairtools summary/frac_dups): library complexity, a batch of library preparation shows here'}
-    - {column: mapped_fraction, answers: 'read pairs with both sides mapped / all read pairs, from the pipeline QC beside the map: how much of the sequencing mapped'}
-    - {column: valid_fraction, answers: 'valid pairs (trans + cis >= 1 kb) / deduplicated pairs, from the pipeline QC beside the map (CustardPy mapping_stats.txt "No-Dup Valid Read Pairs")'}
+    - {column: dup_fraction, why_empty: qc_why_empty, answers: 'PCR duplicates / mapped read pairs, from the pipeline QC beside the map (pairtools summary/frac_dups; Juicer PCR and optical duplicates over alignable pairs): library complexity, a batch of library preparation shows here'}
+    - {column: mapped_fraction, answers: 'read pairs with both sides mapped / all read pairs, from the pipeline QC beside the map (pairtools after MAPQ 30 in CustardPy; Juicer alignable pairs, before its MAPQ filter): how much of the sequencing mapped'}
+    - {column: valid_fraction, answers: 'valid pairs / deduplicated pairs, from the pipeline QC beside the map (pairtools trans + cis >= 1 kb, CustardPy mapping_stats.txt "No-Dup Valid Read Pairs"; Juicer Hi-C Contacts over unique reads)'}
+    - {column: fr_share, table: orientation, where: {band: 100bp_500bp}, why_empty: orientation_why_empty, basis: [rf_share], answers: 'the FR (inward) share of the deduplicated cis pairs 100-500 bp apart, from the pairtools stats beside the map (MultiQC pair_by_orient_cis_ranges), RF (outward) beside it: about 0.25 each for ligation products; well above it, unligated and dangling-end pairs'}
+    - {column: fr_share, table: orientation, where: {band: 500bp_1kb}, basis: [rf_share], answers: 'the same at 0.5-1 kb: where the orientations of a good library come back to about 0.25 each; a sample still far above it has short-range contacts that are library products, not chromatin'}
+    - {column: fr_share, table: orientation, where: {band: 1kb_2kb}, basis: [rf_share], answers: 'the same at 1-2 kb (every band in orientation.tsv)'}
     - {column: pairs_cis_fraction, of: cis_fraction, differs_by: 'source (the deduplicated pairs, or the binned map)', answers: 'cis / (cis + trans) of the deduplicated pairs, from the pipeline QC beside the map (pairtools summary/frac_cis): the same share before binning'}
     - {column: long_cis_share, answers: 'cis contacts at least long_range_bp apart / cis contacts: how far cis reaches, trans left out'}
     - {column: long_cis_fraction, of: long_cis_share, differs_by: 'denominator (all contacts or the cis contacts)', answers: 'the same contacts / all contacts (long-range percentage of Juicer and 4DN QC) = cis_fraction x long_cis_share: less trans can raise it while long_cis_share falls'}
@@ -46,17 +53,18 @@ outputs:
       cis_share_<band>: share of the raw cis contacts in the band
       long_cis_share: 'cis at bin-start distance >= long_range_bp / cis'
       long_cis_fraction: the same / all contacts
-      pairs_total: 'pipeline QC: all read pairs parsed (pairtools dedup stats `total`; mapping_stats.txt "Total Read Pairs")'
-      mapped_fraction: 'pipeline QC: total_mapped / total (both sides mapped, MAPQ >= 30 in CustardPy; mapping_stats.txt "Mapped Read Pairs")'
-      dup_fraction: 'pipeline QC: total_dups / total_mapped (pairtools summary/frac_dups; mapping_stats.txt "PCR Dup Read Pairs" gives the count, over all read pairs)'
-      valid_pairs: 'pipeline QC: trans + cis_1kb+ of the deduplicated pairs (mapping_stats.txt "No-Dup Valid Read Pairs (cis >= 1kb + trans)")'
-      valid_fraction: 'pipeline QC: valid_pairs / total_nodups (the percentage of the same mapping_stats.txt row)'
-      pairs_cis_fraction: 'pipeline QC: cis / (cis + trans) of the deduplicated pairs (pairtools summary/frac_cis; mapping_stats.txt "No-Dup Cis Read Pairs")'
-      qc_why_empty: 'why the pipeline QC columns are empty ("not available": none registered beside the map), else empty; the file read is in the facts (read.<sample>.pipeline_qc)'
+      pairs_total: 'pipeline QC: all read pairs parsed (pairtools dedup stats `total`; mapping_stats.txt "Total Read Pairs"; Juicer "Sequenced Read Pairs")'
+      mapped_fraction: 'pipeline QC: total_mapped / total (both sides mapped, MAPQ >= 30 in CustardPy; mapping_stats.txt "Mapped Read Pairs"); Juicer "Alignable (Normal+Chimeric Paired)" / "Sequenced Read Pairs", before its MAPQ filter'
+      dup_fraction: 'pipeline QC: total_dups / total_mapped (pairtools summary/frac_dups; mapping_stats.txt "PCR Dup Read Pairs" gives the count, over all read pairs); Juicer ("PCR Duplicates" + "Optical Duplicates") / their sum with "Unique Reads" (the alignable pairs)'
+      valid_pairs: 'pipeline QC: trans + cis_1kb+ of the deduplicated pairs (mapping_stats.txt "No-Dup Valid Read Pairs (cis >= 1kb + trans)"); Juicer "Hi-C Contacts" (unique pairs past MAPQ 30 in inter_30.txt, not within one restriction fragment; cis below 1 kb kept)'
+      valid_fraction: 'pipeline QC: valid_pairs / total_nodups (the percentage of the same mapping_stats.txt row); Juicer "Hi-C Contacts" / "Unique Reads" (its second percentage)'
+      pairs_cis_fraction: 'pipeline QC: cis / (cis + trans) of the deduplicated pairs (pairtools summary/frac_cis; mapping_stats.txt "No-Dup Cis Read Pairs"); Juicer "Intra-chromosomal" / ("Intra-" + "Inter-chromosomal")'
+      qc_why_empty: 'why the pipeline QC columns are empty ("not available": none registered beside the map), else empty; the file read is in the facts (read.<sample>.pipeline_qc), its format in pipeline_qc_format and the fields of each column in pipeline_qc_fields'
   far_cis: {file: far_cis.tsv, columns: {min_bp: 'each edge and long_range_bp', long_cis_share: as samples, long_cis_fraction: as samples, contacts: 'cis at >= min_bp'}}
   sample_features: {file: sample_features.tsv, columns: {value: the share, numerator: contacts in it, denominator: contacts it is a share of}}
   groups: {file: groups.tsv, columns: {groups: the cut, max_within: largest distance inside a group, min_across: smallest distance across groups, max_replicate: largest distance between two samples of one condition, conditions_in_several_groups: conditions whose samples fall in more than one group}}
   group_features: {file: group_features.tsv}
+  orientation: {file: orientation.tsv, id_columns: [sample, condition, band], columns: {sample: the sample, condition: its condition, band: 'MultiQC''s cis distance band (lt_100bp, 100bp_500bp, 500bp_1kb, 1kb_2kb, 2kb_5kb, 5kb_10kb, 10kb_15kb, 15kb_20kb, ge_20kb): a pairtools dist_freq range goes to the band of its geometric mean', min_bp: band start, max_bp: 'band end (empty for the last)', pairs: 'deduplicated cis pairs in the band', ff: 'pairs ++ (FF)', fr: 'pairs +- (FR, inward)', rf: 'pairs -+ (RF, outward)', rr: 'pairs -- (RR)', ff_share: ff / pairs, fr_share: fr / pairs, rf_share: rf / pairs, rr_share: rr / pairs, orientation_why_empty: '"not available" and why (no pairtools stats beside the map, or stats without distances), else empty'}}
   condition_features: {file: condition_features.tsv, id_columns: [condition, feature], columns: {condition: the condition, feature: 'a column of samples.tsv', n_samples: 'samples with a value', mean: their mean, min: their smallest, max: their largest, samples: 'the samples of the condition'}}
 summary: {table: samples, columns: [cis_fraction, cis_share_lt_20kb, cis_share_20kb_100kb, cis_share_100kb_1mb, cis_share_1mb_10mb, cis_share_ge_10mb, long_cis_share, long_cis_fraction, library_group, pairs_total, mapped_fraction, dup_fraction, valid_pairs, valid_fraction, pairs_cis_fraction, qc_why_empty]}
 cost: {cores: 1, minutes_per_sample_100kb: 1}
@@ -78,8 +86,11 @@ limits:
   - Library groups are made from composition only; a treatment that changes cis fraction or distance shares (cohesin or condensin loss) also separates samples, so a split is a hint, not proof of a batch.
   - At least three samples are needed for groups, and groups of one sample are not enumerated (at most n/2 groups).
   - Raw counts from the whole file; chrY, chrM and contigs are in the totals.
-  - The pipeline QC is read only from pairtools dedup stats or CustardPy's mapping_stats.txt (the cooler branch's qc_report/); Juicer's inter_30.txt statistics and other pipelines' reports are not read.
+  - The pipeline QC is read from pairtools dedup stats, CustardPy's mapping_stats.txt and Juicer's statistics; other pipelines' reports are not read. Juicer counts mapped pairs before its MAPQ filter and valid pairs as all contacts not within one restriction fragment, so its mapped_fraction and valid_fraction are not the pairtools ones; compare them between libraries of one pipeline.
+  - Pair orientation by distance is read from pairtools stats only (its dist_freq lines; MultiQC's pair_by_orient_cis_ranges tables are made from them); CustardPy's mapping_stats.txt and Juicer's statistics carry none, and no pairs file is read.
 sources:
   - Abdennur N. et al. 2023, pairtools (cis fraction, duplicate fraction and distance-band QC statistics)
   - Leek J.T. et al. 2010, Nat Rev Genet 11:733-739 (batch effects)
   - 'Nakato R. et al. 2023, Nat Commun 14:5647 (CustardPy: pairtools parse --min-mapq 30 and dedup --output-stats, custardpy_cooler_subfunc.sh:27-45; mapping_stats.txt from them, get_qc.py:18-60)'
+  - 'Durand N.C. et al. 2016, Cell Syst 3:95-98 (Juicer: juicer.sh writes the statistics beside each map, LibraryComplexity and pre -s add the duplicate and contact lines)'
+  - 'Ewels P. et al. 2016, Bioinformatics 32:3047-3048 (MultiQC; its pairtools module 1.24 bands the pairs by orientation at 100 bp, 500 bp, 1, 2, 5, 10, 15 and 20 kb, modules/pairtools/utils.py:87-115, 201-203)'

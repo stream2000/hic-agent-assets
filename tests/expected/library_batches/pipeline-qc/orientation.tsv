@@ -1,0 +1,37 @@
+sample	condition	band	min_bp	max_bp	pairs	ff	fr	rf	rr	ff_share	fr_share	rf_share	rr_share	orientation_why_empty
+s0	A	lt_100bp	0	100	3	0	0	2	1	0	0	0.6666666667	0.3333333333	
+s0	A	100bp_500bp	100	500	6	1	2	1	2	0.1666666667	0.3333333333	0.1666666667	0.3333333333	
+s0	A	500bp_1kb	500	1000	3	2	1	0	0	0.6666666667	0.3333333333	0	0	
+s0	A	1kb_2kb	1000	2000	3	0	0	2	1	0	0	0.6666666667	0.3333333333	
+s0	A	2kb_5kb	2000	5000	3	1	2	0	0	0.3333333333	0.6666666667	0	0	
+s0	A	5kb_10kb	5000	10000	3	0	0	1	2	0	0	0.3333333333	0.6666666667	
+s0	A	10kb_15kb	10000	15000	3	2	1	0	0	0.6666666667	0.3333333333	0	0	
+s0	A	15kb_20kb	15000	20000	3	0	0	2	1	0	0	0.6666666667	0.3333333333	
+s0	A	ge_20kb	20000		6	1	2	1	2	0.1666666667	0.3333333333	0.1666666667	0.3333333333	
+s1	A	lt_100bp	0	100										pair orientation by distance not available: no pairs by distance and strand in CustardPy's mapping_stats.txt (pairtools stats dist_freq lines)
+s1	A	100bp_500bp	100	500										pair orientation by distance not available: no pairs by distance and strand in CustardPy's mapping_stats.txt (pairtools stats dist_freq lines)
+s1	A	500bp_1kb	500	1000										pair orientation by distance not available: no pairs by distance and strand in CustardPy's mapping_stats.txt (pairtools stats dist_freq lines)
+s1	A	1kb_2kb	1000	2000										pair orientation by distance not available: no pairs by distance and strand in CustardPy's mapping_stats.txt (pairtools stats dist_freq lines)
+s1	A	2kb_5kb	2000	5000										pair orientation by distance not available: no pairs by distance and strand in CustardPy's mapping_stats.txt (pairtools stats dist_freq lines)
+s1	A	5kb_10kb	5000	10000										pair orientation by distance not available: no pairs by distance and strand in CustardPy's mapping_stats.txt (pairtools stats dist_freq lines)
+s1	A	10kb_15kb	10000	15000										pair orientation by distance not available: no pairs by distance and strand in CustardPy's mapping_stats.txt (pairtools stats dist_freq lines)
+s1	A	15kb_20kb	15000	20000										pair orientation by distance not available: no pairs by distance and strand in CustardPy's mapping_stats.txt (pairtools stats dist_freq lines)
+s1	A	ge_20kb	20000											pair orientation by distance not available: no pairs by distance and strand in CustardPy's mapping_stats.txt (pairtools stats dist_freq lines)
+s2	B	lt_100bp	0	100										pair orientation by distance not available: no pairs by distance and strand in Juicer's statistics (pairtools stats dist_freq lines)
+s2	B	100bp_500bp	100	500										pair orientation by distance not available: no pairs by distance and strand in Juicer's statistics (pairtools stats dist_freq lines)
+s2	B	500bp_1kb	500	1000										pair orientation by distance not available: no pairs by distance and strand in Juicer's statistics (pairtools stats dist_freq lines)
+s2	B	1kb_2kb	1000	2000										pair orientation by distance not available: no pairs by distance and strand in Juicer's statistics (pairtools stats dist_freq lines)
+s2	B	2kb_5kb	2000	5000										pair orientation by distance not available: no pairs by distance and strand in Juicer's statistics (pairtools stats dist_freq lines)
+s2	B	5kb_10kb	5000	10000										pair orientation by distance not available: no pairs by distance and strand in Juicer's statistics (pairtools stats dist_freq lines)
+s2	B	10kb_15kb	10000	15000										pair orientation by distance not available: no pairs by distance and strand in Juicer's statistics (pairtools stats dist_freq lines)
+s2	B	15kb_20kb	15000	20000										pair orientation by distance not available: no pairs by distance and strand in Juicer's statistics (pairtools stats dist_freq lines)
+s2	B	ge_20kb	20000											pair orientation by distance not available: no pairs by distance and strand in Juicer's statistics (pairtools stats dist_freq lines)
+s3	B	lt_100bp	0	100										pipeline QC not available: no pairtools, CustardPy or Juicer statistics are registered beside the map (alignment_stats; hic register records them from a CustardPy sample folder's qc_report/, or Juicer's statistics beside a map in aligned/)
+s3	B	100bp_500bp	100	500										pipeline QC not available: no pairtools, CustardPy or Juicer statistics are registered beside the map (alignment_stats; hic register records them from a CustardPy sample folder's qc_report/, or Juicer's statistics beside a map in aligned/)
+s3	B	500bp_1kb	500	1000										pipeline QC not available: no pairtools, CustardPy or Juicer statistics are registered beside the map (alignment_stats; hic register records them from a CustardPy sample folder's qc_report/, or Juicer's statistics beside a map in aligned/)
+s3	B	1kb_2kb	1000	2000										pipeline QC not available: no pairtools, CustardPy or Juicer statistics are registered beside the map (alignment_stats; hic register records them from a CustardPy sample folder's qc_report/, or Juicer's statistics beside a map in aligned/)
+s3	B	2kb_5kb	2000	5000										pipeline QC not available: no pairtools, CustardPy or Juicer statistics are registered beside the map (alignment_stats; hic register records them from a CustardPy sample folder's qc_report/, or Juicer's statistics beside a map in aligned/)
+s3	B	5kb_10kb	5000	10000										pipeline QC not available: no pairtools, CustardPy or Juicer statistics are registered beside the map (alignment_stats; hic register records them from a CustardPy sample folder's qc_report/, or Juicer's statistics beside a map in aligned/)
+s3	B	10kb_15kb	10000	15000										pipeline QC not available: no pairtools, CustardPy or Juicer statistics are registered beside the map (alignment_stats; hic register records them from a CustardPy sample folder's qc_report/, or Juicer's statistics beside a map in aligned/)
+s3	B	15kb_20kb	15000	20000										pipeline QC not available: no pairtools, CustardPy or Juicer statistics are registered beside the map (alignment_stats; hic register records them from a CustardPy sample folder's qc_report/, or Juicer's statistics beside a map in aligned/)
+s3	B	ge_20kb	20000											pipeline QC not available: no pairtools, CustardPy or Juicer statistics are registered beside the map (alignment_stats; hic register records them from a CustardPy sample folder's qc_report/, or Juicer's statistics beside a map in aligned/)

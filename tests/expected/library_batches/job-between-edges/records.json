@@ -106,6 +106,84 @@
    ]
   },
   {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "fr_share rows band=100bp_500bp",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition=A,sample=s0",
+     ""
+    ],
+    [
+     "job=job,condition=A,sample=s1",
+     ""
+    ],
+    [
+     "job=job,condition=B,sample=s2",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "fr_share rows band=500bp_1kb",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition=A,sample=s0",
+     ""
+    ],
+    [
+     "job=job,condition=A,sample=s1",
+     ""
+    ],
+    [
+     "job=job,condition=B,sample=s2",
+     ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "",
+    "",
+    ""
+   ],
+   "differs_by": "",
+   "name": "fr_share rows band=1kb_2kb",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,condition=A,sample=s0",
+     ""
+    ],
+    [
+     "job=job,condition=A,sample=s1",
+     ""
+    ],
+    [
+     "job=job,condition=B,sample=s2",
+     ""
+    ]
+   ]
+  },
+  {
    "base": "cis_fraction",
    "basis": [
     "",

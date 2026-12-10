@@ -15,17 +15,20 @@ Long-range cis (not a grouping feature): long_cis_share = cis contacts at a bin-
 more over the cis contacts (the denominator of cis_share_*), long_cis_fraction = the same contacts over all contacts
 (cis_fraction x long_cis_share). far_cis.tsv gives both at every band edge and at long_range_bp.
 
-Pipeline QC (not a grouping feature): where a map's item carries alignment_stats (the pairtools dedup stats or
-CustardPy mapping_stats.txt the registry records beside the map), the counts of the library before it was binned:
-pairs_total, mapped_fraction, dup_fraction, valid_pairs, valid_fraction, pairs_cis_fraction (_qc.pipeline_qc gives
-each definition and its CustardPy/pairtools line; facts.read names the file); qc_why_empty says "not available" where
-none is given.
+Pipeline QC (not a grouping feature): where a map's item carries alignment_stats (the pairtools dedup stats,
+CustardPy mapping_stats.txt or Juicer statistics the registry records beside the map), the counts of the library before
+it was binned: pairs_total, mapped_fraction, dup_fraction, valid_pairs, valid_fraction, pairs_cis_fraction
+(_qc.QC_FIELDS gives the fields of each format; facts.read names the file, facts.pipeline_qc_format its format);
+qc_why_empty says "not available" where none is given. From pairtools stats, the deduplicated cis pairs by orientation
+(FF, FR, RF, RR) in MultiQC's distance bands (_qc.orientation_rows); orientation_why_empty says "not available" for a
+sample whose stats carry no distances.
 
 Outputs: samples.tsv (one row per sample: library_group, every feature, long_cis_share and long_cis_fraction, the
 pipeline QC), sample_features.tsv (value, numerator, denominator), groups.tsv (one row: the groups, max_within,
 min_across, max_replicate, conditions in several groups), group_features.tsv, condition_features.tsv (per condition
 and column of samples.tsv: n_samples, mean, min, max), far_cis.tsv (one row per sample and lower limit min_bp:
-long_cis_share, long_cis_fraction, contacts, cis, total)."""
+long_cis_share, long_cis_fraction, contacts, cis, total), orientation.tsv (one row per sample and band: the pairs in
+each orientation and their shares)."""
 import itertools
 
 import cooler
@@ -36,8 +39,11 @@ import _qc as Q
 from _hic import Timer, read_job, write_result
 
 
-NO_QC = ('pipeline QC not available: no pairtools or CustardPy stats are registered beside the map (alignment_stats; '
-         'hic register records them from the qc_report/ of a CustardPy sample folder)')
+NO_QC = ('pipeline QC not available: no pairtools, CustardPy or Juicer statistics are registered beside the map '
+         '(alignment_stats; hic register records them from a CustardPy sample folder\'s qc_report/, or Juicer\'s '
+         'statistics beside a map in aligned/)')
+NO_DISTANCES = ('pair orientation by distance not available: no pairs by distance and strand in {} (pairtools stats '
+                'dist_freq lines)')
 
 
 def main():
@@ -52,7 +58,7 @@ def main():
     # the lower limits of long-range cis read in far_cis.tsv: every band edge and long_range_bp (counted in one pass
     # over the pixels at the finer cut; the bands of distance_edges are sums of its sub-bands)
     limits = sorted(set(edges) | {long_bp})
-    data, conditions, read, far, qc, unread = {}, {}, {}, [], {}, {}
+    data, conditions, read, far, qc, unread, formats, orientation = {}, {}, {}, [], {}, {}, {}, []
     for m in members:
         fine = cooler.Cooler(m['path'])
         if p['resolution'] is not None and int(fine.binsize) != int(p['resolution']):
@@ -77,12 +83,19 @@ def main():
                             contacts=float(at_least) if floats else int(at_least), cis=denom, total=total))
         conditions[m['label']] = m['group'] or m['label']
         read[m['label']] = {'cis_fraction': uri, 'bands': m['path'], **({'counts': Q.FLOAT_PIXELS} if floats else {})}
+        by_band, why_orientation = None, NO_QC
         if m.get('alignment_stats'):
             read[m['label']]['pipeline_qc'] = m['alignment_stats']
             try:
-                qc[m['label']] = {**Q.pipeline_qc(Q.pipeline_counts(m['alignment_stats'])), 'qc_why_empty': ''}
+                kind, counts, by_band = Q.pipeline_stats(m['alignment_stats'])
+                qc[m['label']] = {**Q.pipeline_qc(kind, counts), 'qc_why_empty': ''}
+                formats[m['label']] = kind
+                why_orientation = NO_DISTANCES.format(Q.QC_FORMATS[kind])
             except ValueError as exc:       # a file the pipeline left empty or another report: said, the rest read
-                unread[m['label']] = f'pipeline QC not read: {exc}'
+                unread[m['label']] = why_orientation = f'pipeline QC not read: {exc}'
+        orientation += [dict(sample=m['label'], condition=m['group'] or m['label'], **row,
+                             orientation_why_empty='' if by_band else why_orientation)
+                        for row in Q.orientation_rows(by_band)]
     samples = list(data)
     z, gap_factor = float(p['counting_z']), float(p['gap_factor'])
     group, cut, dist = {}, None, None
@@ -139,7 +152,7 @@ def main():
     tables = {}
     for name, frame in [('samples', wide), ('sample_features', long), ('groups', groups),
                         ('group_features', pd.DataFrame(feature_rows)), ('condition_features', by_condition),
-                        ('far_cis', far)]:
+                        ('far_cis', far), ('orientation', pd.DataFrame(orientation))]:
         path = out / f'{name}.tsv'
         frame.to_csv(path, sep='\t', index=False, float_format='%.17g')
         tables[name] = path
@@ -159,7 +172,9 @@ def main():
     if lacking:
         notes.append(f'{", ".join(lacking)}: {NO_QC}')
     notes += [f'{s}: {why}' for s, why in unread.items()]
-    facts = dict(n_samples=len(samples), features=features, pipeline_qc=sorted(qc), distance_edges=edges,
+    facts = dict(n_samples=len(samples), features=features, pipeline_qc=sorted(qc), pipeline_qc_format=formats,
+                 pipeline_qc_fields={k: Q.QC_FIELDS[k] for k in sorted(set(formats.values()))},
+                 orientation_edges=list(Q.ORIENTATION_EDGES), distance_edges=edges,
                  long_range_bp=long_bp, long_range_limits=limits, counting_z=z, gap_factor=gap_factor,
                  read=read, seconds=timer.seconds(),
                  definition=('distance = the largest difference of any feature (a share of contacts); groups = the '

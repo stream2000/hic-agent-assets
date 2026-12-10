@@ -52,16 +52,18 @@ def check_weight(clr, norm, label):
 
 
 # --------------------------------------------------------------------------------------- merge, draw, rebalance
-def balance_like(path, attrs, max_iters=2000, cis_only=None, rescale_marginals=True):
+def balance_like(path, attrs, max_iters=2000, cis_only=None, rescale_marginals=True, nproc=1):
     """cooler.balance_cooler stored into `weight` with the filter and convergence settings recorded on the source
     weight column (mad_max, min_nnz, min_count, ignore_diags, cis_only, tol), as `cooler balance` would; fitted on an
-    uncompressed working copy (_hic.balance_copy, the same weights)."""
+    uncompressed working copy (_hic.balance_copy, the same weights). A genome-wide fit runs its passes on `nproc`
+    processes (the same chunks, reduced in order: the same weights); a cis-only fit on one (balance_copy cuts its chunks
+    by nproc, which changes the order its sums are added in)."""
     kw = {k: attrs[k] for k in BALANCE_KEYS if k in attrs and attrs[k] is not None}
     if cis_only is not None:
         kw['cis_only'] = cis_only
         kw.pop('trans_only', None)
-    stats = balance_copy(cooler.Cooler(str(path)), 1, 'weight', max_iters=int(max_iters),
-                         rescale_marginals=rescale_marginals, **kw)
+    stats = balance_copy(cooler.Cooler(str(path)), 1 if kw.get('cis_only') else int(nproc), 'weight',
+                         max_iters=int(max_iters), rescale_marginals=rescale_marginals, **kw)
     converged = np.asarray(stats['converged']).tolist() if isinstance(stats, dict) else None
     return kw, converged
 
@@ -72,12 +74,13 @@ def count_dtype(clr):
         return np.dtype(h5['pixels/count'].dtype)
 
 
-def merged_map(members, path, weight='weight', max_iters=2000, balance=True):
+def merged_map(members, path, weight='weight', max_iters=2000, balance=True, nproc=1):
     """(uri, how, balance facts) of a condition's map: one member is its own map; two or more have their raw counts
     summed (cooler.merge_coolers, int64 counts) and the sum balanced like the first member. balance=False leaves the
     sum unbalanced for a caller that draws and rebalances it anyway (equal_depth_maps): the facts then carry the
     settings to balance it like the first member (`like`), and the genome-wide fit, the longest step at fine bins
-    (about 4 min a map at 25 kb on 70 million pixels), is not made only to be thrown away."""
+    (about 4 min a map at 25 kb on 70 million pixels), is not made only to be thrown away. Kept, the fit is the
+    region's values (a genome-wide ICE weight of a bin depends on every chromosome): it runs on the job's `nproc`."""
     if len(members) == 1:
         return members[0]['path'], 'the sample itself', {}
     first = cooler.Cooler(members[0]['path'])
@@ -95,7 +98,7 @@ def merged_map(members, path, weight='weight', max_iters=2000, balance=True):
     if not balance:
         return str(path), f'merged from {len(members)} replicates', {
             'like': attrs, **({'balance_scope_note': scope_note} if scope_note else {})}
-    kw, converged = balance_like(path, attrs, max_iters, cis_only=cis_only)
+    kw, converged = balance_like(path, attrs, max_iters, cis_only=cis_only, nproc=nproc)
     return str(path), f'merged from {len(members)} replicates, rebalanced like them', {
         'balance_params': kw, 'converged': converged, 'max_iters': int(max_iters),
         **({'balance_scope_note': scope_note} if scope_note else {})}
@@ -351,7 +354,7 @@ def condition_maps(job, out, p):
     maps = []
     for k, (condition, group) in enumerate(by_condition.items()):
         uri, how, balance = merged_map(group, tmp / f'merged-{k}.cool', p['normalization'] if p['normalization'] != 'NONE'
-                                       else 'weight', balance=not redraw)
+                                       else 'weight', balance=not redraw, nproc=int(job.get('nproc', 1)))
         weight = p['normalization']
         if len(group) > 1 and weight not in ('NONE', 'weight'):
             how += f'; read with the ICE weight (the stored vector {weight} does not survive merging)'

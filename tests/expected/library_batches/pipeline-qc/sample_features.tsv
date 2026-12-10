@@ -14,3 +14,8 @@ s2	B		cis_share_lt_2kb	0.452523172	2197	4855
 s2	B		cis_share_2kb_5kb	0.2333676622	1133	4855
 s2	B		cis_share_5kb_10kb	0.1754891864	852	4855
 s2	B		cis_share_ge_10kb	0.1386199794	673	4855
+s3	B		cis_fraction	0.5436730123	4855	8930
+s3	B		cis_share_lt_2kb	0.452523172	2197	4855
+s3	B		cis_share_2kb_5kb	0.2333676622	1133	4855
+s3	B		cis_share_5kb_10kb	0.1754891864	852	4855
+s3	B		cis_share_ge_10kb	0.1386199794	673	4855
