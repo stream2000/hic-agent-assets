@@ -26,7 +26,7 @@
   "tolerance_bp": null
  },
  "n_sets_given": 3,
- "seconds": 0.1,
+ "seconds": 0.08,
  "set": "union",
  "set_lines": {
   "S1": "3 calls (S1; selected on unknown), 0 of the set's 4 loops matched by its calls alone",

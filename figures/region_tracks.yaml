@@ -1,0 +1,24 @@
+name: region_tracks
+title: Contact map of the region over its tracks, per condition
+measure: [contact_map, contact_map_ratio]
+reads: {contact_map: [pixels.tsv], contact_map_ratio: [ratios.tsv]}
+# the tracks drawn under the map, one row each, from the runs of these measures in the same session (any map of the
+# map's conditions; one line a sample, coloured by condition)
+tracks:
+  insulation_track: {file: track.tsv, column: log2_insulation_score, label: 'log2 insulation'}
+  multiscale_insulation: {file: track.tsv, column: insulation_score, label: 'insulation (CustardPy)'}
+  compartment_eigenvector: {file: e1.tsv, column: E1, label: E1}
+  drf: {file: track.tsv, column: drf, label: DRF}
+  dihmm_domains: {file: track.tsv, column: di, label: DI}
+look_for: >-
+  On the map: squares along the diagonal (domains), dots at their corners (loops), lines leaving the diagonal
+  (stripes), a checkerboard further out (compartments). Under it, each track at the same position: a domain edge sits
+  over a dip of the insulation track and a sign change of DI; a compartment change shows as an E1 run changing sign in
+  every sample of one condition and in none of the other. With the ratio row, red is more contacts in the condition
+  than in the reference and blue fewer: a change confined to a square or a dot is local; one that follows distance from
+  the diagonal is a change of the contact decay (values oe divide it out). Isolated pixels of either colour are noise.
+parameters:
+  ratio: {default: true, type: bool, level: convention, source: 'with contact_map_ratio: its log2 ratio of each condition to the reference is drawn after the maps (CustardPy --triangle_ratio_multi); contact_map has no ratio'}
+  max_maps: {default: 4, type: int, level: convention, source: 'one map row a condition: more than four rows leave too little height for each at report size'}
+  max_samples: {default: 8, type: int, level: convention, source: 'one line a sample in each track: more than eight lines in one track cannot be told apart'}
+  max_distance: {default: null, type: int, level: convention, source: 'null = the whole triangle (bins up to the region''s width apart); a distance in bp cuts it lower, as CustardPy plotHiCfeature --distance_max'}

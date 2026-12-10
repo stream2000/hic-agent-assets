@@ -22,8 +22,10 @@ Functions:
 - shifted controls (coolpup.py 1.1.0 _control_regions; site_pair_contacts): each pair copied n times, both anchors
   moved by one random distance in [min_shift, max_shift) with a random sign (numpy RandomState draws, as coolpup.py);
 - loop-anchor pairs (van Ruiten et al. 2022 extended loops)."""
+import gzip
 import hashlib
 import logging
+import math
 import warnings
 from bisect import bisect_left, bisect_right
 from contextlib import contextmanager
@@ -65,11 +67,41 @@ def chroms_of(clr, spec):
     return select_chroms(clr, spec)
 
 
+def _text(path):
+    """A loop list opened as text, gzip-compressed (Fit-Hi-C writes its lists so) or not."""
+    with open(path, 'rb') as fh:
+        packed = fh.read(2) == b'\x1f\x8b'
+    return gzip.open(path, 'rt') if packed else open(path)
+
+
+# Fit-Hi-C's merge-filter output (fithic/utils/CombineNearbyInteraction.py:244, 461: the header and each row; the
+# CustardPy run_fithic.sh:81-85 <label>_<bin>.merged.gz): chr1 mid1 chr2 mid2 CC p fdr bin1_low bin1_high bin2_low
+# bin2_high sumCC StrongConn. mid = the middle of the bin, ((k - 1) bin + k bin) / 2; bin*_low/high = the span of the
+# connected component, multiples of the bin.
+FITHIC_MERGED = ['chr1', 'mid1', 'chr2', 'mid2']
+
+
+def _fithic_rows(rows):
+    """BEDPE rows of Fit-Hi-C merged rows (split fields): each bin [mid - bin/2, mid + bin/2). The bin is the greatest
+    common divisor of 2 x mid and the component spans (every one a multiple of the bin; a component of one bin spans
+    (k-1) bin to k bin, whose divisor is the bin itself)."""
+    values = [int(round(2 * float(f[1]))) for f in rows] + [int(round(2 * float(f[3]))) for f in rows] + \
+        [int(float(x)) for f in rows for x in f[7:11] if len(f) >= 11]
+    size = math.gcd(*values)
+    if size <= 0:
+        raise ValueError('Fit-Hi-C rows: no bin size could be read from the midpoints and spans')
+    half = size // 2
+    return [(f[0], int(round(float(f[1]))) - half, int(round(float(f[1]))) + half,
+             f[2], int(round(float(f[3]))) - half, int(round(float(f[3]))) + half) for f in rows]
+
+
 def read_bedpe(path):
     """The first six columns of a BEDPE file as chrom1..end2. Lines starting with '#' and header lines (a second field
-    that is not an integer) are skipped, so Juicer's merged_loops.bedpe, a headed table or a plain BEDPE all read."""
-    rows, lines = [], 0
-    with open(path) as fh:
+    that is not an integer) are skipped, so Juicer's merged_loops.bedpe, Mustache's loop table (BIN1_CHR BIN1_START
+    BIN1_END BIN2_CHROMOSOME BIN2_START BIN2_END FDR DETECTION_SCALE), a headed table or a plain BEDPE all read. A
+    Fit-Hi-C merged list (gzip or not; header chr1 mid1 chr2 mid2 ...) is read as its bins (_fithic_rows)."""
+    rows, lines, fithic = [], 0, []
+    with _text(path) as fh:
         for line in fh:
             if not line.strip() or line.startswith('#'):
                 continue
@@ -77,10 +109,18 @@ def read_bedpe(path):
             f = line.rstrip('\n').split('\t')
             if len(f) < 6:
                 f = line.split()
+            if lines == 1 and f[:4] == FITHIC_MERGED:
+                fithic = [None]
+                continue
+            if fithic:
+                fithic.append(f)
+                continue
             try:
                 rows.append((f[0], int(float(f[1])), int(float(f[2])), f[3], int(float(f[4])), int(float(f[5]))))
             except (ValueError, IndexError):
                 continue
+    if fithic and len(fithic) > 1:
+        rows = _fithic_rows(fithic[1:])
     if not rows and lines <= 1:
         # a header or nothing: a list with no loop (loop_calls writes its header only when the caller called none)
         raise ValueError(f'{path} holds no loop (0 rows), so there is nothing to measure: a loop_calls result that '
@@ -1010,7 +1050,7 @@ def matched_mask(reference, query, tolerance_bp=None):
 
 def read_calls(path):
     """A loop table written by loop_calls (or any BEDPE): the six coordinates, cis rows; other columns kept."""
-    with open(path) as handle:
+    with _text(path) as handle:
         first = handle.readline()
     if first.startswith('chrom1\t') or first.startswith('feature_id\t'):
         frame = pd.read_csv(path, sep='\t')

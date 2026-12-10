@@ -21,6 +21,7 @@
   10000
  ],
  "n_samples": 3,
+ "pipeline_qc": [],
  "read": {
   "s0": {
    "bands": "<root>/data/library_batches/map0.cool",

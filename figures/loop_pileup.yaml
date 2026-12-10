@@ -1,0 +1,15 @@
+name: loop_pileup
+title: Aggregate loop pileup (APA) per condition and their log2 ratio
+measure: loop_strength
+reads: [pileup.tsv, summary.tsv]
+look_for: >-
+  The spot at the centre against its surroundings: a sharper, redder centre is a stronger enrichment of the loop
+  anchors' contacts over each map's own expected. The number on each panel is the center_oe loop_strength reports for
+  each map of that condition (over the square drawn at the centre); the ratio panel shows where the change sits.
+  Every panel is observed over its map's own expected at each distance, so a change of contacts with distance alone
+  is already divided out: a ratio that is red or blue over the whole window, not only at the centre, is a change of
+  the neighbourhood the loops sit in (their domains or compartments), not of the loops.
+parameters:
+  reference: {default: null, type: str, level: convention, source: 'null = the first condition of the table (registry order), the denominator of each ratio panel, as contact_map_ratio puts the reference second; give a condition to divide by it'}
+  max_conditions: {default: 4, type: int, level: convention, source: 'one panel per condition and one ratio panel per condition after the reference: more than four conditions do not fit one row at report width'}
+  color_limit_log2: {default: null, type: float, level: convention, source: 'null = the largest |log2 O/E| over the condition panels, so the condition panels share one scale centred on 1 (coolpup.py plotpup draws O/E on a log scale centred on 1); the ratio panels share their own symmetric scale'}

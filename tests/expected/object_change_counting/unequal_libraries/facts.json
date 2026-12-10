@@ -40,7 +40,7 @@
  ],
  "reference_condition": "WT",
  "resolution": 1000,
- "seconds": 0.22,
+ "seconds": 0.18,
  "selected_on_from": "table",
  "selected_on_read": {
   "KO_u1": "none of 28 objects",

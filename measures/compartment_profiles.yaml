@@ -1,11 +1,12 @@
 name: compartment_profiles
-title: Compartment profiles along one chromosome (plot)
+title: Compartment profiles along one chromosome or the genome (plot)
 keywords: [compartments]
-question: 'What several samples'' compartment tracks look like along one chromosome, as a picture and a table grouped by condition.'
+question: 'What several samples'' compartment tracks look like along one chromosome or along the whole genome, as a picture and a table grouped by condition.'
 not_for: 'A number for track similarity or switching: e1_concordance.'
 says: >-
-  A picture and a table of several samples' E1 tracks along one chromosome (or a window of it): one row per sample,
-  grouped by condition, A (E1 > 0) red and B blue, with a baseline track on top when given.
+  A picture and a table of several samples' E1 tracks along one chromosome (or a window of it), or every chromosome
+  side by side (chrom=genome): one row per sample, grouped by condition, A (E1 > 0) red and B blue, with a baseline
+  track on top when given.
 read_first:
   - 'A picture: how alike the tracks are, and how many bins switch, are numbers in e1_concordance.'
   - 'E1 near 0 flips sign with noise; a colour change at a weak bin is not a switch.'
@@ -17,11 +18,11 @@ inputs:
   tracks: compartment_eigenvector tables
   reference: optional baseline track
 outputs:
-  profiles: {file: profiles.tsv, columns: {start: bin start, '<sample>': its E1}}
+  profiles: {file: profiles.tsv, columns: {chrom: chromosome, start: bin start, '<sample>': its E1}}
 summary: null
 cost: {cores: 1}
 parameters:
-  chrom: {default: first, type: str, level: question, source: 'a display choice: first = the first chromosome with values; name the chromosome the question asks for'}
+  chrom: {default: first, type: str, level: question, source: 'a display choice: first = the first chromosome with values; name the chromosome the question asks for', alternatives: {genome: 'every chromosome with values, side by side in the first track''s order (CustardPy plotCompartmentGenome): the whole-genome A/B overview; start and end do not apply'}}
   column: {default: E1, type: str, level: convention, source: compartment_eigenvector output}
   start: {default: null, type: int, level: question, source: whole chromosome}
   end: {default: null, type: int, level: question, source: whole chromosome}

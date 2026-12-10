@@ -15,10 +15,17 @@ Long-range cis (not a grouping feature): long_cis_share = cis contacts at a bin-
 more over the cis contacts (the denominator of cis_share_*), long_cis_fraction = the same contacts over all contacts
 (cis_fraction x long_cis_share). far_cis.tsv gives both at every band edge and at long_range_bp.
 
-Outputs: samples.tsv (one row per sample: library_group, every feature, long_cis_share and long_cis_fraction),
-sample_features.tsv (value, numerator, denominator), groups.tsv (one row: the groups, max_within, min_across,
-max_replicate, conditions in several groups), group_features.tsv, far_cis.tsv (one row per sample and lower limit
-min_bp: long_cis_share, long_cis_fraction, contacts, cis, total)."""
+Pipeline QC (not a grouping feature): where a map's item carries alignment_stats (the pairtools dedup stats or
+CustardPy mapping_stats.txt the registry records beside the map), the counts of the library before it was binned:
+pairs_total, mapped_fraction, dup_fraction, valid_pairs, valid_fraction, pairs_cis_fraction (_qc.pipeline_qc gives
+each definition and its CustardPy/pairtools line; facts.read names the file); qc_why_empty says "not available" where
+none is given.
+
+Outputs: samples.tsv (one row per sample: library_group, every feature, long_cis_share and long_cis_fraction, the
+pipeline QC), sample_features.tsv (value, numerator, denominator), groups.tsv (one row: the groups, max_within,
+min_across, max_replicate, conditions in several groups), group_features.tsv, condition_features.tsv (per condition
+and column of samples.tsv: n_samples, mean, min, max), far_cis.tsv (one row per sample and lower limit min_bp:
+long_cis_share, long_cis_fraction, contacts, cis, total)."""
 import itertools
 
 import cooler
@@ -27,6 +34,10 @@ import pandas as pd
 
 import _qc as Q
 from _hic import Timer, read_job, write_result
+
+
+NO_QC = ('pipeline QC not available: no pairtools or CustardPy stats are registered beside the map (alignment_stats; '
+         'hic register records them from the qc_report/ of a CustardPy sample folder)')
 
 
 def main():
@@ -41,7 +52,7 @@ def main():
     # the lower limits of long-range cis read in far_cis.tsv: every band edge and long_range_bp (counted in one pass
     # over the pixels at the finer cut; the bands of distance_edges are sums of its sub-bands)
     limits = sorted(set(edges) | {long_bp})
-    data, conditions, read, far = {}, {}, {}, []
+    data, conditions, read, far, qc, unread = {}, {}, {}, [], {}, {}
     for m in members:
         fine = cooler.Cooler(m['path'])
         if p['resolution'] is not None and int(fine.binsize) != int(p['resolution']):
@@ -66,6 +77,12 @@ def main():
                             contacts=float(at_least) if floats else int(at_least), cis=denom, total=total))
         conditions[m['label']] = m['group'] or m['label']
         read[m['label']] = {'cis_fraction': uri, 'bands': m['path'], **({'counts': Q.FLOAT_PIXELS} if floats else {})}
+        if m.get('alignment_stats'):
+            read[m['label']]['pipeline_qc'] = m['alignment_stats']
+            try:
+                qc[m['label']] = {**Q.pipeline_qc(Q.pipeline_counts(m['alignment_stats'])), 'qc_why_empty': ''}
+            except ValueError as exc:       # a file the pipeline left empty or another report: said, the rest read
+                unread[m['label']] = f'pipeline QC not read: {exc}'
     samples = list(data)
     z, gap_factor = float(p['counting_z']), float(p['gap_factor'])
     group, cut, dist = {}, None, None
@@ -99,8 +116,16 @@ def main():
     at = far[far.min_bp == long_bp].set_index('sample')
     wide = pd.DataFrame([dict(sample=s, condition=conditions[s], library_group=group.get(s, ''),
                               **{f: data[s][f][0] for f in features},
-                              long_cis_share=at.loc[s, 'long_cis_share'], long_cis_fraction=at.loc[s, 'long_cis_fraction'])
+                              long_cis_share=at.loc[s, 'long_cis_share'],
+                              long_cis_fraction=at.loc[s, 'long_cis_fraction'],
+                              **qc.get(s, {**dict.fromkeys(Q.PIPELINE_QC, np.nan),
+                                           'qc_why_empty': unread.get(s, NO_QC)}))
                          for s in samples])
+    values = [c for c in wide.columns if c not in ('sample', 'condition', 'library_group', 'qc_why_empty')]
+    by_condition = pd.DataFrame([dict(condition=c, feature=f, n_samples=int(rows[f].notna().sum()),
+                                      mean=rows[f].mean(), min=rows[f].min(), max=rows[f].max(),
+                                      samples=', '.join(rows['sample']))
+                                 for c, rows in wide.groupby('condition', sort=False) for f in values])
     long = pd.DataFrame([dict(sample=s, condition=conditions[s], library_group=group.get(s, ''), feature=f,
                               value=data[s][f][0], numerator=data[s][f][1], denominator=data[s][f][2])
                          for s in samples for f in features])
@@ -113,7 +138,8 @@ def main():
                                      min=float(np.min(v)), max=float(np.max(v)), samples=', '.join(inside)))
     tables = {}
     for name, frame in [('samples', wide), ('sample_features', long), ('groups', groups),
-                        ('group_features', pd.DataFrame(feature_rows)), ('far_cis', far)]:
+                        ('group_features', pd.DataFrame(feature_rows)), ('condition_features', by_condition),
+                        ('far_cis', far)]:
         path = out / f'{name}.tsv'
         frame.to_csv(path, sep='\t', index=False, float_format='%.17g')
         tables[name] = path
@@ -129,8 +155,12 @@ def main():
         if split:
             notes.append(f'conditions in more than one library group: {", ".join(split)} (check the sample sheet: '
                          'composition can differ by batch or by biology)')
-    facts = dict(n_samples=len(samples), features=features, distance_edges=edges, long_range_bp=long_bp,
-                 long_range_limits=limits, counting_z=z, gap_factor=gap_factor,
+    lacking = [s for s in samples if s not in qc and s not in unread]
+    if lacking:
+        notes.append(f'{", ".join(lacking)}: {NO_QC}')
+    notes += [f'{s}: {why}' for s, why in unread.items()]
+    facts = dict(n_samples=len(samples), features=features, pipeline_qc=sorted(qc), distance_edges=edges,
+                 long_range_bp=long_bp, long_range_limits=limits, counting_z=z, gap_factor=gap_factor,
                  read=read, seconds=timer.seconds(),
                  definition=('distance = the largest difference of any feature (a share of contacts); groups = the '
                              'single-linkage cut into at most n/2 groups in which every pair across groups is farther apart '

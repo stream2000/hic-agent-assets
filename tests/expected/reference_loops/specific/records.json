@@ -32,6 +32,22 @@
      500000.0
     ]
    ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "n_called_in_every_condition 0"
+   ],
+   "differs_by": "",
+   "name": "n_called_in_one_condition",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "reference=WT,set=specific",
+     1.0
+    ]
+   ]
   }
  ]
 }

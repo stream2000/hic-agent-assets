@@ -138,7 +138,7 @@ depth_sensitive:                  # optional: the numbers follow sequencing dept
   why_off: <when draws is 0: why full depth is the default>
   check: {ratio: <x>, facts: {<fact>: <value>}, source: <the calibration>}   # when draws is 0: from which depth ratio of the compared maps a full-depth reading moves with depth; at or over it the Choices line says the data decide
 p_counts: {<p or q column>: <what it counts: units, bins, genes, regions, circular shifts>}   # when not units
-depth_line: false                 # optional: no Depth line (map_depth, map_draw themselves)
+depth_line: false                 # optional: no Depth line and no resolution problem: values that neither depth nor a bin's contacts change (map_depth, map_draw themselves; library_batches: shares of all contacts)
 balanced_trans: [<parameter condition>, ...]   # optional: true, or the calls (one condition holding is enough) that read trans contacts with the map's balancing weights
 inputs_at: {<input>: {<input param>: <own param>}}   # optional: the measure owns that setting of a given result; beside: <own param> also makes it at that value
 sources: [<papers and tools>]
@@ -252,6 +252,11 @@ Runtime conventions (hicrun, not the recipe):
 - `stratum_field` (a parameter, default `auto`): a measure that compares samples with each other gets each sample's
   stratum in its group input. hicrun resolves `auto` as compare does (cohort, batch or series, the first that splits
   the samples; `none` = no strata) and records the field it chose.
+- `alignment_stats: true`: each sample's group item carries the path of its registered pipeline QC (the registry's
+  `alignment_stats`, which `hic register` records from a CustardPy sample folder's `qc_report/`), as `stratum_field`
+  carries the stratum. Only a measure that declares it gets it, so no other job key moves; a sample with none gets
+  nothing, and the recipe says which samples had no QC (`library_batches` reads pairtools stats and CustardPy
+  `mapping_stats.txt`).
 - Units: group inputs carry `unit` and `unit_basis` per sample; with no unit registered each library is a unit and
   `unit_basis` says so. A recipe that tests over units writes `p_counts` (what n counts) beside its p.
 - A p or q that counts bins, genes, regions or shifts is declared in `p_counts`; the measure card prints it. Where
@@ -486,6 +491,19 @@ groups of rows and the scripts of `tests/scripts/` (checks that cannot be rows: 
 `--row <id>` one row. The definition checks (`tests/definitions/`) run on the host. The whole set
 (`scripts/test/integration.sh <images> <core>`) is the integration test, run before an evaluation run is launched
 and, with `--references` (every reference script of `tests/references/` run again), before a release.
+
+## Figures
+
+A figure is drawn for people, after the agent has finished, from the tables a session's jobs wrote: the agent never
+sees it. `figures/<name>.yaml` gives `title`, `measure` (one name, or a list when any of them gives the tables, with
+`reads: {measure: [files]}`), `look_for` (what to look for in it), `parameters` (each with `level` and `source`, as a
+measure's) and, for a figure that draws other measures' tables under its own, `tracks: {measure: {file, column,
+label}}`. `figures/<name>.py` defines `draw(jobs, params, plt, read)` (and takes `tracks=` when the definition has
+tracks: each entry with that measure's `jobs` from the same session). Colour by the registry's conditions
+(`job.conditions`). While a figure loads, its folder and `recipes/` are on the path: `figures/_figure.py` gives what
+figures share (`number`, `condition_colours`, `DASHES`), and a figure may import a recipe helper (`_mapplot`). `reports/default.yaml` orders the figures a session report draws; the report takes one of each
+before a second of any. `tests/definitions/check_figures.py` checks each definition against its measures' outputs and
+draws it from a synthetic table set: a new figure needs a fixture there.
 
 ## Method notes
 

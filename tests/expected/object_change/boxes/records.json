@@ -125,7 +125,7 @@
   {
    "base": "",
    "basis": [
-    "fraction_increased_fold_counting 4.93e-136; fraction_increased_fold_minus_counting -4.93e-136"
+    "fraction_increased_fold_counting 0; fraction_increased_fold_minus_counting 0"
    ],
    "differs_by": "",
    "name": "fraction_increased_fold rows stratum=all",
@@ -151,6 +151,22 @@
     [
      "job=job,change=log2_ratio,condition=KO,reference_condition=WT",
      ""
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "n_called_toward_selection 0; n_called_selected_both 0; n_called 0"
+   ],
+   "differs_by": "",
+   "name": "n_called_selected_one rows stratum=all",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,change=log2_ratio,condition=KO,reference_condition=WT",
+     0.0
     ]
    ]
   }

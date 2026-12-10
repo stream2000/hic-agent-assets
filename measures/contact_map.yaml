@@ -44,6 +44,7 @@ parameters:
     alternatives: {true: 'when the maps'' cis contacts differ and they are compared side by side: every map drawn per chromosome to the lowest cis contacts (one draw, depth_seed) and rebalanced (depth matching as in Yardimci et al. 2019)'}
   depth_seed: {default: 0, type: int, level: convention, source: library seed of the equal-depth draw}
   figure: {default: true, type: bool, level: convention, source: 'the figure on by default (every map on one shared colour scale)'}
+  shape: {default: square, choices: [square, triangle], type: str, level: convention, source: 'square: the region x region matrix, each map beside the other', alternatives: {triangle: 'the upper triangle turned 45 degrees, diagonal at the bottom, position in Mb along x, each map above the other (CustardPy drawTriangleMulti, the lab''s most used map drawing): for one region against itself (no region2, not region genome)'}}
 limits:
   - The cooler route only; a .hic is read after conversion to cooler.
   - region genome draws observed values with no equal-depth draw; its pixel table grows with the square of the bins (choose a coarse layer).

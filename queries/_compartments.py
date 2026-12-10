@@ -804,7 +804,10 @@ def switching_records(s, rows, comparisons, fixed=None):
     mine = [_f(r.get('switched_to_ref_samples')) for r in rows if r['condition'] == cond]
     own = [_f(r.get('switched_to_ref_samples')) for r in rows if r['condition'] == ref]
     if any(v is not None for v in mine):
-        add(f'switched against each {ref} map (criterion)', f'{cond} {_rng(mine)} vs {ref} among themselves {_rng(own)}',
+        among = _rng(own)       # empty with one reference map: there is no reference-to-reference switching
+        add(f'switched against each {ref} map (criterion)',
+            f'{cond} {_rng(mine)} vs {ref} among themselves {among}' if among else
+            f'{cond} {_rng(mine)}; no criterion: one {ref} map (two or more give {ref} against {ref})',
             table='values.tsv')
         d = [_f(r.get('direction_to_ref_samples')) for r in rows if r['condition'] == cond]
         add('direction per sample, (A->B - B->A) / bins', f'{cond} {_rng(d, lambda x: f"{100 * x:+.2f}%")}',
@@ -1305,7 +1308,10 @@ def resolution_records(s):
         value, low, high = (_f(row.get(k)) for k in ('heldout_strength', 'heldout_low', 'heldout_high'))
         if value is None:
             return 'unavailable'
-        interval = f' [{low:.3g}, {high:.3g}]' if low is not None and high is not None else ' (interval unavailable)'
+        chroms = [c for c in (row.get('chroms') or '').split(', ') if c]
+        interval = f' [{low:.3g}, {high:.3g}]' if low is not None and high is not None else \
+            f' (no interval: {len(chroms)} chromosome{"s" if len(chroms) != 1 else ""}, a chromosome draw needs three)' \
+            if 0 < len(chroms) < 3 else ' (interval unavailable)'
         return f'H {value:.3g}{interval}'
 
     readings = []

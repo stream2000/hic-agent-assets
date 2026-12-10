@@ -72,9 +72,12 @@ def count_dtype(clr):
         return np.dtype(h5['pixels/count'].dtype)
 
 
-def merged_map(members, path, weight='weight', max_iters=2000):
+def merged_map(members, path, weight='weight', max_iters=2000, balance=True):
     """(uri, how, balance facts) of a condition's map: one member is its own map; two or more have their raw counts
-    summed (cooler.merge_coolers, int64 counts) and the sum balanced like the first member."""
+    summed (cooler.merge_coolers, int64 counts) and the sum balanced like the first member. balance=False leaves the
+    sum unbalanced for a caller that draws and rebalances it anyway (equal_depth_maps): the facts then carry the
+    settings to balance it like the first member (`like`), and the genome-wide fit, the longest step at fine bins
+    (about 4 min a map at 25 kb on 70 million pixels), is not made only to be thrown away."""
     if len(members) == 1:
         return members[0]['path'], 'the sample itself', {}
     first = cooler.Cooler(members[0]['path'])
@@ -89,6 +92,9 @@ def merged_map(members, path, weight='weight', max_iters=2000):
                          dtypes={'count': kind})
     attrs = weight_attrs(first, weight)
     cis_only, scope_note = pool_balance_scope(members, weight)
+    if not balance:
+        return str(path), f'merged from {len(members)} replicates', {
+            'like': attrs, **({'balance_scope_note': scope_note} if scope_note else {})}
     kw, converged = balance_like(path, attrs, max_iters, cis_only=cis_only)
     return str(path), f'merged from {len(members)} replicates, rebalanced like them', {
         'balance_params': kw, 'converged': converged, 'max_iters': int(max_iters),
@@ -177,7 +183,10 @@ def equal_depth_maps(maps, chroms, seed, tmp, weight='weight'):
         clr = cooler.Cooler(m['uri'])
         path = Path(tmp) / f'depth-{k}.cool'
         counts = draw_cis(clr, chroms, target, seed, path, Path(tmp) / f'depth-{k}')
-        kw, converged = balance_like(path, weight_attrs(clr, weight), 2000, cis_only=True)
+        like = m['balance'].pop('like', None)       # a merged map left unbalanced: its first member's settings
+        kw, converged = balance_like(path, weight_attrs(clr, weight) if like is None else like, 2000, cis_only=True)
+        if like is not None:
+            m['balance'].update(balance_params=kw, converged=converged, max_iters=2000)
         out.append(dict(m, uri=str(path), how=m['how'] + '; drawn per chromosome to the lowest cis contacts among the '
                         'maps, rebalanced cis', weight='weight' if m['weight'] != 'NONE' else 'NONE'))
         rows += [dict(map=m['label'], chrom=c, depth_seed=int(seed), **v) for c, v in counts.items()]
@@ -338,10 +347,11 @@ def condition_maps(job, out, p):
     second = region(p.get('region2') or p['region'], sizes)
     chroms = sorted({first[0], second[0]}, key=list(sizes).index)
     tmp = Path(job.get('tmp', out))
+    redraw = bool(p.get('equal_depth')) and len(by_condition) > 1     # every map is drawn and rebalanced below
     maps = []
     for k, (condition, group) in enumerate(by_condition.items()):
         uri, how, balance = merged_map(group, tmp / f'merged-{k}.cool', p['normalization'] if p['normalization'] != 'NONE'
-                                       else 'weight')
+                                       else 'weight', balance=not redraw)
         weight = p['normalization']
         if len(group) > 1 and weight not in ('NONE', 'weight'):
             how += f'; read with the ICE weight (the stored vector {weight} does not survive merging)'
@@ -352,9 +362,10 @@ def condition_maps(job, out, p):
         maps.append(dict(label=label, condition=condition, members=', '.join(m['label'] for m in group),
                          n_replicates=len(group), uri=uri, how=how, weight=weight, balance=balance))
     for m in maps:
-        check_weight(cooler.Cooler(m['uri']), m['weight'], m['label'])
+        if 'like' not in m['balance']:
+            check_weight(cooler.Cooler(m['uri']), m['weight'], m['label'])
     draws = []
-    if p.get('equal_depth') and len(maps) > 1:
+    if redraw:
         maps, draws = equal_depth_maps(maps, chroms, int(p['depth_seed']), tmp, 'weight')
     for m in maps:
         m['cis_contacts'] = sum(cis_contacts(cooler.Cooler(m['uri']), chroms).values())   # float for fractional maps

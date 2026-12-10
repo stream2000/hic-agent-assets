@@ -153,6 +153,22 @@
      0.0004334477708
     ]
    ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "n_called_toward_selection 0; n_called_selected_both 13; n_called 13"
+   ],
+   "differs_by": "",
+   "name": "n_called_selected_one rows stratum=all",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "job=job,change=log2_ratio,condition=KO,reference_condition=WT",
+     0.0
+    ]
+   ]
   }
  ]
 }

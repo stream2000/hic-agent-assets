@@ -76,6 +76,10 @@ alone = "of the set's 4 loops matched by its calls alone"
 assert res['facts']['set_lines'] == {'WT1': f'2 calls (WT; selected on unknown), 0 {alone}',
                                      'WT2': f'2 calls (WT; selected on unknown), 1 {alone}',
                                      'KO1': f'3 calls (KO; selected on KO1), 1 {alone}'}, res['facts']['set_lines']
+# where each loop was called, by hand: the shared loop and WT1's second (KO's call 5 kb off) in WT and KO; WT2's chr2
+# loop in WT alone, KO1's in KO alone
+summary = pd.read_csv(res['tables']['summary'], sep='\t').iloc[0]
+assert (summary.n_called_in_every_condition, summary.n_called_in_one_condition) == (2, 2), summary.to_dict()
 chosen = res['facts']['choices']['match_tolerance_bp']
 assert list(chosen['chosen']) == ['sum of anchor widths (anchors 10,000 bp; tolerance 20,000 bp)'], chosen
 

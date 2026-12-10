@@ -168,6 +168,15 @@
      ""
     ]
    ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "n_called_selected_one rows stratum=all",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
   }
  ]
 }

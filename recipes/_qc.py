@@ -2,10 +2,12 @@
 
 Functions:
 - map quality: label_bp, band_names, band_counts, cis and total raw contacts of a layer (cis_fraction)
-- library batches: distances (L-infinity with the binomial noise of the largest-difference feature), best_cut
+- library batches: distances (L-infinity with the binomial noise of the largest-difference feature), best_cut; the
+  pipeline QC beside a map (pipeline_counts from pairtools or CustardPy stats, pipeline_qc)
 - replicate similarity: the hicreppy SCC per chromosome, h by resolution, the length-weighted genome value.
 Plain functions."""
 import itertools
+import re
 
 import cooler
 import numpy as np
@@ -81,6 +83,54 @@ def coarsest_layer(uri):
         return cooler.Cooler(uri), uri
     chosen = f"{path}::{max(groups, key=lambda g: int(g.rsplit('/', 1)[1]))}"
     return cooler.Cooler(chosen), chosen
+
+
+# ----------------------------------------------------------------------------------------- pipeline QC beside the map
+# The counts a pairtools-based pipeline leaves beside its map. pairtools dedup --output-stats writes `key<TAB>value`
+# lines (CustardPy custardpy_cooler_subfunc.sh:34-37, qc_report/pairtools_dedup.stats.txt); CustardPy's table
+# qc_report/mapping_stats.txt is made from that file by get_qc.py (subfunc.sh:43) and gives the same counts by label.
+PAIRTOOLS_KEYS = ('total', 'total_unmapped', 'total_mapped', 'total_dups', 'total_nodups', 'cis', 'trans', 'cis_1kb+')
+MAPPING_STATS_LABELS = {      # get_qc.py:20-56, the row labels of each count
+    'Total Read Pairs': 'total', 'Unmapped Read Pairs': 'total_unmapped', 'Mapped Read Pairs': 'total_mapped',
+    'PCR Dup Read Pairs': 'total_dups', 'No-Dup Read Pairs': 'total_nodups', 'No-Dup Cis Read Pairs': 'cis',
+    'No-Dup Trans Read Pairs': 'trans', 'No-Dup Cis Read Pairs >= 1kb': 'cis_1kb+'}
+PIPELINE_QC = ('pairs_total', 'mapped_fraction', 'dup_fraction', 'valid_pairs', 'valid_fraction', 'pairs_cis_fraction')
+
+
+def pipeline_counts(path):
+    """{pairtools key: count} of PAIRTOOLS_KEYS from a pairtools dedup stats file or CustardPy's mapping_stats.txt;
+    ValueError naming what is missing for any other file."""
+    counts = {}
+    with open(path) as fh:
+        for line in fh:
+            parts = line.rstrip('\n').split('\t')
+            if len(parts) == 2 and parts[0] in PAIRTOOLS_KEYS:
+                counts[parts[0]] = int(float(parts[1]))
+                continue
+            label = re.match(r'^(.*?)\s{2,}([\d,]+)\s+[\d.]+%\s*$', line)
+            if label and label[1].strip() in MAPPING_STATS_LABELS:
+                counts[MAPPING_STATS_LABELS[label[1].strip()]] = int(label[2].replace(',', ''))
+    missing = [k for k in PAIRTOOLS_KEYS if k not in counts]
+    if missing:
+        raise ValueError(f'{path}: not a pairtools dedup stats file or a CustardPy mapping_stats.txt '
+                         f'(no {", ".join(missing)})')
+    return counts
+
+
+def pipeline_qc(counts):
+    """The library's pipeline QC from its pairtools counts: pairs_total = all read pairs parsed; mapped_fraction =
+    pairs with both sides mapped (MAPQ >= 30 in CustardPy) / all (get_qc.py:25-28); dup_fraction = PCR duplicates /
+    mapped pairs (pairtools summary/frac_dups; get_qc.py:29-30 prints them over all pairs); valid_pairs = trans + cis
+    >= 1 kb of the deduplicated pairs, valid_fraction = valid_pairs / deduplicated pairs (get_qc.py:51-52);
+    pairs_cis_fraction = cis / (cis + trans) of the deduplicated pairs (pairtools summary/frac_cis)."""
+    c = counts
+    valid = c['trans'] + c['cis_1kb+']
+    return dict(pairs_total=c['total'],
+                mapped_fraction=c['total_mapped'] / c['total'] if c['total'] else np.nan,
+                dup_fraction=c['total_dups'] / c['total_mapped'] if c['total_mapped'] else np.nan,
+                valid_pairs=valid,
+                valid_fraction=valid / c['total_nodups'] if c['total_nodups'] else np.nan,
+                pairs_cis_fraction=c['cis'] / (c['cis'] + c['trans']) if c['cis'] + c['trans'] else np.nan)
 
 
 def distances(samples, features, data):

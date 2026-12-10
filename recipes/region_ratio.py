@@ -1,7 +1,7 @@
 """contact_map_ratio: the log2 ratio of each condition's contact map of a region over the reference condition's.
 
 Inputs: maps [{label, path, group}]. Params: region, region2, resolution, normalization, values, reference_condition,
-pseudocount, median_filter, ratio_limit, equal_depth, depth_seed, figure (see measures/contact_map_ratio.yaml).
+pseudocount, median_filter, ratio_limit, equal_depth, depth_seed, figure, shape (see measures/contact_map_ratio.yaml).
 
 The maps are those of contact_map (replicates merged and rebalanced per condition; equal_depth draws them to the lowest
 cis contacts). values observed: each dense map is scaled to contacts per 10 million on the region's chromosome
@@ -27,6 +27,8 @@ def main():
     timer = Timer()
     if p['values'] not in ('observed', 'oe'):
         raise ValueError(f"values is observed or oe, got {p['values']!r}")
+    if p.get('shape') == 'triangle' and p.get('region2') not in (None, '', p.get('region')):
+        raise ValueError('shape triangle draws one region against itself; a region pair (region2) is drawn square')
     maps, draws, chroms, sizes, first, second = M.condition_maps(job, out, p)
     conditions = [m['condition'] for m in maps]
     control = p['reference_condition']
@@ -74,7 +76,8 @@ def main():
     if p['figure']:
         import _mapplot as P
         P.draw([(lab, P.to_dense(t, first, second, binsize, first == second)) for lab, t in panels], out / 'ratio_map.png',
-               f'log2 ratio, {p["region"]} ({binsize} bp, {p["values"]})', 'ratio', float(p['ratio_limit']))
+               f'log2 ratio, {p["region"]} ({binsize} bp, {p["values"]})', 'ratio', float(p['ratio_limit']),
+               shape=p.get('shape') or 'square', start=first[1] // binsize * binsize, binsize=binsize)
         files['figure'] = out / 'ratio_map.png'
     summary = []
     for frame in (ratios, other):

@@ -1,2 +1,2 @@
-set	reference	n_loops	loop_length_median_bp	n_loop_domains	chroms_left_out
-union		2	350000		
+set	reference	n_loops	n_called_in_every_condition	n_called_in_one_condition	loop_length_median_bp	n_loop_domains	chroms_left_out
+union		2	2	2	350000		

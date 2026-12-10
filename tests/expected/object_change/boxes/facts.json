@@ -46,7 +46,7 @@
  ],
  "reference_condition": "WT",
  "resolution": 1000,
- "seconds": 0.22,
+ "seconds": 0.15,
  "selected_on_from": "unknown",
  "selected_on_read": {
   "KO_u1": "none of 3 objects",

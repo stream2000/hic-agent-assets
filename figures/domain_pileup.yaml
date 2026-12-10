@@ -1,0 +1,14 @@
+name: domain_pileup
+title: Aggregate rescaled domain (TAD) per condition and their log2 ratio
+measure: domain_rescaled_pileup
+reads: [pileup.tsv, summary.tsv]
+look_for: >-
+  The square in the middle (the domains, rescaled to one size, between the dashed lines) against the two flanks beside
+  it: a redder square with bluer flanks is stronger insulation of the domains from their neighbours. The numbers are
+  the domain_oe and flank_oe domain_rescaled_pileup reports for each map. On the ratio panel, a change inside the square
+  alone is a change of contacts within the domains; a change along the edges or at the corner is a change at their
+  boundaries or of the loops at their corners.
+parameters:
+  reference: {default: null, type: str, level: convention, source: 'null = the first condition in call order (registry order), the denominator of each ratio panel'}
+  max_conditions: {default: 4, type: int, level: convention, source: 'one panel per condition and one ratio panel per condition after the reference: more than four conditions do not fit one row at report width'}
+  color_limit_log2: {default: null, type: float, level: convention, source: 'null = the 98th percentile of |log2 O/E| over the condition panels (coolpup.py plotpup draws O/E on a log scale centred on 1), one scale for every condition; the ratio panels share their own symmetric scale'}

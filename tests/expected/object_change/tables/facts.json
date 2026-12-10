@@ -18,7 +18,7 @@
   "KO_E1",
   "KO_E2"
  ],
- "seconds": 0.14,
+ "seconds": 0.15,
  "stratum_field": "batch",
  "table": "the result's first table",
  "units": {

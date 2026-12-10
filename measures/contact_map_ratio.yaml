@@ -37,6 +37,7 @@ parameters:
     says: 'The run log entry gives the depth ratio of the maps and a note gives how far their cis contacts differ: when they differ, the shallower map''s sparse pixels give large ratios, so call again with equal_depth true before reading a pattern.'}
   depth_seed: {default: 0, type: int, level: convention, source: library seed of the equal-depth draw}
   figure: {default: true, type: bool, level: convention, source: ratio maps on a fixed symmetric scale}
+  shape: {default: square, choices: [square, triangle], type: str, level: convention, source: 'square: the region x region matrix, each map beside the other', alternatives: {triangle: 'the upper triangle turned 45 degrees, diagonal at the bottom, position in Mb along x, each map above the other (CustardPy drawTriangleMulti, the lab''s most used map drawing): for one region against itself (no region2, not region genome)'}}
 limits:
   - Pixels with few contacts give large ratios; the pseudocount damps them and a median filter smooths them.
 sources:

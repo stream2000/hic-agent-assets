@@ -1,0 +1,14 @@
+name: scc_heatmap
+title: Sample-by-sample similarity, clustered
+measure: [replicate_scc, replicate_reproducibility]
+reads: {replicate_scc: [scc.tsv], replicate_reproducibility: [summary.tsv]}
+look_for: >-
+  Whether the maps cluster by condition: replicates of one condition joined first, then the conditions. A map that joins
+  another condition's maps, or the last of all, is the one to check (depth, library, a swapped label). Read the
+  numbers, not only the order: two conditions whose between-condition similarity is as high as the within-condition one
+  differ less than their replicates do. SCC rises with depth, so it is drawn at equal depth (the measure's main
+  reading).
+parameters:
+  branch: {default: depth, choices: [depth, main], type: str, level: convention, source: 'replicate_scc: depth = the pairs drawn to one depth (its main reading, part of HiCRep''s definition); main = each map at its own depth (beside it); falls back to main where the call drew none'}
+  linkage: {default: average, choices: [average, complete, single], type: str, level: convention, source: 'average linkage on 1 - score (scipy.cluster.hierarchy; CustardPy HiCRep.cluster and 3DChromatin_ReplicateQC clustered heatmaps are hierarchical on the score matrix)'}
+  max_samples: {default: 24, type: int, level: convention, source: 'cells stay readable with their number up to two dozen maps'}

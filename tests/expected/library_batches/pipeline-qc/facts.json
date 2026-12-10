@@ -1,0 +1,46 @@
+{
+ "counting_z": 1.96,
+ "definition": "distance = the largest difference of any feature (a share of contacts); groups = the single-linkage cut into at most n/2 groups in which every pair across groups is farther apart than every pair inside, at least 2x as far, and more than 1.96 binomial sd of that difference",
+ "distance_edges": [
+  2000,
+  5000,
+  10000
+ ],
+ "features": [
+  "cis_fraction",
+  "cis_share_lt_2kb",
+  "cis_share_2kb_5kb",
+  "cis_share_5kb_10kb",
+  "cis_share_ge_10kb"
+ ],
+ "gap_factor": 2.0,
+ "long_range_bp": 3000,
+ "long_range_limits": [
+  2000,
+  3000,
+  5000,
+  10000
+ ],
+ "n_samples": 3,
+ "pipeline_qc": [
+  "s0",
+  "s1"
+ ],
+ "read": {
+  "s0": {
+   "bands": "<root>/data/library_batches/map0.cool",
+   "cis_fraction": "<root>/data/library_batches/map0.cool",
+   "pipeline_qc": "<root>/data/library_batches/s0.pairtools_dedup.stats.txt"
+  },
+  "s1": {
+   "bands": "<root>/data/library_batches/map1.cool",
+   "cis_fraction": "<root>/data/library_batches/map1.cool",
+   "pipeline_qc": "<root>/data/library_batches/s1.mapping_stats.txt"
+  },
+  "s2": {
+   "bands": "<root>/data/library_batches/map2.cool",
+   "cis_fraction": "<root>/data/library_batches/map2.cool"
+  }
+ },
+ "seconds": 0.11
+}

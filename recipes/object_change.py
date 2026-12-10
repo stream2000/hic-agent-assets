@@ -692,16 +692,61 @@ def fell_by_definition(table, summary, ref, p, mode, counts, gate):
     return summary, said
 
 
-def class_files(table, lib_info, ref, others, notes):
-    """decreased.tsv and increased.tsv: the objects the test calls at the FDR (called_by fdr), or with no test those
-    of a fall or rise of at least min_fold (called_by fold), with the maps each was selected on (chosen_on)."""
+def called_objects(table):
+    """(the objects the call calls decreased or increased, the column of the call, fdr | fold): the test's calls at the
+    FDR, else with no test a fall or rise of at least min_fold; (None, None, None) when neither is made."""
     if 'direction' in table:
         called, way, by = table[table.FDR.notna()].copy(), 'direction', 'fdr'
     elif 'fold_call' in table:
         called, way, by = table[table.fold_call.isin(['decreased', 'increased'])].copy(), 'fold_call', 'fold'
     else:
+        return None, None, None
+    return called[called[way].isin(['decreased', 'increased'])], way, by
+
+
+SPLIT = ['n_called', 'n_called_selected_both', 'n_called_selected_one', 'n_called_toward_selection',
+         'n_called_selected_unknown']
+
+
+def called_split(table, lib_info, ref, others, summary):
+    """On each contrast's stratum=all row, the called objects split by where they were selected (their own
+    selected_on, before this call's choice): on maps of both conditions of the contrast, of one alone, or neither
+    known; of the one-sided ones, those whose call points to the side they were selected on (increased and selected
+    on the condition's maps, decreased and on the reference's), the direction selection alone gives (an object chosen
+    high on some maps reads higher there, Kriegeskorte et al. 2009)."""
+    called, way, _ = called_objects(table)
+    if called is None:
+        return summary
+    for c in SPLIT:
+        if c not in summary:
+            summary[c] = np.nan
+    for cond in others:
+        side = {lib: ('reference' if c == ref else 'condition')
+                for lib, c in zip(lib_info.library, lib_info.condition) if c in (ref, cond)}
+        counts = dict.fromkeys(SPLIT, 0)
+        for value, call in zip(called.loc[called.condition.eq(cond), 'selected_on'],
+                               called.loc[called.condition.eq(cond), way]):
+            sides = {s for t, how in parse(value)[0] if how == 'high' for m, s in side.items() if same_map(t, m)}
+            counts['n_called'] += 1
+            if len(sides) == 2:
+                counts['n_called_selected_both'] += 1
+            elif len(sides) == 1:
+                counts['n_called_selected_one'] += 1
+                toward = 'condition' if call == 'increased' else 'reference'
+                counts['n_called_toward_selection'] += int(sides == {toward})
+            else:
+                counts['n_called_selected_unknown'] += 1
+        at = summary.index[summary.condition.eq(cond) & summary.stratum.eq('all')]
+        summary.loc[at, SPLIT] = [counts[c] for c in SPLIT]
+    return summary
+
+
+def class_files(table, lib_info, ref, others, notes):
+    """decreased.tsv and increased.tsv: the objects the test calls at the FDR (called_by fdr), or with no test those
+    of a fall or rise of at least min_fold (called_by fold), with the maps each was selected on (chosen_on)."""
+    called, way, by = called_objects(table)
+    if called is None:
         return {}
-    called = called[called[way].isin(['decreased', 'increased'])]
     called['called_by'] = by
     called['selected_on'] = chosen_on(called, lib_info, ref)
     notes.append("Share of called objects with an anchor in a region set: anchor_overlap(loops={'decreased': "
@@ -752,6 +797,7 @@ def main():
     if said:
         facts['on_these_data'] = said
     if mode == 'objects':
+        summary = called_split(table, lib_info, ref, others, summary)
         extra.update(class_files(table, lib_info, ref, others, notes))
     tables = {}
     for name, frame in [('objects', table), ('summary', summary)] + ([('strata', strata)] if strata is not None else []) \

@@ -67,7 +67,7 @@
  ],
  "reference_condition": "WT",
  "resolution": 1000,
- "seconds": 1.16,
+ "seconds": 1.38,
  "selected_on_from": "table",
  "selected_on_read": {
   "KO_u1": "high on 32 of 32 objects",

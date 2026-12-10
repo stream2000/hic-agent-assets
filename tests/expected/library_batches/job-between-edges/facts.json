@@ -22,6 +22,7 @@
   10000
  ],
  "n_samples": 3,
+ "pipeline_qc": [],
  "read": {
   "s0": {
    "bands": "<root>/data/library_batches/map0.cool",
@@ -36,5 +37,5 @@
    "cis_fraction": "<root>/data/library_batches/map2.cool"
   }
  },
- "seconds": 0.15
+ "seconds": 0.11
 }

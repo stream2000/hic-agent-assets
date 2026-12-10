@@ -1,0 +1,27 @@
+condition	feature	n_samples	mean	min	max	samples
+A	cis_fraction	2	0.739624778	0.668779938	0.8104696179	s0, s1
+A	cis_share_lt_2kb	2	0.4672408064	0.4636612597	0.4708203531	s0, s1
+A	cis_share_2kb_5kb	2	0.2242292394	0.2230529595	0.2254055193	s0, s1
+A	cis_share_5kb_10kb	2	0.1774845391	0.1759086189	0.1790604592	s0, s1
+A	cis_share_ge_10kb	2	0.1310454151	0.1302180685	0.1318727617	s0, s1
+A	long_cis_share	2	0.3085299542	0.3061266874	0.310933221	s0, s1
+A	long_cis_fraction	2	0.2280261398	0.2079459003	0.2481063794	s0, s1
+A	pairs_total	0				s0, s1
+A	mapped_fraction	0				s0, s1
+A	dup_fraction	0				s0, s1
+A	valid_pairs	0				s0, s1
+A	valid_fraction	0				s0, s1
+A	pairs_cis_fraction	0				s0, s1
+B	cis_fraction	1	0.5436730123	0.5436730123	0.5436730123	s2
+B	cis_share_lt_2kb	1	0.452523172	0.452523172	0.452523172	s2
+B	cis_share_2kb_5kb	1	0.2333676622	0.2333676622	0.2333676622	s2
+B	cis_share_5kb_10kb	1	0.1754891864	0.1754891864	0.1754891864	s2
+B	cis_share_ge_10kb	1	0.1386199794	0.1386199794	0.1386199794	s2
+B	long_cis_share	1	0.3141091658	0.3141091658	0.3141091658	s2
+B	long_cis_fraction	1	0.1707726764	0.1707726764	0.1707726764	s2
+B	pairs_total	0				s2
+B	mapped_fraction	0				s2
+B	dup_fraction	0				s2
+B	valid_pairs	0				s2
+B	valid_fraction	0				s2
+B	pairs_cis_fraction	0				s2

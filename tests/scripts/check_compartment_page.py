@@ -470,7 +470,8 @@ assert fork['chosen'] == 'no difference' and '2 chromosomes common' in fork['why
 def split_job(sample, bp, values, interval):
     return Job({
         'split': write(root / f'{sample}-{bp}-split.tsv', [
-            dict(heldout_strength=values[0], heldout_low=interval[0], heldout_high=interval[1])]),
+            dict(chroms=', '.join(CHROMS[:len(values)]), heldout_strength=values[0], heldout_low=interval[0],
+                 heldout_high=interval[1])]),
         'by_chrom': write(root / f'{sample}-{bp}-chrom.tsv', [
             dict(chrom=c, heldout_strength=v) for c, v in zip(CHROMS, values)]),
     })
@@ -518,6 +519,10 @@ readings, detail = cc.resolution_records({'split': fine, 'split_coarse': coarse}
 assert len(readings) == 2 and all('100 kb H' in r['value'] and '250 kb H' in r['value'] for r in readings)
 assert len([line for line in detail if line.startswith('| weak |')]) == 3
 assert any('1.2 | 2.4' in line for line in detail if line.startswith('| weak |'))
+# an interval missing because the map has under three chromosomes says so (the demo map has two)
+assert [r['value'] for r in readings if r['label'] == 'no_interval'] == [
+    '100 kb H 1.8 (no interval: 2 chromosomes, a chromosome draw needs three) · 250 kb H 1.8 (no interval: 2 '
+    'chromosomes, a chromosome draw needs three)'], readings
 # Run concordance from the query setup using the runtime's table selection. Simulate single-file
 # binds with the halves and split summary in different directories, neither beside the other.
 record = yaml.safe_load((SET / 'measures/e1_concordance.yaml').read_text())

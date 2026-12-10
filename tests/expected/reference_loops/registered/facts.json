@@ -22,7 +22,7 @@
   "tolerance_bp": null
  },
  "n_sets_given": 1,
- "seconds": 0.05,
+ "seconds": 0.04,
  "set": "union",
  "set_lines": {
   "HiCCUPS list": "2 calls (HiCCUPS list; selected on unknown), 2 of the set's 2 loops matched by its calls alone"

@@ -91,6 +91,18 @@ libs = pd.DataFrame({'condition': ['WT', 'KO'], 'library': ['WT_u1', 'KO_u1']})
 one = pd.DataFrame({'condition': ['KO'], 'direction': ['increased']})
 assert chosen_on(one, libs, 'WT') == ['unknown;KO_u1;WT_u1:low'], chosen_on(one, libs, 'WT')
 assert chosen_on(one.assign(selected_on='unknown;stim'), libs, 'WT') == ['unknown;stim;KO_u1;WT_u1:low']
+# the called objects split by where they were selected (their own selected_on), by hand: every loop here was selected
+# on all four maps (both sides); four objects of one contrast: WT alone and decreased (toward its selection), WT alone
+# and increased (away), both sides, unknown
+n_inc = len(pd.read_csv(r['tables']['increased'], sep='\t'))
+assert [summary[c] for c in ('n_called', 'n_called_selected_both', 'n_called_selected_one')] == \
+    [len(called) + n_inc, len(called) + n_inc, 0], summary.to_dict()
+from object_change import SPLIT, called_split
+four = pd.DataFrame({'condition': ['KO'] * 4, 'FDR': [0.01] * 4,
+                     'direction': ['decreased', 'increased', 'decreased', 'increased'],
+                     'selected_on': ['WT_u1', 'WT_u1:low;WT_u1', 'WT_u1;KO_u1~0.5', 'unknown']})
+split = called_split(four, libs, 'WT', ['KO'], pd.DataFrame({'condition': ['KO'], 'stratum': ['all']}))
+assert split.loc[0, SPLIT].tolist() == [4, 1, 2, 1, 1], split.loc[0, SPLIT].to_dict()
 # what counts as fallen, three ways side by side: any fall, a fall of at least min_fold (2) on logFC, the FDR call
 want = np.select([objs.logFC <= -1, objs.logFC >= 1, objs.logFC.notna()], ['decreased', 'increased', 'within'], '')
 assert (objs.fold_call.fillna('').to_numpy() == want).all(), objs[['logFC', 'fold_call']]

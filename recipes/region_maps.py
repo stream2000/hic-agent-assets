@@ -1,7 +1,7 @@
 """contact_map: the contact map of one region (or region pair) per condition, as a pixel table and a figure.
 
 Inputs: maps [{label, path, group}] (group = condition). Params: region, region2, resolution, normalization, values,
-equal_depth, depth_seed, figure (see measures/contact_map.yaml).
+equal_depth, depth_seed, figure, shape (see measures/contact_map.yaml).
 
 Per condition, two or more replicates have their raw counts summed and the sum rebalanced like the first replicate
 (cooler.merge_coolers + cooler.balance_cooler, max_iters 2000); one sample is its own map. With equal_depth every map is
@@ -57,6 +57,8 @@ def genome(job, out, p, timer):
         raise ValueError('region genome draws observed values (balanced or raw); an O/E map is per chromosome (give a region)')
     if p['equal_depth']:
         raise ValueError('region genome has no equal-depth draw; maps.tsv gives each map\'s cis contacts')
+    if p.get('shape') == 'triangle':
+        raise ValueError('region genome is drawn square (shape square): a triangle is for one region')
     first_clr = cooler.Cooler(job['inputs']['maps'][0]['path'])
     chroms = select_chroms(first_clr, p['chroms'])
     if not chroms:
@@ -97,6 +99,8 @@ def main():
     job, out = read_job()
     p = job['params']
     timer = Timer()
+    if p.get('shape') == 'triangle' and p.get('region2') not in (None, '', p.get('region')):
+        raise ValueError('shape triangle draws one region against itself; a region pair (region2) is drawn square')
     if str(p.get('region')).lower() == 'genome':
         return genome(job, out, p, timer)
     if p['values'] not in ('observed', 'oe'):
@@ -126,7 +130,8 @@ def main():
         binsize = cooler.Cooler(maps[0]['uri']).binsize
         dense = [(lab, P.to_dense(t, first, second, binsize, first == second)) for lab, t in panels]
         P.draw(dense, out / 'region_map.png', f'{p["region"]}' + (f' x {p["region2"]}' if p.get('region2') else '')
-               + f' ({binsize} bp, {p["values"]}, {p["normalization"]})', p['values'])
+               + f' ({binsize} bp, {p["values"]}, {p["normalization"]})', p['values'], shape=p.get('shape') or 'square',
+               start=first[1] // binsize * binsize, binsize=binsize)
         files['figure'] = out / 'region_map.png'
     notes = [f'{m["label"]}: {m["how"]}; {m["cis_contacts"]:,} raw cis contacts on {", ".join(chroms)}' for m in maps]
     if len(maps) > 1 and not p['equal_depth']:

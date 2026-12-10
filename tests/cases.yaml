@@ -906,6 +906,18 @@
     - {label: s1, path: '@data/library_batches/map1.cool', group: A}
     - {label: s2, path: '@data/library_batches/map2.cool', group: B}
   reference: references/check_library_batches.py
+- id: library_batches/pipeline-qc
+  measure: library_batches
+  params:
+    resolution: 1000
+    distance_edges: [2000, 5000, 10000]
+    long_range_bp: 3000
+  inputs:
+    maps:
+    - {label: s0, path: '@data/library_batches/map0.cool', group: A, alignment_stats: '@data/library_batches/s0.pairtools_dedup.stats.txt'}
+    - {label: s1, path: '@data/library_batches/map1.cool', group: A, alignment_stats: '@data/library_batches/s1.mapping_stats.txt'}
+    - {label: s2, path: '@data/library_batches/map2.cool', group: B}
+  reference: references/check_library_batches.py
 
 # map_depth: references/check_map_depth.py
 - id: map_depth/one

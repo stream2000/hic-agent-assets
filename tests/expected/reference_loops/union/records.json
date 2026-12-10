@@ -32,6 +32,22 @@
      400000.0
     ]
    ]
+  },
+  {
+   "base": "",
+   "basis": [
+    "n_called_in_every_condition 2"
+   ],
+   "differs_by": "",
+   "name": "n_called_in_one_condition",
+   "other_sign": [],
+   "role": "beside",
+   "rows": [
+    [
+     "set=union",
+     2.0
+    ]
+   ]
   }
  ]
 }

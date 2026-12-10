@@ -26,6 +26,7 @@ readings:
   main: {column: n_loops, answers: 'how many loop positions the set has (the set every sample is then read on)', basis: [chroms_left_out]}
   beside:
     - {column: loop_length_median_bp, answers: 'their median length'}
+    - {column: n_called_in_one_condition, basis: [n_called_in_every_condition], answers: 'loops of the set called in one condition only (with the pooled calls, on one condition''s pooled map; loops.tsv samples names which), beside those called in every condition: a loop chosen on one condition''s maps reads stronger there by that choice alone, so a change read over the set can be read apart for the loops every condition called (object_change splits its changed loops the same way)'}
 methods: [selected_on_the_same_data]
 per: group
 recipe: reference_loops.py
@@ -38,10 +39,10 @@ inputs:
   domains: 'optional: a domain BED (chrom start end), a Juicer Arrowhead *_blocks.bedpe or a domain result; the set is cut to loops at a corner of any distinct domain in the given tables'
 outputs:
   loops: {file: loops.tsv, columns: {chrom1..end2: 'the loop (the seed''s coordinates)', feature_id: 'sha256 of the six coordinates (24 hex)', length_bp: 'anchor-midpoint distance', n_sets: 'the callers of the seed and the calls it took (the lists: one per condition with pooled calls)', samples: 'their names: a condition''s pooled map <condition> (pooled) (<condition> (drawn) for one map drawn), a condition of one map, a sample''s calls or a given list its name', selected_on: 'the maps the loop was selected on, ;-joined: a pooled map''s members (<sample>~<share> after an equal_depth draw), a sample''s calls that sample, a list without the column unknown; with set specific every reference token too, selected low (<sample>:low, <sample>~<share>:low)', n_domains/domain_start/domain_end: 'with domains: the domains the loop is a corner of, and the nearest'}}
-  summary: {file: summary.tsv, id_columns: [set, reference], columns: {set: 'how the set was made', reference: 'the reference condition', n_loops: 'loops in the set', loop_length_median_bp: 'their median length', n_loop_domains: 'with domains: the domains with a corner loop', chroms_left_out: 'the calls left out per chromosome, because one list''s call or the domains did not read that chromosome, with that input''s chroms: the set is made, matched and cut on the chromosomes every input read (empty: none left out; facts joined_chroms)'}}
+  summary: {file: summary.tsv, id_columns: [set, reference], columns: {set: 'how the set was made', reference: 'the reference condition', n_loops: 'loops in the set', n_called_in_every_condition: 'loops some call list of every condition called (a call the seed took, samples, or one matching it as set_lines match; a list of no condition is its own)', n_called_in_one_condition: 'loops the lists of one condition alone called', loop_length_median_bp: 'their median length', n_loop_domains: 'with domains: the domains with a corner loop', chroms_left_out: 'the calls left out per chromosome, because one list''s call or the domains did not read that chromosome, with that input''s chroms: the set is made, matched and cut on the chromosomes every input read (empty: none left out; facts joined_chroms)'}}
   domains: {file: domains.tsv, columns: {chrom/start/end: a loop domain, n_loops: its corner loops}}
   pairs: {file: pairs.tsv, columns: {domain/loop: 'row numbers', offset1_bp/offset2_bp: 'corner to anchor bin', tolerance_bp: 'min(max offset, fraction x length)'}}
-summary: {table: summary, columns: [n_loops, loop_length_median_bp, chroms_left_out]}
+summary: {table: summary, columns: [n_loops, n_called_in_every_condition, n_called_in_one_condition, loop_length_median_bp, chroms_left_out]}
 cost: {cores: 1, minutes_per_group: 1}
 parameters:
   set:
@@ -97,3 +98,4 @@ sources:
   - Durand N.C. et al. 2016, Cell Syst 3:95-98 (Juicer CompareLists matching)
   - Wutz G. et al. 2017, EMBO J 36:3573-3599 (condition-specific loop sets)
   - Heinz S. et al. 2018, Cell 174:1522-1536 (loops called on merged replicates; near loops merged)
+  - Kriegeskorte N. et al. 2009, Nat Neurosci 12:535-540 (circular analysis: objects selected and measured on the same data read higher there by selection alone)

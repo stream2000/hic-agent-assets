@@ -185,7 +185,16 @@ def main():
     loops.insert(7, 'length_bp', loop_length(loops) if len(loops) else [])
     loops.to_csv(out / 'loops.tsv', sep='\t', index=False)
     lengths = loop_length(loops) if len(loops) else np.array([])
+    # where each loop was called: in every condition or in one alone (a list of no condition is its own), so a reading
+    # over the set can be split by it (a loop chosen on one condition's maps reads stronger there by selection alone)
+    # (the lists whose calls the seed took, samples, and those whose calls match it)
+    of_list = {caller: group or caller for caller, group, _ in lists}
+    members = [set(str(x).split(',')) for x in loops['samples']] if 'samples' in loops else [set()] * len(loops)
+    called_in = [{of_list[c] for c in of_list if hits[c][i] or c in members[i]} for i in range(len(loops))]
+    conditions = set(of_list.values())
     summary = pd.DataFrame([dict(set=mode, reference=ref, n_loops=int(len(loops)),
+                                 n_called_in_every_condition=sum(c == conditions for c in called_in),
+                                 n_called_in_one_condition=sum(len(c) == 1 for c in called_in),
                                  loop_length_median_bp=float(np.median(lengths)) if len(lengths) else np.nan,
                                  n_loop_domains=facts.get('loop_domains', {}).get('n_loop_domains', np.nan),
                                  chroms_left_out=left_out)])

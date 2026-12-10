@@ -5,5 +5,7 @@ title: Default report of a finished session
 sections: [answer, rests_on, pictures, figures, reproduce]
 figures:
   max: 6
-  # figures are shown in this order; those not listed follow in name order
-  order: [decay_curve, compartment_saddle, insulation_profile]
+  # figures are shown in this order; those not listed follow in name order. The region and its tracks first (it is
+  # about the region the question named), then the aggregates a reader checks a call against, how alike the samples
+  # are, and the genome-wide curves
+  order: [region_tracks, loop_pileup, domain_pileup, compartment_saddle, insulation_profile, scc_heatmap, decay_curve]
