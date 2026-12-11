@@ -3,7 +3,8 @@ the map at this resolution reads the same recovered weights (hicrun runs it befo
 
 Inputs: map (a cooler URI at the reading measure's resolution).
 Params: resolution, weight (the ICE weight column the reading measure asks for), chroms (the chromosomes whose weights
-must be usable: the reading measure's chroms), scope (stored | cis-only | genome-wide).
+must be usable: the reading measure's chroms), scope (stored | cis-only | genome-wide), fit (fit ICE in the scope
+whatever is stored: balancing cis_ice or genome_ice).
 
 The check is _hic.prepare_weights and the retries _hic.fit_weights (the one retry plan of the set; hic_to_cool balances a
 converted map with it too). The measures only read the weights (_hic.read_weights):
@@ -47,7 +48,7 @@ def main():
     chroms = select_chroms(clr, p.get('chroms') or 'autosomes')
     work = out / 'work'
     fixed, applied, bad, recovery, notes = prepare_weights(clr, weight, chroms, work, int(job.get('nproc', 1)),
-                                                           scope=p.get('scope'))
+                                                           scope=p.get('scope'), fit=bool(p.get('fit')))
     scope_read = weight_scope(fixed, applied)
     files = {}
     if recovery and recovery.get('used') and applied == weight:

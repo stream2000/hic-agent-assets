@@ -37,6 +37,11 @@ parameters:
       genome_ice).
     alternatives: {cis-only: 'per-chromosome ICE for every map (cooler balance --cis-only): balancing cis_ice, or asked by hicrun for every compared map when one of them has only cis-only weights, so that compared maps share one balancing; trans values are then not balanced', genome-wide: 'genome-wide ICE: a weight fitted per chromosome, or a missing one, is fitted over the whole genome (balancing genome_ice, and readings of balanced trans contacts)'}
     decision: 'Which balancing: genome-wide or per chromosome. Cis values move a little between the two (cis-only equalizes each chromosome''s rows within it, genome-wide over the genome); trans readings need genome-wide weights. Compared maps are read on one balancing, so one map with only cis-only weights sets cis-only for all; the reading measure''s balancing parameter says why (hic describe compartment_eigenvector --detail).'
+  fit:
+    default: false
+    type: bool
+    level: convention
+    source: 'hicrun sets it for a reading measure''s balancing cis_ice or genome_ice: ICE is fitted in the scope asked whatever the stored weights are, stored weights already in that scope included (the recorded filter settings, cooler defaults for the others; started from the stored weights when they share the scope, which leaves the fixed point unchanged); false reads stored weights in the scope asked as they are'
 limits:
   - A cis-only weight balances cis contacts only; trans readings refuse it.
   - The masked contigs (chrY, chrM, unplaced) get no weight on a masked genome-wide recovery.

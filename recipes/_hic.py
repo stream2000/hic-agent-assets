@@ -724,6 +724,7 @@ def fit_weights(path, weight, chroms, nproc=1, *, attrs=None, reason, force_cis=
     elif chosen['usable'] and chosen['scope'] == 'cis-only' and force_cis:
         notes.append('The weights come from per-chromosome (cis-only) ICE, as cooler balance --cis-only, '
                      + ('since the map had no weight column' if reason == 'missing column' else
+                        'as balancing cis_ice asks' if reason.startswith('balancing') else
                         'so that every compared map has one balancing') + '; they balance cis contacts only.')
     elif chosen['usable'] and chosen['scope'] == 'cis-only' and failed:
         notes.append(f'{tried}. The weights come from a per-chromosome (cis-only) ICE retry, as cooler balance '
@@ -731,7 +732,7 @@ def fit_weights(path, weight, chroms, nproc=1, *, attrs=None, reason, force_cis=
     return chosen['usable'], facts, notes
 
 
-def prepare_weights(clr, weight, chroms, work, nproc=1, *, scope=None):
+def prepare_weights(clr, weight, chroms, work, nproc=1, *, scope=None, fit=False):
     """(clr, weight read, nonconverged chromosomes, recovery facts or None, notes): the map's weights checked and, when
     they cannot be read, recovered on a copy of this exact cooler layer in `work` (fit_weights' retry plan). Used by
     map_weights alone, which hicrun runs before every measure that reads an ICE weight, so every measure reads the
@@ -741,7 +742,9 @@ def prepare_weights(clr, weight, chroms, work, nproc=1, *, scope=None):
     `scope='cis-only'` rebalances per chromosome whatever the stored weights are (used to give every compared map one
     balancing); `scope='genome-wide'` rebalances genome-wide a weight fitted per chromosome (a reading of balanced trans
     contacts, or balancing genome_ice). A map with no such column is fitted per chromosome under the stored scope (the
-    cis readings that read it need no more; the cheaper fit) and genome-wide under genome-wide."""
+    cis readings that read it need no more; the cheaper fit) and genome-wide under genome-wide. `fit` (balancing
+    cis_ice or genome_ice asked) fits ICE in that scope whatever the stored weights are, the stored ones already in that
+    scope included (with the recorded filter settings, starting from them when they share the scope)."""
     import cooler
 
     attrs = weight_attrs(clr, weight)
@@ -753,8 +756,9 @@ def prepare_weights(clr, weight, chroms, work, nproc=1, *, scope=None):
     bad = [chrom for chrom in nonconverged_chroms(clr, attrs) if chrom in chroms]
     facts, notes = None, []
     original_bad = bad
-    force_cis = (scope == 'cis-only' and not attrs.get('cis_only')) or (scope in (None, 'stored') and not available)
-    force_genome = scope == 'genome-wide' and bool(attrs.get('cis_only'))
+    was_cis = bool(attrs.get('cis_only'))
+    force_cis = (scope == 'cis-only' and (fit or not was_cis)) or (scope in (None, 'stored') and not available)
+    force_genome = scope == 'genome-wide' and (fit or was_cis)
     if force_genome:
         attrs = {k: v for k, v in attrs.items() if k != 'cis_only'}
     if chroms and (not valid or bad or force_cis or force_genome):
@@ -767,9 +771,10 @@ def prepare_weights(clr, weight, chroms, work, nproc=1, *, scope=None):
         reason = ('missing column' if not available else
                   'no positive finite weight in the selected chromosomes' if not valid else
                   'stored ICE did not converge' if bad else
+                  f'balancing {"cis_ice" if force_cis else "genome_ice"} asked' if fit else
                   'genome-wide weights asked; the stored ones were fitted per chromosome' if force_genome else
                   'every compared map read with cis-only weights')
-        start = _stored_start(clr, weight, attrs) if available and valid and not force_genome else None
+        start = _stored_start(clr, weight, attrs) if available and valid and not (force_genome and was_cis) else None
         usable, facts, fit_notes = fit_weights(copy, store_name, chroms, nproc, attrs=attrs, reason=reason,
                                                force_cis=force_cis, start=start)
         facts.update(path=str(copy), used=usable or not valid, stored_nonconverged_chromosomes=original_bad)
