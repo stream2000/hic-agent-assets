@@ -67,7 +67,7 @@ outputs:
   orientation: {file: orientation.tsv, id_columns: [sample, condition, band], columns: {sample: the sample, condition: its condition, band: 'MultiQC''s cis distance band (lt_100bp, 100bp_500bp, 500bp_1kb, 1kb_2kb, 2kb_5kb, 5kb_10kb, 10kb_15kb, 15kb_20kb, ge_20kb): a pairtools dist_freq range goes to the band of its geometric mean', min_bp: band start, max_bp: 'band end (empty for the last)', pairs: 'deduplicated cis pairs in the band', ff: 'pairs ++ (FF)', fr: 'pairs +- (FR, inward)', rf: 'pairs -+ (RF, outward)', rr: 'pairs -- (RR)', ff_share: ff / pairs, fr_share: fr / pairs, rf_share: rf / pairs, rr_share: rr / pairs, orientation_why_empty: '"not available" and why (no pairtools stats beside the map, or stats without distances), else empty'}}
   condition_features: {file: condition_features.tsv, id_columns: [condition, feature], columns: {condition: the condition, feature: 'a column of samples.tsv', n_samples: 'samples with a value', mean: their mean, min: their smallest, max: their largest, samples: 'the samples of the condition'}}
 summary: {table: samples, columns: [cis_fraction, cis_share_lt_20kb, cis_share_20kb_100kb, cis_share_100kb_1mb, cis_share_1mb_10mb, cis_share_ge_10mb, long_cis_share, long_cis_fraction, library_group, pairs_total, mapped_fraction, dup_fraction, valid_pairs, valid_fraction, pairs_cis_fraction, qc_why_empty]}
-cost: {cores: 1, minutes_per_sample_100kb: 1}
+cost: {cores: 1, max_cores: 16, minutes_per_sample_100kb: 1}
 # its values are shares of all of a map's raw contacts (by distance band, cis over all): neither the depth nor the
 # per-bin contacts of the read layer change them, so no Depth line and no resolution problem
 depth_line: false

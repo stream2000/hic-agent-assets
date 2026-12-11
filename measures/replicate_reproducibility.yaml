@@ -1,8 +1,8 @@
 name: replicate_reproducibility
 title: GenomeDISCO, HiC-Spector and QuASAR-Rep between maps, and QuASAR-QC per map (3DChromatin_ReplicateQC)
 keywords: [map_quality]
-question: 'How alike two maps are by GenomeDISCO, HiC-Spector and QuASAR-Rep, and each map''s QuASAR-QC quality score.'
-not_for: 'The HiCRep SCC: replicate_scc.'
+question: 'How alike two maps are by GenomeDISCO, HiC-Spector and QuASAR-Rep, and each map''s QuASAR-QC quality score, when these scores are asked for.'
+not_for: 'Whether replicates agree and which maps group together: replicate_scc (HiCRep SCC, minutes). This suite takes hours on deep maps (its Cost).'
 says: >-
   How alike two maps are by the three reproducibility scores of 3DChromatin_ReplicateQC besides HiCRep (Yardimci et
   al. 2019; the copy CustardPy 3.6.1 ships and runs through run_3DChromatin_ReplicateQC.sh), for every pair of the
@@ -39,7 +39,7 @@ outputs:
       quasar_qc_a: QuASAR-QC of sample_a, quasar_qc_b: QuASAR-QC of sample_b, quasar_rep_all_chromosomes: 'hifive''s all-chromosome QuASAR-Rep (the README''s genome-wide)',
       quasar_qc_all_chromosomes_a/quasar_qc_all_chromosomes_b: 'hifive''s all-chromosome QuASAR-QC', depth_ratio: 'total contacts of the deeper map over the shallower'}
 summary: {table: summary, columns: [sample_a, sample_b, genomedisco, hic_spector, quasar_rep, quasar_rep_all_chromosomes, quasar_qc_a, quasar_qc_b, depth_ratio]}
-cost: {cores: 4, minutes_per_sample_100kb: 3}
+cost: {cores: 4, max_cores: 16, minutes_per_sample_100kb: 10, note: 'Measured on two maps of 3.1e8 and 3.7e8 contacts at 50 kb: 128 min on one core (each map about 19 min for its QuASAR transform and 11 for its edges by chromosome; the pair about 60 min of GenomeDISCO and HiC-Spector over the chromosomes), 29 min with 16 cores (maps, their two parts and each pair''s chromosomes side by side). Every further pair adds about an hour of one core; QuASAR-Rep pairs run one after another. replicate_scc gives the HiCRep SCC of ten such maps in about 9 min.'}
 parameters:
   resolution:
     default: nearest

@@ -23,6 +23,8 @@ qc_why_empty says "not available" where none is given. From pairtools stats, the
 (FF, FR, RF, RR) in MultiQC's distance bands (_qc.orientation_rows); orientation_why_empty says "not available" for a
 sample whose stats carry no distances.
 
+Cores: the job's nproc; the maps are read in parallel, one per worker, and the tables are those of a serial run.
+
 Outputs: samples.tsv (one row per sample: library_group, every feature, long_cis_share and long_cis_fraction, the
 pipeline QC), sample_features.tsv (value, numerator, denominator), groups.tsv (one row: the groups, max_within,
 min_across, max_replicate, conditions in several groups), group_features.tsv, condition_features.tsv (per condition
@@ -63,9 +65,16 @@ def main():
         fine = cooler.Cooler(m['path'])
         if p['resolution'] is not None and int(fine.binsize) != int(p['resolution']):
             raise ValueError(f'{m["label"]}: {m["path"]} has {fine.binsize} bp bins, resolution={p["resolution"]} was asked')
-        coarse, uri = Q.coarsest_layer(m.get('read_from', m['path']))     # the map's own file (read_job)
-        cis, total = Q.cis_total(coarse)
-        sub = Q.band_counts(fine, list(fine.chromnames), limits)
+    tasks = [(m['path'], m.get('read_from', m['path']), limits) for m in members]
+    nproc = max(1, min(int(job.get('nproc', 1)), len(tasks)))
+    if nproc > 1:
+        # the maps are read independently, each in its own spawned worker (as _hic.balance_with); results in map order
+        import multiprocess
+        with multiprocess.get_context('spawn').Pool(nproc) as pool:
+            counted = pool.map(Q.map_counts, tasks, chunksize=1)
+    else:
+        counted = map(Q.map_counts, tasks)
+    for m, (uri, cis, total, sub) in zip(members, counted):
         cum = np.concatenate([[0], np.cumsum(sub)])
         cut = [limits.index(e) + 1 for e in edges]
         bands = sub if limits == edges else np.array([cum[b] - cum[a] for a, b in zip([0] + cut, cut + [len(sub)])])

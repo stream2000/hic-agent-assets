@@ -7,9 +7,12 @@ transition, subsampling, spector_n, quasar_rebinning, weight (see measures/repli
 
 The maps are written in the tool's input format (one gzipped file per map, `chrom bin chrom bin count` with the bin
 named by its start, intra-chromosomal pixels of the chosen chromosomes; bins `chrom start start+res start` as CustardPy's
-generate_binlist_from_gtfile.py writes them), then the tool runs its own steps: preprocess, qc (QuASAR-QC),
-concordance for GenomeDISCO and HiC-Spector (one process per pair, in parallel up to the job's cores; each pair writes
-its own files) and for QuASAR-Rep (all pairs in one call: they share each sample's HDF5 transform). The values are
+generate_binlist_from_gtfile.py writes them), then the tool runs its own steps: preprocess one map and part (its
+QuASAR transform, its edges by chromosome) a run and qc (QuASAR-QC) one map a run (each map's data and scores are its
+own files), concordance for GenomeDISCO and
+HiC-Spector one run a pair, method and chromosome (each pair's file is their lines in the tool's chromosome order),
+side by side up to the job's cores, and for QuASAR-Rep all pairs in one call (they share each sample's HDF5
+transform). The values are
 read from results/ with the precision the tool writes there (GenomeDISCO and HiC-Spector 3 decimals, QuASAR 6). ALL
 is the tool's summary rule untruncated: the mean of every line of a pair's (or sample's) results, which for QuASAR
 includes hifive's all-chromosome score (chrAll); that score alone is in the summary's *_all_chromosomes columns.
@@ -18,6 +21,7 @@ Outputs: scores.tsv (sample_a, sample_b, chrom or ALL, genomedisco, hic_spector,
 chrom or ALL, quasar_qc), summary.tsv (one row per pair: the genome-wide values)."""
 import gzip
 import os
+import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from itertools import combinations
@@ -107,11 +111,6 @@ def main():
     inputs = work / 'inputs'
     inputs.mkdir(exist_ok=True)
     write_bins(first, chroms, inputs / 'bins.bed.gz')
-    with open(inputs / 'samples.tsv', 'w') as fh:
-        for s in names:
-            path = inputs / f'{s}.gz'
-            write_map(coolers[s], chroms, path)
-            fh.write(f'{s}\t{path}\n')
     pairs = list(combinations(names, 2))
     with open(inputs / 'pairs.tsv', 'w') as fh:
         fh.writelines(f'{a}\t{b}\n' for a, b in pairs)
@@ -127,9 +126,50 @@ def main():
     env_cmd = [TOOL]
     os.environ['MPLCONFIGDIR'] = str(work / 'mpl')
     common = ['--outdir', str(od), '--methods', METHODS, '--subset_chromosomes', subset]
-    run(env_cmd + ['preprocess', '--metadata_samples', str(inputs / 'samples.tsv'), '--bins', str(inputs / 'bins.bed.gz'),
-                   '--parameters_file', str(inputs / 'parameters.txt')] + common, log, work)
-    run(env_cmd + ['qc', '--metadata_samples', str(inputs / 'samples.tsv')] + common, log, work)
+    nproc = max(1, int(job.get('nproc') or 1))
+    sample_files = []
+    for k, s in enumerate(names):
+        f = inputs / f'sample-{k}.tsv'
+        f.write_text(f'{s}\t{inputs / f"{s}.gz"}\n')
+        sample_files.append(f)
+
+    # the tool's preprocess goes map by map and, for each, makes its QuASAR transform and then its edges split by
+    # chromosome, writing the shared files (bins by chromosome, partition, resolution) on each run; here each map's
+    # QuASAR part and its other part are runs of their own, in folders of their own, side by side up to the job's cores
+    parts = {'quasar': 'QuASAR-QC,QuASAR-Rep', 'split': 'GenomeDISCO,HiC-Spector'}
+
+    def prepare(task):
+        k, part = task
+        run(env_cmd + ['preprocess', '--metadata_samples', str(sample_files[k]), '--bins', str(inputs / 'bins.bed.gz'),
+                       '--parameters_file', str(inputs / 'parameters.txt'), '--outdir', str(work / f'prep-{k}-{part}'),
+                       '--methods', parts[part], '--subset_chromosomes', subset], work / f'preprocess-{k}-{part}.log',
+            work)
+
+    def quality(k):
+        run(env_cmd + ['qc', '--metadata_samples', str(sample_files[k])] + common, work / f'qc-{k}.log', work)
+
+    with ThreadPoolExecutor(max_workers=min(nproc, len(names))) as pool:     # the maps in the tool's format
+        list(pool.map(lambda k: write_map(coolers[names[k]], chroms, inputs / f'{names[k]}.gz'), range(len(names))))
+    prep_tasks = [(k, part) for k in range(len(names)) for part in parts]
+    with ThreadPoolExecutor(max_workers=min(nproc, len(prep_tasks))) as pool:
+        list(pool.map(prepare, prep_tasks))
+    # one folder: the first map's split run (bins by chromosome, resolution, parameters) and every map's own data
+    shutil.move(str(work / 'prep-0-split'), str(od))
+    (od / 'data' / 'forQuASAR').mkdir(exist_ok=True)
+    shutil.move(str(work / 'prep-0-quasar' / 'data' / 'forQuASAR' / 'nodes.partition'),
+                str(od / 'data' / 'forQuASAR' / 'nodes.partition'))
+    for k, s in enumerate(names):
+        if k:
+            shutil.move(str(work / f'prep-{k}-split' / 'data' / 'edges' / s), str(od / 'data' / 'edges' / s))
+        shutil.move(str(work / f'prep-{k}-quasar' / 'data' / 'forQuASAR' / f'{s}.quasar_transform'),
+                    str(od / 'data' / 'forQuASAR' / f'{s}.quasar_transform'))
+    for k, part in prep_tasks:
+        shutil.rmtree(work / f'prep-{k}-{part}', ignore_errors=True)
+    with ThreadPoolExecutor(max_workers=min(nproc, len(names))) as pool:
+        list(pool.map(quality, range(len(names))))
+    with open(log, 'a') as fh:
+        for name in [f'preprocess-{k}-{part}' for k, part in prep_tasks] + [f'qc-{k}' for k in range(len(names))]:
+            fh.write((work / f'{name}.log').read_text())
     split = od / 'scripts' / 'split'
     if split.exists():
         subprocess.run(['rm', '-r', str(split)], check=True)
@@ -138,20 +178,40 @@ def main():
         f = inputs / f'pair-{k}.tsv'
         f.write_text(f'{a}\t{b}\n')
         pair_files.append(f)
-    nproc = max(1, int(job.get('nproc') or 1))
 
-    def concord(k):
-        run(env_cmd + ['concordance', '--metadata_pairs', str(pair_files[k]), '--concise_analysis', '--outdir', str(od),
-                       '--methods', 'GenomeDISCO,HiC-Spector', '--subset_chromosomes', subset],
-            work / f'concordance-{k}.log', work)
+    # GenomeDISCO and HiC-Spector: the tool goes through a pair's chromosomes one after another, appending each
+    # chromosome's line to the pair's file; here every pair, method and chromosome is one run in a folder of its own
+    # (the data linked, its own results and scripts), side by side up to the job's cores, and each pair's file is
+    # those lines in the tool's chromosome order (chromosomes.gz): the file the tool writes in one run
+    with gzip.open(od / 'data' / 'metadata' / 'chromosomes.gz', 'rt') as fh:
+        order = [c for c in (line.strip() for line in fh) if c in renamed]
+    tasks = [(k, method, c) for k in range(len(pairs)) for method in ('GenomeDISCO', 'HiC-Spector') for c in order]
 
-    # GenomeDISCO and HiC-Spector one process per pair (each pair writes its own files); QuASAR-Rep opens every
-    # sample's HDF5 transform, so its pairs run in one call, one after another, as the tool runs them
-    with ThreadPoolExecutor(max_workers=min(nproc, len(pairs))) as pool:
-        list(pool.map(concord, range(len(pairs))))
-    for k in range(len(pairs)):
-        with open(log, 'a') as fh:
-            fh.write((work / f'concordance-{k}.log').read_text())
+    def concord(task):
+        k, method, c = task
+        here = work / 'concordance' / f'{k}-{method}-{c}'
+        here.mkdir(parents=True)
+        (here / 'data').symlink_to(od / 'data')
+        shutil.copy(od / 'parameters.txt', here / 'parameters.txt')
+        run(env_cmd + ['concordance', '--metadata_pairs', str(pair_files[k]), '--concise_analysis', '--outdir',
+                       str(here), '--methods', method, '--subset_chromosomes', c], here / 'concordance.log', work)
+
+    with ThreadPoolExecutor(max_workers=min(nproc, len(tasks))) as pool:
+        list(pool.map(concord, tasks))
+    for k, (a, b) in enumerate(pairs):
+        for method in ('GenomeDISCO', 'HiC-Spector'):
+            parts = [work / 'concordance' / f'{k}-{method}-{c}' / 'results' / 'reproducibility' / method / f'{a}.vs.{b}.txt'
+                     for c in order]
+            parts = [x for x in parts if x.is_file()]
+            if parts:
+                target = od / 'results' / 'reproducibility' / method / f'{a}.vs.{b}.txt'
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(''.join(x.read_text() for x in parts))
+    with open(log, 'a') as fh:
+        for task in tasks:
+            fh.write((work / 'concordance' / '{}-{}-{}'.format(*task) / 'concordance.log').read_text())
+    # QuASAR-Rep opens every sample's HDF5 transform, so its pairs run in one call, one after another, as the tool
+    # runs them
     run(env_cmd + ['concordance', '--metadata_pairs', str(inputs / 'pairs.tsv'), '--concise_analysis', '--outdir',
                    str(od), '--methods', 'QuASAR-Rep', '--subset_chromosomes', subset], log, work)
     # The tool's values from results/ (its own files, with the precision it writes there). Its summary step prints
@@ -224,7 +284,7 @@ def main():
     if missing.any():
         notes.append(f'per-chromosome scores the tool did not write: {missing[missing > 0].to_dict()}')
     facts = {'bin_size': res, 'chroms': chroms, 'pairs': [list(x) for x in pairs], 'parameters_file': params,
-             'depth': depth, 'seconds': timer.seconds(), 'processes': min(nproc, len(pairs)),
+             'depth': depth, 'seconds': timer.seconds(), 'processes': min(nproc, max(len(tasks), len(names))),
              'tool': '3DChromatin_ReplicateQC (CustardPy 3.6.1 image, env ReplicateQC: GenomeDISCO, HiC-Spector, '
                      'hifive 1.5.6 QuASAR) preprocess / qc / concordance / summary'}
     write_result(job, tables={'scores': out / 'scores.tsv', 'quality': out / 'quality.tsv',

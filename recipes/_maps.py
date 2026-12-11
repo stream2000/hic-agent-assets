@@ -176,6 +176,16 @@ def draw_genome(clr, target, seed, path):
     return dict(source=source, target=int(target), realized=int(cooler.Cooler(str(path)).info['sum']))
 
 
+def draw_balanced(task):
+    """(uri, target, seed, path, attrs): the map drawn whole to `target` (draw_genome) and rebalanced genome-wide like
+    its source (balance_like, cis_only false, max_iters 2000): (counts, balance settings, converged). One map, so a
+    process pool can draw several side by side."""
+    uri, target, seed, path, attrs = task
+    counts = draw_genome(cooler.Cooler(uri), target, seed, path)
+    kw, converged = balance_like(path, attrs, 2000, cis_only=False)
+    return counts, kw, converged
+
+
 def equal_depth_maps(maps, chroms, seed, tmp, weight='weight'):
     """maps: [{label, uri, ...}]. Every map drawn per chromosome to the lowest cis contacts among the maps on `chroms`,
     then rebalanced cis (max_iters 2000) like the map it came from. Returns (new maps, draw rows)."""

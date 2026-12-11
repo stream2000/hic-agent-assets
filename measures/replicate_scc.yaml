@@ -1,8 +1,8 @@
 name: replicate_scc
 title: HiCRep SCC between maps
 keywords: [map_quality]
-question: 'How alike two maps'' contact patterns are by the stratum-adjusted correlation (HiCRep SCC), pair by pair, at equal depth.'
-not_for: 'GenomeDISCO, HiC-Spector and QuASAR scores: replicate_reproducibility.'
+question: 'Whether replicates agree and which maps group together: how alike two maps'' contact patterns are by the stratum-adjusted correlation (HiCRep SCC), pair by pair, at equal depth.'
+not_for: 'GenomeDISCO, HiC-Spector and QuASAR scores: replicate_reproducibility (three other scores of the same pairs, when they are asked for; hours on deep maps).'
 says: >-
   How alike two maps' contact patterns are: the stratum-adjusted correlation coefficient (SCC, HiCRep) of every pair
   of the given maps, per chromosome and as the length-weighted genome mean; 1 = the same pattern. By default maps
@@ -24,7 +24,7 @@ outputs:
   scc: {file: scc.tsv, columns: {branch: main (own depth) or depth (equal-depth draws), sample_a/sample_b: the pair, chrom: a chromosome or ALL, scc: SCC, chrom_length: length weight, not_evaluable: why no SCC, left_out: chromosomes left out of ALL}}
   draws: {file: draws.tsv, columns: {source/target/realized: 'total contacts before, asked and after the draw', depth_seed: the seed of the draw, balance: the cooler balance settings the drawn map was rebalanced with, converged: 'whether that balancing converged, per chromosome'}}
 summary: null
-cost: {cores: 2, minutes_per_sample_100kb: 2}
+cost: {cores: 2, max_cores: 24, minutes_per_sample_100kb: 2}
 parameters:
   resolution: {default: 100000, type: int, level: question, source: 'Yang et al. 2017 (SCC at 10 kb to 1 Mb with a trained h each; 100 kb with h = 3 is the common replicate check, 4DN and ENCODE Hi-C QC)'}
   chroms:

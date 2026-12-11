@@ -70,6 +70,17 @@ def cis_total(clr, chunksize=20_000_000):
     return kind(cis), kind(total)
 
 
+def map_counts(task):
+    """(path, read_from, limits): one map's raw counts for library_batches: (uri of the coarsest layer read, cis, total
+    over it (cis_total), contacts of the bound layer by sub-band of `limits` (band_counts)). One map, so a process pool
+    can read several side by side."""
+    path, read_from, limits = task
+    fine = cooler.Cooler(path)
+    coarse, uri = coarsest_layer(read_from)     # the map's own file (read_job)
+    cis, total = cis_total(coarse)
+    return uri, cis, total, band_counts(fine, list(fine.chromnames), limits)
+
+
 def coarsest_layer(uri):
     """(cooler, uri) of the coarsest resolution of the same .mcool, else the map as given."""
     path = uri.split('::', 1)[0]
@@ -170,29 +181,37 @@ def smoothed(clr, chrom, weight, window, h):
     return hicrep.cu.smooth(a, h)
 
 
-def scc_rows(coolers, names, chroms, weight, max_dist, h, branch):
+def scc_rows(coolers, names, chroms, weight, max_dist, h, branch, nproc=1):
     """Rows of every unordered sample pair: SCC per chromosome (hicrep.get_scc over diagonals up to max_dist // bin
     size) and chrom ALL = the chromosome-length-weighted mean over the chromosomes computed; a chromosome with no more
-    bins than the window has no SCC and is left out of ALL."""
-    from hicreppy import hicrep
+    bins than the window has no SCC and is left out of ALL. The chromosomes are independent: with nproc > 1 each is
+    read, smoothed and scored in its own spawned worker (a fresh interpreter, as _hic.balance_with), longest first,
+    and the rows are assembled in the serial order, so the table is that of nproc 1."""
     res = coolers[names[0]].binsize
     window = int(max_dist) // int(res)
     rows, lengths, short = [], {}, {}
-    smooth = {}
     for chrom in chroms:
         n_bins = len(coolers[names[0]].bins().fetch(chrom))
         lengths[chrom] = int(coolers[names[0]].chromsizes[chrom])
         if n_bins <= window:
             short[chrom] = (f'{window + 1} bins needed for SCC over a {int(max_dist):,} bp window at {res:,} bp bins, '
                             f'{n_bins} given')
-            continue
-        smooth[chrom] = {s: smoothed(coolers[s], chrom, weight, window, h) for s in names}
     used = [c for c in chroms if c not in short]
+    uris = {s: coolers[s].uri for s in names}
+    tasks = [(uris, names, chrom, weight, window, h) for chrom in sorted(used, key=lengths.get, reverse=True)]
+    nproc = max(1, min(int(nproc), len(tasks)))
+    if nproc > 1:
+        import multiprocess
+        with multiprocess.get_context('spawn').Pool(nproc) as pool:
+            done = pool.map(chromosome_scc, tasks, chunksize=1)
+    else:
+        done = map(chromosome_scc, tasks)
+    scc = {task[2]: values for task, values in zip(tasks, done)}
     left = '; '.join(f'{c} ({v})' for c, v in short.items())
     for a, b in itertools.combinations(names, 2):
         values = []
         for chrom in chroms:
-            v = float(hicrep.get_scc(smooth[chrom][a], smooth[chrom][b], window)) if chrom in smooth else np.nan
+            v = scc[chrom][(a, b)] if chrom in scc else np.nan
             values.append(v)
             rows.append(dict(branch=branch, sample_a=a, sample_b=b, chrom=chrom, scc=v, chrom_length=lengths[chrom],
                              not_evaluable=short.get(chrom, '')))
@@ -202,3 +221,11 @@ def scc_rows(coolers, names, chroms, weight, max_dist, h, branch):
                          chrom_length=int(sum(w for _, w in keep)), not_evaluable='' if keep else 'no chromosome computed',
                          left_out=left))
     return rows, short
+
+
+def chromosome_scc(task):
+    """{(a, b): SCC} of every pair of the maps on one chromosome: each map smoothed once, then hicrep.get_scc."""
+    from hicreppy import hicrep
+    uris, names, chrom, weight, window, h = task
+    smooth = {s: smoothed(cooler.Cooler(uris[s]), chrom, weight, window, h) for s in names}
+    return {(a, b): float(hicrep.get_scc(smooth[a], smooth[b], window)) for a, b in itertools.combinations(names, 2)}
