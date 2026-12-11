@@ -28,11 +28,12 @@ def draw(jobs, params, plt, read):
         for k, (label, values) in enumerate((('sequenced', total), ('mapped', mapped), ('after duplicates', unique),
                                              ('valid', valid))):
             counts.bar(x + (k - 1.5) * width, values / 1e6, width, label=label)
-        counts.legend(fontsize=6, frameon=False, ncol=4, loc='lower right', bbox_to_anchor=(1, 1))
+        counts.legend(fontsize=6, frameon=False, ncol=4, loc='upper right')
         for k, (label, values) in enumerate((('mapped', mapped_f), ('duplicates', dup_f),
                                              ('valid', get('valid_fraction')))):
             rates.bar(x + (k - 1) * 0.27, 100 * values, 0.27, label=label)
-        rates.legend(fontsize=6, frameon=False, ncol=3, loc='lower right', bbox_to_anchor=(1, 1))
+        rates.legend(fontsize=6, frameon=False, ncol=3, loc='upper right')
+        counts.set_ylim(0, np.nanmax(np.r_[total, mapped, unique, valid, 0]) / 1e6 * 1.3 or 1)
     else:
         why = next((r.get('qc_why_empty') for r in shown if r.get('qc_why_empty')), '') or 'no pipeline QC'
         for axis in (counts, rates):
@@ -47,8 +48,8 @@ def draw(jobs, params, plt, read):
     if np.isfinite(pairs_cis).any():
         cis.plot(x, 100 * pairs_cis, 'o', ms=3, color='black', label='cis of the deduplicated pairs')
     cis.set_ylabel('% of the map\'s contacts', fontsize=7)
-    cis.set_ylim(0, 100)
-    cis.legend(fontsize=6, frameon=False, ncol=3, loc='lower right', bbox_to_anchor=(1, 1))
+    cis.set_ylim(0, 126)
+    cis.legend(fontsize=6, frameon=False, ncol=2, loc='upper right')
     bottom = np.zeros(len(shown))
     shades = plt.get_cmap('viridis')(np.linspace(0.1, 0.9, max(len(bands), 1)))
     for band, shade in zip(bands, shades):
@@ -56,11 +57,14 @@ def draw(jobs, params, plt, read):
         distance.bar(x, 100 * values, 0.6, bottom=bottom, color=shade, label=band.removeprefix('cis_share_'))
         bottom += 100 * values
     distance.set_ylabel('% of cis contacts', fontsize=7)
-    distance.set_ylim(0, 100)
-    distance.legend(fontsize=6, frameon=False, ncol=len(bands) or 1, loc='lower right', bbox_to_anchor=(1, 1))
+    distance.set_ylim(0, 126)
+    distance.legend(fontsize=6, frameon=False, ncol=3, loc='upper right')
+    rates.set_ylim(0, 126)
+    for axis in (rates, cis, distance):
+        axis.set_yticks(range(0, 101, 20))
     for axis, title in ((counts, 'Read pairs'), (rates, 'Rates'), (cis, 'Cis and trans'), (distance, 'Cis by distance')):
-        # the legend above the panel, on the right; the title on the left
-        axis.set_title(title, fontsize=8, loc='left', pad=16)
+        # the legend inside the panel, in the room left above the bars (a rate near 100 % stays clear of it)
+        axis.set_title(title, fontsize=8, loc='left')
         axis.set_xticks(x)
         axis.set_xticklabels(names, rotation=60, ha='right', fontsize=6)
         for label, r in zip(axis.get_xticklabels(), shown):

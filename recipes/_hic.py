@@ -677,7 +677,7 @@ def fit_weights(path, weight, chroms, nproc=1, *, attrs=None, reason, force_cis=
         print(f'Balancing {weight!r} ({reason}): {attempt_scope} ICE, up to {settings["max_iters"]} iterations'
               + (f', {", ".join(masked)} masked' if masked else '')
               + (', starting from the stored weights' if warm else '') + '.', flush=True)
-        with in_memory_fits():
+        with in_memory_fits(nproc):
             stats = balance_copy(fixed, nproc, column, x0=start if warm else None, **options)
         fixed = cooler.Cooler(str(path))
         values = fixed.bins()[:][['chrom', column]]
@@ -722,8 +722,9 @@ def fit_weights(path, weight, chroms, nproc=1, *, attrs=None, reason, force_cis=
                      f'nuclear chromosomes; cooler balance --blacklist, no weight there) in up to '
                      f'{chosen["max_iters"]} iterations.')
     elif chosen['usable'] and chosen['scope'] == 'cis-only' and force_cis:
-        notes.append('The weights come from per-chromosome (cis-only) ICE, as cooler balance --cis-only, so that '
-                     'every compared map has one balancing; they balance cis contacts only.')
+        notes.append('The weights come from per-chromosome (cis-only) ICE, as cooler balance --cis-only, '
+                     + ('since the map had no weight column' if reason == 'missing column' else
+                        'so that every compared map has one balancing') + '; they balance cis contacts only.')
     elif chosen['usable'] and chosen['scope'] == 'cis-only' and failed:
         notes.append(f'{tried}. The weights come from a per-chromosome (cis-only) ICE retry, as cooler balance '
                      '--cis-only; they balance cis contacts only.')
@@ -738,7 +739,9 @@ def prepare_weights(clr, weight, chroms, work, nproc=1, *, scope=None):
 
     Stored weights with a positive finite value in `chroms` and every convergence flag true are used as they are.
     `scope='cis-only'` rebalances per chromosome whatever the stored weights are (used to give every compared map one
-    balancing)."""
+    balancing); `scope='genome-wide'` rebalances genome-wide a weight fitted per chromosome (a reading of balanced trans
+    contacts, or balancing genome_ice). A map with no such column is fitted per chromosome under the stored scope (the
+    cis readings that read it need no more; the cheaper fit) and genome-wide under genome-wide."""
     import cooler
 
     attrs = weight_attrs(clr, weight)
@@ -750,8 +753,11 @@ def prepare_weights(clr, weight, chroms, work, nproc=1, *, scope=None):
     bad = [chrom for chrom in nonconverged_chroms(clr, attrs) if chrom in chroms]
     facts, notes = None, []
     original_bad = bad
-    force_cis = scope == 'cis-only' and not attrs.get('cis_only')
-    if chroms and (not valid or bad or force_cis):
+    force_cis = (scope == 'cis-only' and not attrs.get('cis_only')) or (scope in (None, 'stored') and not available)
+    force_genome = scope == 'genome-wide' and bool(attrs.get('cis_only'))
+    if force_genome:
+        attrs = {k: v for k, v in attrs.items() if k != 'cis_only'}
+    if chroms and (not valid or bad or force_cis or force_genome):
         work = Path(work)
         work.mkdir(parents=True, exist_ok=True)
         copy = Path(tempfile.mkdtemp(prefix='ice-', dir=work)) / 'rebalanced.cool'
@@ -760,8 +766,10 @@ def prepare_weights(clr, weight, chroms, work, nproc=1, *, scope=None):
         store_name = 'hicrun_rebalanced_weight' if weight in ('KR', 'VC', 'SQRT_VC', 'VC_SQRT') else weight
         reason = ('missing column' if not available else
                   'no positive finite weight in the selected chromosomes' if not valid else
-                  'stored ICE did not converge' if bad else 'every compared map read with cis-only weights')
-        start = _stored_start(clr, weight, attrs) if available and valid else None
+                  'stored ICE did not converge' if bad else
+                  'genome-wide weights asked; the stored ones were fitted per chromosome' if force_genome else
+                  'every compared map read with cis-only weights')
+        start = _stored_start(clr, weight, attrs) if available and valid and not force_genome else None
         usable, facts, fit_notes = fit_weights(copy, store_name, chroms, nproc, attrs=attrs, reason=reason,
                                                force_cis=force_cis, start=start)
         facts.update(path=str(copy), used=usable or not valid, stored_nonconverged_chromosomes=original_bad)
@@ -790,15 +798,17 @@ def prepare_weights(clr, weight, chroms, work, nproc=1, *, scope=None):
 def read_weights(clr, weight, chroms, scope=None):
     """(nonconverged chromosomes, notes): the ICE weight a measure reads, as map_weights left it. hicrun runs map_weights
     before every measure that reads an ICE weight and hands the measure the recovered copy, so a measure never
-    rebalances. A missing column, or `scope='cis-only'` on weights fitted genome-wide, is refused with the step that
-    gives them; no positive finite weight in `chroms` leaves the balanced readings empty, with a note."""
+    rebalances. A missing column, or cis-only (`scope` 'cis-only' or balancing 'cis_ice') on weights fitted genome-wide,
+    is refused with the step that gives them; no positive finite weight in `chroms` leaves the balanced readings empty,
+    with a note."""
     attrs = weight_attrs(clr, weight)
     if weight not in clr.bins().columns:
         raise ValueError(f'the map has no {weight!r} column: map_weights balances it (hicrun runs map_weights before '
                          'this measure), or give weight=NONE to read the stored values')
-    if scope == 'cis-only' and not attrs.get('cis_only'):
-        raise ValueError(f'balance_scope=cis-only reads per-chromosome weights, but {weight!r} was fitted genome-wide: '
-                         'map_weights scope=cis-only gives them (hicrun runs it for balance_scope=cis-only)')
+    if scope in ('cis-only', 'cis_ice') and not attrs.get('cis_only'):
+        asked = 'balancing=cis_ice' if scope == 'cis_ice' else 'balance_scope=cis-only'
+        raise ValueError(f'{asked} reads per-chromosome weights, but {weight!r} was fitted genome-wide: '
+                         f'map_weights scope=cis-only gives them (hicrun runs it for {asked})')
     notes = []
     values = clr.bins()[:][['chrom', weight]]
     within = values.loc[values.chrom.isin(chroms), weight].to_numpy(float)
@@ -1141,7 +1151,7 @@ def pool_maps(members, out_path, weight='weight', max_iters=2000, nproc=1, *, in
             settings = {m['label']: weight_attrs(clr, weight) for m, clr in inputs}
             if draw_to is not None:
                 inputs = [(dict(m, group='members'), clr) for m, clr in inputs]
-            inputs, thinned = _equal_groups(inputs, chroms, stages[-1], draw_to)
+            inputs, thinned = _equal_groups(inputs, chroms, stages[-1], draw_to, nproc)
         uri, facts, notes = _pool(members, inputs, out_path, weight, max_iters, nproc, initialize_from_members, notes,
                                   settings, balance)
         if thinned:
@@ -1156,14 +1166,22 @@ def pool_maps(members, out_path, weight='weight', max_iters=2000, nproc=1, *, in
 EQUAL_SEED = 0
 
 
-def _equal_groups(inputs, chroms, stage, low=None):
+def _draw_member(task):
+    """(uri, target, seed, path): one member drawn whole (_maps.draw_genome), in a worker of _equal_groups."""
+    import cooler
+    from _maps import draw_genome
+    uri, target, seed, path = task
+    draw_genome(cooler.Cooler(uri), target, seed, path)
+
+
+def _equal_groups(inputs, chroms, stage, low=None, nproc=1):
     """(inputs, facts): every map of a group with more cis contacts on the chosen shared chromosomes than `low` (default:
     the fewest of any group) binomially thinned by low / its group's cis contacts (_maps.draw_genome: cooltools sample, exact=False, the whole
     map; seed EQUAL_SEED + the member's index), so each group holds the same cis contacts in expectation. Thinning keeps
     integer counts, which the row-block merge and its total check need (counts scaled by a factor would not). facts:
-    each group's cis contacts and share before thinning and its thinning ratio, each member's contacts after."""
+    each group's cis contacts and share before thinning and its thinning ratio, each member's contacts after. The
+    members are drawn side by side on `nproc` spawned workers, each with its own seed: the maps of a serial draw."""
     import cooler
-    from _maps import draw_genome
     cis = {}
     for m, clr in inputs:
         fetch = clr.matrix(balance=False, as_pixels=True, join=False).fetch
@@ -1175,11 +1193,20 @@ def _equal_groups(inputs, chroms, stage, low=None):
     low = min(total.values()) if low is None else low
     ratio = {g: min(1.0, low / v) if v else 1.0 for g, v in total.items()}
     out, after = [], {}
+    tasks = [(clr.uri, ratio[str(m.get('group'))] * int(clr.info['sum']), EQUAL_SEED + i, str(Path(stage) / f'{i}.cool'))
+             for i, (m, clr) in enumerate(inputs) if ratio[str(m.get('group'))] < 1]
+    workers = max(1, min(int(nproc), len(tasks)))
+    if workers > 1:
+        import multiprocess
+        with multiprocess.get_context('spawn').Pool(workers) as pool:
+            pool.map(_draw_member, tasks, chunksize=1)
+    else:
+        for task in tasks:
+            _draw_member(task)
     for i, (m, clr) in enumerate(inputs):
         r = ratio[str(m.get('group'))]
         if r < 1:
             path = Path(stage) / f'{i}.cool'
-            draw_genome(clr, r * int(clr.info['sum']), EQUAL_SEED + i, path)
             m, clr = dict(m, path=str(path)), cooler.Cooler(str(path))
             fetch = clr.matrix(balance=False, as_pixels=True, join=False).fetch
             after[m['label']] = sum(int(fetch(c)['count'].sum()) for c in select_chroms(clr, chroms))
@@ -1309,9 +1336,11 @@ def _pool(members, inputs, out_path, weight, max_iters, nproc, initialize_from_m
     scope = 'cis-only' if kw.get('cis_only') else 'trans-only' if kw.get('trans_only') else 'genome-wide'
     print(f'Merged with {merge_tool} in {merge_seconds} s. Running {scope} ICE for up to {max_iters} iterations per fit'
           + (' from member weights' if used else '') + '.', flush=True)
+    from _split import in_memory_fits
     balance_timer = Timer()
     compact_cis = bool(kw.get('cis_only') and clr.storage_mode == 'symmetric-upper')
-    stats = balance_copy(clr, nproc, 'weight', x0=start, **kw)
+    with in_memory_fits(nproc):
+        stats = balance_copy(clr, nproc, 'weight', x0=start, **kw)
     balance_seconds = balance_timer.seconds()
     print(f'Pooled ICE finished in {balance_seconds} s', flush=True)
     converged = bool(np.all(stats['converged']))   # one flag per chromosome when cis_only
@@ -1330,10 +1359,20 @@ def _pool(members, inputs, out_path, weight, max_iters, nproc, initialize_from_m
 def balance_with(clr, nproc, **kwargs):
     """cooler.balance_cooler over `nproc` worker processes started by spawn (a fresh interpreter each). A fork of a
     recipe process that already holds BLAS threads, an HDF5 handle or hictkpy can deadlock in the child. The chunk sums are reduced in order, so the weights
-    are the same for any nproc."""
+    are the same for any nproc. When an in-memory fit (_split._genome_fit / _cis_fit) is active and handles the map in
+    process, no unused worker pool is spawned."""
     import cooler
+    import cooler.balance as _ice
+    in_mem = False
+    if int(nproc) > 1:
+        from _split import GENOME_FIT_MAX_PIXELS, _cis_fit, _genome_fit
+        cis = bool(kwargs.get('cis_only'))
+        if cis and _ice._balance_cisonly is _cis_fit:
+            in_mem = True
+        elif not cis and _ice._balance_genomewide is _genome_fit:
+            in_mem = int(clr.info['nnz']) <= GENOME_FIT_MAX_PIXELS
     with _ice_progress():
-        if int(nproc) <= 1:
+        if int(nproc) <= 1 or in_mem:
             return cooler.balance_cooler(clr, **kwargs)
         import multiprocess
         with multiprocess.get_context('spawn').Pool(int(nproc)) as pool:

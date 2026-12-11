@@ -54,6 +54,8 @@ problems:
 summary: {table: summary, columns: [bins_with_E1, A_fraction, regions_weak, median_gc_rho, regions_opposite_on_check_track, regions_unoriented, regions_with_axis, regions_not_checkerboard, regions_one_sided, regions_two_block, regions_two_block_kept, regions_two_block_replaced, one_sided_share_min, axis_step_r2_max, axis_step_r2_region, axis_anchor_r_median, axis_anchor_r_min, regions_anchor_fallback]}
 cost: {cores: 2, minutes_per_sample_100kb: 0.4, minutes_range_100kb: [0.25, 0.89]}
 balanced_trans: ['axis == trans and weight != NONE', 'trans_anchor == True and weight != NONE']   # the genome-wide trans eigenvector (axis=trans or trans_anchor) reads balanced trans contacts
+retired:
+  balance_scope: 'balancing replaced it: balance_scope=cis-only is balancing=cis_ice, balance_scope=stored is balancing=stored (a .hic is now read with its stored SCALE or KR; balancing=genome_ice balances it genome-wide as before)'
 parameters:
   resolution:
     default: 100000
@@ -81,19 +83,13 @@ parameters:
     source: 'three things: the label (A positive: every paper that states a sign; Lieberman-Aiden et al. 2009), the track (GC per bin: CustardPy''s cooler branch and cooltools'' tutorial; CustardPy''s .hic branch and many papers sign by gene density instead) and the statistic (Spearman rho per region, the cooltools phasing rule; some papers use Pearson). GC and gene density can give one vector opposite signs where it follows both weakly; the signed GC rho of the axis is in axes.tsv'
   weight: {default: weight, type: str, level: convention, source: 'the map''s stored ICE weights (Imakaev et al. 2012); a map without the column is balanced once by hicrun (map_weights), unless its registration says the stored values are already normalized (map_normalization NONE), when they are read as they are. Pipelines read .hic maps with SCALE and .cool maps with ICE; on one map the E1 of ICE and of KR or SCALE agree with median abs r 0.995 or more (lowest 0.96). To reproduce Juicer give weight=juicer_kr_mult or juicer_scale_mult and record the weight, the expected and the bins both read',
     alternatives: {NONE: 'the stored pixel values as they are (an author-corrected matrix, or raw counts): cooltools cis_eig per view region, the per-region routine of eigs_cis, which refuses an absent weight'}}
-  balance_scope:
+  balancing:
     default: stored
-    choices: [stored, cis-only]
+    choices: [stored, cis_ice, genome_ice]
     level: convention
-    source: >-
-      stored: the map's stored ICE weights (cooler balance; Imakaev et al. 2012), recovered once per map by hicrun
-      (map_weights) when unusable or unconverged: with the recorded settings; then genome-wide with the contigs outside
-      the nuclear chromosomes masked (chrY, chrM, unplaced; cooler balance --blacklist: a sparse chrY can keep a
-      genome-wide fit from converging, and their bins then get no weight) and up to 1000 iterations (cooler balance
-      --max-iters, default 200; ICE stops at its tolerance, so the cap only bounds a fit that has not converged); then
-      per chromosome (cooler balance --cis-only). The facts give the scope read (weight_scope); the map_weights job
-      gives the recovery
-    alternatives: {cis-only: 'per-chromosome ICE for every map (cooler balance --cis-only). hicrun sets it for every map of a call when one map has only cis-only weights, so that the compared maps share one balancing; the run log entry says so'}
+    source: 'Every tool and pipeline that reads compartments from a .hic reads the vector the file stores and none balances it again: Juicer Tools 1.22 eigenvector takes the normalization as given (KR and SCALE are per-chromosome vectors), ENCODE Hi-C 1.15.1 passes SCALE, FAN-C 0.9.28, GENOVA 1.0.0 and HiCExplorer 3.7.2 read the stored KR or SCALE, and the CustardPy .hic branch dumps SCALE; cooltools 0.7.0 eigs_cis reads any weight column of a cooler and only its cis blocks, and hiclib, the ICE authors'' cis PCA, corrects each arm''s cis block alone. Library calibration (normalization-baseline, 12-11: 14 maps of three datasets at 40 and 100 kb): E1 under the stored KR or SCALE, or under per-chromosome ICE, against genome-wide ICE had a median per-chromosome r of 0.986-0.998 and A/B agreement of 96-99 %, and every strength and switch direction read was the same; genome-wide ICE took 37-349 s a map, per-chromosome ICE 24-92 s, the stored vector none'
+    alternatives: {cis_ice: 'every map fitted per-chromosome ICE (cooler balance --cis-only): maps from different pipelines on one balancing; hicrun sets it when a call compares .hic and cooler maps, when a .hic stores neither SCALE nor KR, or when one compared map has only cis-only weights', genome_ice: 'every map fitted genome-wide ICE (a .hic converted and balanced as cooler balance at its defaults, 1-6 min a map): to match an analysis built on genome-wide ICE (coolers as 4DN or distiller deposit them), or to check a reading the decision below names; a reading of balanced trans contacts is read this way whatever is asked'}
+    decision: 'The stored vector by default, since every .hic tool and pipeline read it (CustardPy included), and on 14 maps no direction moved with the balancing while genome-wide ICE adds 1-6 minutes a map. Three readings do move with it; a claim that rests on one of them is read again with balancing=genome_ice (or cis_ice) beside the default and both are given: (1) which bins switch, and so the genes in them: the switched bins shared with the genome-wide ICE reading were 0.25-0.82 (Jaccard), mostly bins near E1 = 0; (2) whether every map of one condition lies above every map of the other on a per-map reading, with two or three maps a side, which sets the smallest p an exact test over maps can give: in a knockdown with two maps a side the own-E1 strengths separated under genome-wide ICE and not under KR or SCALE (a knockdown map at 69.9 against a control at 71.8); (3) the margin of the switch direction when it is close: on one treatment B to A was 68 % of the switches under genome-wide ICE and 57 % under KR (the direction held). stored reads a .hic with its SCALE, else KR (the first every compared .hic stores; weight= names another stored vector) and a cooler with its weight column, and fits per-chromosome ICE where a map has none.'
   n_eigs: {default: 3, type: int, level: convention, source: cooltools eigs_cis default}
   axis:
     default: E1

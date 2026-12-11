@@ -136,6 +136,8 @@ def conditions(hic, ds, params, query):
     elif isinstance(others, str):
         others = [others]
     common = {'resolution': int(params['resolution']), 'chroms': params['chroms']}
+    if params.get('balancing') not in (None, '', 'stored'):
+        common['balancing'] = params['balancing']
     with_map = lambda cs: [s for s in ds.samples(condition=cs) if s.has_layer(common['resolution'])]
     main, other = with_map([ref, cond]), (with_map(others) if others else [])
     if params.get('samples') not in (None, 'all'):
@@ -221,26 +223,31 @@ def setup(hic, ds, params, query):
                                'regions_unoriented: the orientation track gave no usable rho with the axis), so there '
                                'is no E1 to read A and B on; give orientation=gene_density with genes=, or GC at this '
                                'resolution (the assembly\'s FASTA), and run again')
-    if e1.params.get('balance_scope') == 'cis-only':
-        common['balance_scope'] = 'cis-only'          # one balancing for every step
+    # one balancing for every step: what E1 of every compared map settled (a .hic's stored vector named by its column,
+    # cis_ice when the maps mix kinds or one has only cis-only weights) is what the baselines, halves and readings read
+    if e1.params.get('balancing') not in (None, common.get('balancing', 'stored')):
+        common['balancing'] = e1.params['balancing']
+    if str(e1.params.get('weight') or '').startswith('juicer_'):
+        common['weight'] = e1.params['weight']
     ref_s, cond_s = [s for s in ok if s.condition == ref], [s for s in ok if s.condition == cond]
     split_s = _split_samples(params.get('split_half', 'auto'), ok, ref, cond, others, query in OWN_STRENGTH)
 
     def halves():
         fine = _check(hic, 'compartment_split_half', hic.measure(
-            'compartment_split_half', ds, samples=split_s, resolution=common['resolution'], chroms=common['chroms'],
-            **orient), query) if split_s else None
+            'compartment_split_half', ds, samples=split_s, **common, **orient), query) if split_s else None
         return fine, coarse_split(hic, ds, common, ref_s + cond_s, fine, orient)
 
     measure = partial(hic.measure, ds=ds)
+    build = {'baseline_build': params['baseline_build']} if params.get('baseline_build') not in (None, '',
+                                                                                                'mean_balanced') else {}
     steps = [
-        partial(measure, 'compartment_baseline', samples=ref_s, label='reference', **common, **orient),
+        partial(measure, 'compartment_baseline', samples=ref_s, label='reference', **common, **orient, **build),
         halves,
     ]
     if query in OWN_STRENGTH:
         steps.extend([
-            partial(measure, 'compartment_baseline', samples=cond_s, label='condition', **common, **orient),
-            partial(measure, 'compartment_baseline', samples=ref_s + cond_s, label='pooled', **common, **orient),
+            partial(measure, 'compartment_baseline', samples=cond_s, label='condition', **common, **orient, **build),
+            partial(measure, 'compartment_baseline', samples=ref_s + cond_s, label='pooled', **common, **orient, **build),
         ])
     baseline_reference, (split, coarse), *baselines = parallel(*steps)
     _check(hic, 'compartment_baseline', baseline_reference, query)
@@ -250,7 +257,7 @@ def setup(hic, ds, params, query):
         **({'halves': split, 'split_summary': split, 'split_chroms': split} if split is not None else {}), **scope),
         query)
     names = {s.name for s in cond_s}
-    return dict(ref=ref, cond=cond, others=others, common=common, orient=orient, ok=ok, ref_s=ref_s, cond_s=cond_s, e1=e1,
+    return dict(ref=ref, cond=cond, others=others, common=common, orient=orient, build=build, ok=ok, ref_s=ref_s, cond_s=cond_s, e1=e1,
                 base_ref=baseline_reference, **dict(zip(('base_cond', 'base_all'), baselines)),
                 split=split, split_coarse=coarse, conc=concordance,
                 collapsed=[x for x in _items(concordance, COLLAPSED) if x in names],
@@ -383,20 +390,27 @@ def held_out_folds(s):
 
 def reference_held_out(hic, ds, s, query):
     """{step: result} of the held-out reference classes: per reference unit (two or more units among the maps read),
-    the reference baseline pooled without that unit's maps, and read on it (compartment_strength, two calls) that
-    unit's maps and the maps of another condition paired with it or with none. {} with one reference unit. Sets
-    s['held_out'] = {sample: strength_product}: a reference map's and a paired map's on the classes without its
-    (paired) unit, an unpaired map's the geometric mean over the sets; s['held_out_short'] = {sample: (sets read, sets
-    planned)} where a planned set gave no number."""
+    the reference baseline pooled without that unit's maps (or that single sample's already-computed E1 when only one
+    reference map remains), and read on it (compartment_strength, two calls) that unit's maps and the maps of another
+    condition paired with it or with none. {} with one reference unit. Sets s['held_out'] = {sample: strength_product}:
+    a reference map's and a paired map's on the classes without its (paired) unit, an unpaired map's the geometric mean
+    over the sets; s['held_out_short'] = {sample: (sets read, sets planned)} where a planned set gave no number."""
     units, fold = held_out_folds(s)
     s['held_out'], s['held_out_short'] = {}, {}
     if len(units) < 2:
         return {}
+    e1_tables = getattr(s.get('e1'), 'tables', lambda: {})() or {}
+
     def read_fold(i, unit, maps):
-        base = _check(hic, 'compartment_baseline', hic.measure(
-            'compartment_baseline', ds, samples=[x for x in s['ref_s'] if str(x.unit) != unit],
-            label=f'reference-without-{i}', **s['common'], **s['orient']), query)
-        out = {f'baseline_reference_without_{i}': base}
+        without = [x for x in s['ref_s'] if str(x.unit) != unit]
+        track = e1_tables.get(without[0].name) if len(without) == 1 else None
+        if track:
+            out = {}
+        else:
+            track = _check(hic, 'compartment_baseline', hic.measure(
+                'compartment_baseline', ds, samples=without,
+                label=f'reference-without-{i}', **s['common'], **s['orient'], **s.get('build', {})), query)
+            out = {f'baseline_reference_without_{i}': track}
         others = [x for x in s['ok'] if x.name in fold and fold[x.name] in (None, unit)]
         # the unit's maps apart from the others': a call of one reference unit beside other conditions would raise the
         # registered design's one-unit gate for a reference that has several
@@ -405,7 +419,7 @@ def reference_held_out(hic, ds, s, query):
             if not group:
                 continue
             out[key] = _check(hic, 'compartment_strength', hic.measure(
-                'compartment_strength', ds, samples=group, track=base, label=f'baseline-without-{i}{tag}',
+                'compartment_strength', ds, samples=group, track=track, label=f'baseline-without-{i}{tag}',
                 **s['common']), query)
         return out
 
@@ -413,7 +427,9 @@ def reference_held_out(hic, ds, s, query):
     out, logs = {}, {}
     for results in folds:
         out.update(results)
-        for read in list(results.values())[1:]:
+        for k, read in results.items():
+            if not k.startswith('strength_baseline_without_'):
+                continue
             for r in read.values():
                 v = _f(r.get('strength_product'))
                 if v is not None and v > 0:
@@ -1311,7 +1327,7 @@ SOURCE = {
     'strength_own': 'values.tsv strength_own: strength_product of step strength_own (compartment_strength on each map\'s own E1)',
     'strength_pooled': 'values.tsv strength_pooled: strength_product of step strength_pooled (classes of baseline_pooled)',
     'strength_baseline': 'values.tsv strength_baseline: strength_product of step strength_baseline (classes of baseline_reference)',
-    'strength_baseline_held_out': 'values.tsv strength_baseline_held_out: strength_product of steps strength_baseline_without_<n> and strength_baseline_without_<n>_others (classes of baseline_reference_without_<n>, reference unit n left out): a reference map\'s and a map paired with a reference unit on the set without that unit, any other map\'s the geometric mean over the sets',
+    'strength_baseline_held_out': 'values.tsv strength_baseline_held_out: strength_product of steps strength_baseline_without_<n> and strength_baseline_without_<n>_others (classes of baseline_reference_without_<n>, or the remaining reference map\'s own E1 when one map is left, reference unit n left out): a reference map\'s and a map paired with a reference unit on the set without that unit, any other map\'s the geometric mean over the sets',
     'strength_own_equal_depth': 'values.tsv strength_own_equal_depth: step strength_own_equal_depth',
     'strength_heldout': 'values.tsv strength_heldout: heldout_strength of step split (compartment_split_half)',
     'segregation': 'values.tsv segregation: step ab_ratio (classes of baseline_reference)',

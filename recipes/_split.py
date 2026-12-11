@@ -58,7 +58,10 @@ def split_cis(clr, chroms, seed, path1, path2):
 def _cis_fit(bias, clr, spans, filters, chunksize, map, tol, max_iters, rescale_marginals, use_lock):
     """cooler 0.9.3 balance._balance_cisonly with each chromosome's filtered pixels held in memory: per pass the same
     chunks (partition of the chromosome's pixel range by chunksize), the same product vec[bin1] * vec[bin2] * data, the
-    same two bincounts per chunk added in chunk order onto zeros, the same scaling and convergence test."""
+    same two bincounts per chunk added in chunk order onto zeros, the same scaling and convergence test. When
+    _FIT_THREADS > 1, chunks are evaluated across a thread pool and reduced in chunk order, giving bit-identical
+    weights with multi-core speed."""
+    from concurrent.futures import ThreadPoolExecutor
     from functools import reduce
     from operator import add
     chroms = clr.chroms()['name'][:]
@@ -67,52 +70,65 @@ def _cis_fit(bias, clr, spans, filters, chunksize, map, tol, max_iters, rescale_
     scales = np.ones(len(chroms))
     variances = np.full_like(scales, np.nan)
     n_bins = len(bias)
-    for cid, (lo, hi) in enumerate(zip(chrom_offsets[:-1], chrom_offsets[1:])):
-        _ice.logger.info(chroms[cid])
-        plo, phi = bin1_offsets[lo], bin1_offsets[hi]
-        chunks = []
-        with clr.open('r') as grp:       # the chunks cooler's chunkgetter reads at every pass, read once
-            bins = get(grp['bins'], as_dict=True)
-            spans = [get(grp['pixels'], a, b, as_dict=True) for a, b in partition(plo, phi, chunksize)]
-        for pixels in spans:
-            chunk = {'bins': bins, 'pixels': pixels}
-            data = _ice._init(chunk)
-            for f in filters:
-                data = f(chunk, data)
-            chunks.append((chunk, data))
-        var = np.nan
-        for _ in range(max_iters):
-            marg = reduce(add, (_ice._marginalize(c, _ice._timesouterproduct(bias, c, d)) for c, d in chunks),
-                          np.zeros(n_bins))
-            marg = marg[lo:hi]
-            nzmarg = marg[marg != 0]
-            if not len(nzmarg):
-                bias[lo:hi] = np.nan
-                var = 0.0
-                break
-            marg = marg / nzmarg.mean()
-            marg[marg == 0] = 1
-            bias[lo:hi] /= marg
-            var = nzmarg.var()
-            _ice.logger.info(f'variance is {var}')
-            if var < tol:
-                break
-        else:
-            import warnings
-            warnings.warn(f'Iteration limit reached without convergence on {chroms[cid]}.', _ice.ConvergenceWarning)
-        scale = nzmarg.mean()
-        w = bias[lo:hi]
-        w[w == 0] = np.nan
-        scales[cid] = scale
-        variances[cid] = var
-        if rescale_marginals:
-            bias[lo:hi] /= np.sqrt(scale)
+    max_threads = max(1, int(_FIT_THREADS))
+
+    def _one(cd):
+        c, d = cd
+        return _ice._marginalize(c, _ice._timesouterproduct(bias, c, d))
+
+    executor = ThreadPoolExecutor(max_workers=max_threads) if max_threads > 1 else None
+    try:
+        for cid, (lo, hi) in enumerate(zip(chrom_offsets[:-1], chrom_offsets[1:])):
+            _ice.logger.info(chroms[cid])
+            plo, phi = bin1_offsets[lo], bin1_offsets[hi]
+            chunks = []
+            with clr.open('r') as grp:       # the chunks cooler's chunkgetter reads at every pass, read once
+                bins = get(grp['bins'], as_dict=True)
+                spans = [get(grp['pixels'], a, b, as_dict=True) for a, b in partition(plo, phi, chunksize)]
+            for pixels in spans:
+                chunk = {'bins': bins, 'pixels': pixels}
+                data = _ice._init(chunk)
+                for f in filters:
+                    data = f(chunk, data)
+                chunks.append((chunk, data))
+            use_pool = executor is not None and len(chunks) > 1
+            var = np.nan
+            for _ in range(max_iters):
+                parts = executor.map(_one, chunks) if use_pool else (_one(cd) for cd in chunks)
+                marg = reduce(add, parts, np.zeros(n_bins))
+                marg = marg[lo:hi]
+                nzmarg = marg[marg != 0]
+                if not len(nzmarg):
+                    bias[lo:hi] = np.nan
+                    var = 0.0
+                    break
+                marg = marg / nzmarg.mean()
+                marg[marg == 0] = 1
+                bias[lo:hi] /= marg
+                var = nzmarg.var()
+                _ice.logger.info(f'variance is {var}')
+                if var < tol:
+                    break
+            else:
+                import warnings
+                warnings.warn(f'Iteration limit reached without convergence on {chroms[cid]}.', _ice.ConvergenceWarning)
+            scale = nzmarg.mean()
+            w = bias[lo:hi]
+            w[w == 0] = np.nan
+            scales[cid] = scale
+            variances[cid] = var
+            if rescale_marginals:
+                bias[lo:hi] /= np.sqrt(scale)
+    finally:
+        if executor is not None:
+            executor.shutdown(wait=True)
     return bias, scales, variances
 
 
 # A genome-wide fit holds every filtered pixel in memory (about 30 bytes each: bin ids, count, data); above this many
 # stored pixels it reads them from disk at every pass as cooler does.
 GENOME_FIT_MAX_PIXELS = 400_000_000
+_FIT_THREADS = 1
 
 
 def _genome_fit(bias, clr, spans, filters, chunksize, map, tol, max_iters, rescale_marginals, use_lock):
@@ -120,9 +136,11 @@ def _genome_fit(bias, clr, spans, filters, chunksize, map, tol, max_iters, resca
     spans cooler partitions the pixels into), the same product vec[bin1] * vec[bin2] * data, the same two bincounts per
     chunk added in chunk order onto zeros, the same scaling and convergence test, so the weights are the same bit for
     bit. cooler reads every chunk from disk at every pass: on a 10 kb map with tens of millions of pixels and hundreds
-    of passes that took most of an hour."""
+    of passes that took most of an hour. When _FIT_THREADS > 1, chunks are evaluated across a thread pool and
+    reduced in chunk order, giving bit-identical weights with multi-core speed."""
     if int(clr.info['nnz']) > GENOME_FIT_MAX_PIXELS:
         return _STOCK_GENOME(bias, clr, spans, filters, chunksize, map, tol, max_iters, rescale_marginals, use_lock)
+    from concurrent.futures import ThreadPoolExecutor
     from functools import reduce
     from operator import add
     n_bins = len(bias)
@@ -135,25 +153,36 @@ def _genome_fit(bias, clr, spans, filters, chunksize, map, tol, max_iters, resca
             for f in filters:
                 data = f(chunk, data)
             chunks.append((chunk, data))
-    for _ in range(max_iters):
-        marg = reduce(add, (_ice._marginalize(c, _ice._timesouterproduct(bias, c, d)) for c, d in chunks),
-                      np.zeros(n_bins))
-        nzmarg = marg[marg != 0]
-        if not len(nzmarg):
-            scale = np.nan
-            bias[:] = np.nan
-            var = 0.0
-            break
-        marg = marg / nzmarg.mean()
-        marg[marg == 0] = 1
-        bias /= marg
-        var = nzmarg.var()
-        _ice.logger.info(f'variance is {var}')
-        if var < tol:
-            break
-    else:
-        import warnings
-        warnings.warn('Iteration limit reached without convergence.', _ice.ConvergenceWarning)
+    threads = min(max(1, int(_FIT_THREADS)), max(1, len(chunks)))
+
+    def _one(cd):
+        c, d = cd
+        return _ice._marginalize(c, _ice._timesouterproduct(bias, c, d))
+
+    executor = ThreadPoolExecutor(max_workers=threads) if threads > 1 else None
+    try:
+        for _ in range(max_iters):
+            parts = executor.map(_one, chunks) if executor is not None else (_one(cd) for cd in chunks)
+            marg = reduce(add, parts, np.zeros(n_bins))
+            nzmarg = marg[marg != 0]
+            if not len(nzmarg):
+                scale = np.nan
+                bias[:] = np.nan
+                var = 0.0
+                break
+            marg = marg / nzmarg.mean()
+            marg[marg == 0] = 1
+            bias /= marg
+            var = nzmarg.var()
+            _ice.logger.info(f'variance is {var}')
+            if var < tol:
+                break
+        else:
+            import warnings
+            warnings.warn('Iteration limit reached without convergence.', _ice.ConvergenceWarning)
+    finally:
+        if executor is not None:
+            executor.shutdown(wait=True)
     scale = nzmarg.mean()
     bias[bias == 0] = np.nan
     if rescale_marginals:
@@ -168,16 +197,22 @@ class in_memory_fits:
     """cooler's genome-wide and cis-only fits swapped for _genome_fit and _cis_fit while a map is balanced (cooler
     0.9.3, the version both repeat); the stock fits are put back on exit."""
 
+    def __init__(self, nproc=1):
+        self.nproc = max(1, int(nproc))
+
     def __enter__(self):
+        global _FIT_THREADS
         if cooler.__version__ != '0.9.3':
             raise RuntimeError(f'_split._genome_fit and _cis_fit repeat cooler 0.9.3\'s fits; this image has cooler '
                                f'{cooler.__version__}: check them against that version first')
-        self.saved = _ice._balance_genomewide, _ice._balance_cisonly
+        self.saved = _ice._balance_genomewide, _ice._balance_cisonly, _FIT_THREADS
         _ice._balance_genomewide, _ice._balance_cisonly = _genome_fit, _cis_fit
+        _FIT_THREADS = self.nproc
         return self
 
     def __exit__(self, *exc):
-        _ice._balance_genomewide, _ice._balance_cisonly = self.saved
+        global _FIT_THREADS
+        _ice._balance_genomewide, _ice._balance_cisonly, _FIT_THREADS = self.saved
         return False
 
 
@@ -185,16 +220,31 @@ class _in_memory_cis:
     """cooler's cis-only fit swapped for _cis_fit while the halves are balanced (the image's cooler is 0.9.3, the
     version _cis_fit repeats)."""
 
+    def __init__(self, nproc=1):
+        self.nproc = max(1, int(nproc))
+
     def __enter__(self):
+        global _FIT_THREADS
         if cooler.__version__ != '0.9.3':
             raise RuntimeError(f'_split._cis_fit repeats cooler 0.9.3\'s cis-only fit; this image has cooler '
                                f'{cooler.__version__}: check it against that version first')
-        self.saved, _ice._balance_cisonly = _ice._balance_cisonly, _cis_fit
+        self.saved = _ice._balance_cisonly, _FIT_THREADS
+        _ice._balance_cisonly = _cis_fit
+        _FIT_THREADS = self.nproc
         return self
 
     def __exit__(self, *exc):
-        _ice._balance_cisonly = self.saved
+        global _FIT_THREADS
+        _ice._balance_cisonly, _FIT_THREADS = self.saved
         return False
+
+
+def _balance_half(task):
+    """Balance one cis-only half cooler in memory (_in_memory_cis) and return its per-chromosome converged flags."""
+    path, max_iters, kw = task
+    with _in_memory_cis():
+        stats = balance_copy(cooler.Cooler(str(path)), 1, 'weight', max_iters=int(max_iters), **kw)
+    return np.asarray(stats['converged']).tolist() if isinstance(stats, dict) else None
 
 
 def halves(clr, chroms, seed, folder, weight='weight', max_iters=2000, nproc=1):
@@ -214,11 +264,14 @@ def halves(clr, chroms, seed, folder, weight='weight', max_iters=2000, nproc=1):
     kw = {k: attrs[k] for k in BALANCE_KEYS if k in attrs and attrs[k] is not None}
     kw['cis_only'] = True
     kw.pop('trans_only', None)
-    converged = {}
-    for i, path in enumerate(paths, 1):
-        with _in_memory_cis():
-            stats = balance_copy(cooler.Cooler(str(path)), int(nproc), 'weight', max_iters=int(max_iters), **kw)
-        converged[i] = np.asarray(stats['converged']).tolist() if isinstance(stats, dict) else None
+    tasks = [(str(path), int(max_iters), kw) for path in paths]
+    if int(nproc) >= 2:
+        import multiprocess
+        with multiprocess.get_context('spawn').Pool(2) as pool:
+            flags = pool.map(_balance_half, tasks, chunksize=1)
+    else:
+        flags = [_balance_half(task) for task in tasks]
+    converged = {i: flag for i, flag in enumerate(flags, 1)}
     return [str(p) for p in paths], counts, converged, kw
 
 

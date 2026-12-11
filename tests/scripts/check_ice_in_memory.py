@@ -2,7 +2,7 @@
 weights, bit for bit, as cooler 0.9.3's stock fits that read every chunk from disk at every pass: genome-wide and
 cis-only, several chunks, one and two worker processes, ignore_diags, mad_max, min_nnz, a blacklist of masked contigs,
 a warm start (x0), a fit stopped at its iteration cap. The scale, variance and convergence flags agree too. Then
-map_weights on a map with no weight column recovers it genome-wide through the in-memory fit, with the same weights
+map_weights scope=genome-wide on a map with no weight column recovers it genome-wide through the in-memory fit, with the same weights
 as the stock fit with the recorded settings. map_draw's in-memory cis-only fit equals cooler's own fit of the drawn map.
 On a real 10 kb map with 100 M pixels: identical weights; map_weights 239 s against 837 s for the stock fit."""
 import shutil
@@ -71,14 +71,16 @@ def main():
 
     cases = [
         dict(cis_only=False, max_iters=200, chunksize=7_000),
+        dict(cis_only=False, max_iters=200, chunksize=300),                                # ~18 chunks: exercises threads
         dict(cis_only=False, max_iters=1000, chunksize=5_000, blacklist=blacklist, mad_max=3, min_nnz=5),
         dict(cis_only=False, max_iters=7, chunksize=9_000, ignore_diags=1),                # stops at the cap
         dict(cis_only=True, max_iters=1000, chunksize=4_000, ignore_diags=2),
+        dict(cis_only=True, max_iters=1000, chunksize=300, ignore_diags=2),                # multi-chunk per chrom: exercises _cis_fit threads
         dict(cis_only=False, max_iters=200, chunksize=7_000, warm=True),
     ]
     compared = 0
     for k, case in enumerate(cases):
-        for nproc in (1, 2):
+        for nproc in (1, 2, 4):
             kw = {key: value for key, value in case.items() if key != 'warm'}
             if case.get('warm'):
                 kw['x0'] = rng.uniform(0.8, 1.2, len(bins))
@@ -89,7 +91,7 @@ def main():
                 clr = cooler.Cooler(str(path))
                 fit = dict(kw, x0=kw['x0'].copy()) if 'x0' in kw else kw      # cooler fits x0 in place
                 if mode == 'memory':
-                    with in_memory_fits():
+                    with in_memory_fits(nproc):
                         bias, stats = balance_with(clr, nproc, **fit)
                 else:
                     bias, stats = balance_with(clr, nproc, **fit)
@@ -103,9 +105,10 @@ def main():
 
     assert ice._balance_genomewide.__name__ == '_balance_genomewide' and ice._balance_cisonly.__name__ == '_balance_cisonly'
 
-    # map_weights end to end: no weight column -> genome-wide recovery through the in-memory fit
+    # map_weights end to end: no weight column -> genome-wide recovery through the in-memory fit (scope genome-wide;
+    # under stored a weightless map is fitted per chromosome)
     result = job(root / 'job', 'map_weights.py', {'map': str(source)},
-                 {'resolution': BIN, 'weight': 'weight', 'chroms': 'all', 'scope': 'stored'})
+                 {'resolution': BIN, 'weight': 'weight', 'chroms': 'all', 'scope': 'genome-wide'})
     facts = result['facts']
     assert facts['recovered'] and facts['weight_scope'] == 'genome-wide', facts
     recovered = cooler.Cooler(result['files']['cool']).bins()[:]['weight'].to_numpy(float)

@@ -1272,12 +1272,12 @@
   reference: references/check_weights.py
 - id: weights/spawned_pool-job-nproc1
   measure: map_weights
-  params: {resolution: 1000, chroms: all}
+  params: {resolution: 1000, chroms: all, scope: genome-wide}
   inputs: {map: '@data/weights/spawned_pool/spawn.cool::/'}
   reference: references/check_weights.py
 - id: weights/spawned_pool-job-nproc2
   measure: map_weights
-  params: {resolution: 1000, chroms: all}
+  params: {resolution: 1000, chroms: all, scope: genome-wide}
   inputs: {map: '@data/weights/spawned_pool/spawn.cool::/'}
   nproc: 2
   reference: references/check_weights.py
@@ -1314,7 +1314,7 @@
   reference: scripts/check_ice_in_memory.py
 - id: ice_in_memory/job
   measure: map_weights
-  params: {resolution: 1000, chroms: all}
+  params: {resolution: 1000, chroms: all, scope: genome-wide}
   inputs: {map: '@data/ice_in_memory/src.cool'}
   reference: scripts/check_ice_in_memory.py
 

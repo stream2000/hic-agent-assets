@@ -37,21 +37,19 @@ depth_sensitive:
   source: 'asked by the caller: fixed classes keep their expected value at any depth ratio and are read at full depth; own-E1 corners are chosen on each map''s own noise, so a shallower map reads higher (methods/depth_dependent_readings)'
   check: {ratio: 2, facts: {grouping: own}, source: 'library calibration on own-E1 corners (verify-depth, 12-03: 13 compartment questions, 74 pairs of conditions redone at equal depth): the full-depth change of a pair moved at equal depth by a median 7% of its size at depth ratios 1-1.5 (53 pairs), 17% at 1.5-2 (10), 37% at 2-3 (7) and 97% at 3-4 (4), by more than a quarter in 8 of the 11 pairs at 2 or more; every own-E1 map drawn at a ratio of 4 or more read higher after the draw (42 of 42 draws, 1.6-9.8%). Fixed classes moved by about a fifth at every ratio from 1.5 on, with no rise with the ratio (the noise of one draw), so they are not checked. No paper or tool sets a ratio: papers that match depth draw every compared map to the shallowest (Abramo et al. 2019; Yardimci et al. 2019); cooltools sample, HiCExplorer hicNormalize --normalize smallest and chromosight --subsample leave it to the caller; CustardPy does not draw before saddle strength'}
 cost: {cores: 1, minutes_per_sample_100kb: 0.33, minutes_range_100kb: [0.22, 0.61]}
+retired:
+  balance_scope: 'balancing replaced it: balance_scope=cis-only is balancing=cis_ice, balance_scope=stored is balancing=stored (a .hic is now read with its stored SCALE or KR; balancing=genome_ice balances it genome-wide as before)'
 parameters:
   resolution: {default: 100000, type: int, level: question, source: as compartment_eigenvector}
   chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: as compartment_eigenvector}
   view: {default: chrom, choices: [chrom, arms], level: convention, source: 'whole chromosomes, as FAN-C and compartment_eigenvector', alternatives: {arms: 'GENOVA and the cooltools saddle tutorial use chromosome arms'}}
   weight: {default: weight, type: str, level: convention, source: stored ICE weights}
-  balance_scope:
+  balancing:
     default: stored
-    choices: [stored, cis-only]
+    choices: [stored, cis_ice, genome_ice]
     level: convention
-    source: >-
-      stored: the map's stored ICE weights (cooler balance; Imakaev et al. 2012), recovered once per map by hicrun
-      (map_weights) when unusable or unconverged: with the recorded settings; then genome-wide with the contigs outside
-      the nuclear chromosomes masked and up to 1000 iterations; then per chromosome (cooler balance --cis-only). The
-      run log entry names each recovered map and the scope read
-    alternatives: {cis-only: 'per-chromosome ICE for every map (cooler balance --cis-only). hicrun sets it for every map of a call when one map has only cis-only weights, so that the compared maps share one balancing; the run log entry says so'}
+    source: 'as compartment_eigenvector balancing (hic describe compartment_eigenvector --detail): a .hic read with its stored SCALE, else KR, a cooler with its weight column, per-chromosome ICE where a map has none; the compared maps share one balancing'
+    alternatives: {cis_ice: 'every map fitted per-chromosome ICE (cooler balance --cis-only): maps from different pipelines on one balancing; hicrun sets it when a call compares .hic and cooler maps, when a .hic stores neither SCALE nor KR, or when one compared map has only cis-only weights', genome_ice: 'every map fitted genome-wide ICE (a .hic converted and balanced as cooler balance at its defaults, 1-6 min a map): to match an analysis built on genome-wide ICE (coolers as 4DN or distiller deposit them), or to check a reading the decision below names; a reading of balanced trans contacts is read this way whatever is asked'}
   classes:
     default: corners
     choices: [corners, sign]

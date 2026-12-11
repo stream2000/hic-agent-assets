@@ -58,7 +58,7 @@ def main():
         if str(job['params']['weight']).upper() == 'NONE':
             weight_notes = ['weight NONE: E1 is computed on the stored pixel values as they are (no balancing).']
     else:
-        bad, weight_notes = read_weights(clr, p['weight'], chroms, scope=p.get('balance_scope'))
+        bad, weight_notes = read_weights(clr, p['weight'], chroms, scope=p.get('balancing'))
     anchors, anchor_facts = {}, {}
     if p.get('trans_anchor') or p['axis'] == 'trans':
         track, info = trans_eigenvector(clr, chroms, None if p['weight'] == 'NONE' else p['weight'], int(p['n_eigs']))

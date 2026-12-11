@@ -1,15 +1,16 @@
 name: hic_to_cool
-title: A .hic map at one bin size as a cooler (hictk convert, cooler ICE)
+title: A .hic map at one bin size as a cooler (hictk convert; its stored vectors carried)
 keywords: [map_quality]
-question: 'A .hic map at one bin size as a cooler, with its Juicer normalizations kept and ICE weights added.'
+question: 'A .hic map at one bin size as a cooler, with its Juicer normalizations kept as weight columns (and ICE weights added when asked).'
 not_for: 'Checking or recovering a cooler''s balancing weights: map_weights.'
 says: >-
-  Converts one sample's .hic at one bin size to a cooler (hictk), keeps the .hic's SCALE, KR, GW_KR and VC vectors
-  as weight columns (juicer_scale_mult, juicer_kr_mult, juicer_gw_kr_mult, juicer_vc_mult), and by default ICE-
-  balances the counts into `weight`. hicrun runs it when a measure needs a cooler of a sample registered as .hic and
-  reuses the result.
+  Converts one sample's .hic at one bin size to a cooler (hictk), and keeps the .hic's SCALE, KR, GW_KR and VC vectors
+  as weight columns (juicer_scale_mult, juicer_kr_mult, juicer_gw_kr_mult, juicer_vc_mult). normalization ICE also
+  ICE-balances the counts genome-wide into `weight`. hicrun runs it when a measure needs a cooler of a sample
+  registered as .hic, with ICE only for a measure that reads genome-wide ICE weights (balancing genome_ice, or a
+  measure without a balancing parameter that reads `weight`), and reuses the result.
 read_first:
-  - 'Measures read `weight` (ICE) unless told otherwise; a .hic analysis built on Juicer KR or SCALE reads the stored vector with weight=juicer_kr_mult (or juicer_scale_mult, juicer_gw_kr_mult).'
+  - 'A measure with a balancing parameter reads the stored vector by default (SCALE, else KR: balancing stored); another measure reads `weight` (ICE) unless told otherwise, and a .hic analysis built on Juicer KR or SCALE reads it with weight=juicer_kr_mult (or juicer_scale_mult, juicer_gw_kr_mult).'
   - 'ICE and Juicer KR/SCALE mask different bins and differ slightly in values; keep one balancing across the samples compared.'
 robust: 'the raw counts are the .hic''s own; only the balancing differs between the weight columns.'
 per: sample
@@ -22,13 +23,13 @@ cost: {cores: 4, minutes_per_sample_100kb: 0.69, minutes_range_100kb: [0.34, 1.7
 parameters:
   resolution: {default: 100000, type: int, level: question, source: the bin size the reading measure asks for}
   normalization:
-    default: ICE
-    choices: [ICE, juicer, raw]
+    default: juicer
+    choices: [juicer, ICE, raw]
     level: convention
-    source: 'cooler balance defaults (Imakaev et al. 2012; CustardPy balances coolers with cooler balance at its defaults)'
-    alternatives: {juicer: 'the stored Juicer vectors only (read them with weight=juicer_kr_mult or juicer_scale_mult); when the analysis is built on Juicer KR/SCALE, or ICE does not converge', raw: counts only}
+    source: 'the stored vectors only: every .hic tool reads them and none balances a .hic again (Juicer Tools 1.22, ENCODE Hi-C 1.15.1 SCALE, FAN-C 0.9.28, GENOVA 1.0.0, HiCExplorer 3.7.2; the CustardPy .hic branch reads SCALE); genome-wide ICE of the converted map took 37-349 s a map in a library calibration (normalization-baseline, 12-11), and on 14 maps it moved no compartment direction (compartment_eigenvector balancing)'
+    alternatives: {ICE: 'the stored vectors and ICE weights in weight, fitted genome-wide as cooler balance at its defaults (Imakaev et al. 2012), then genome-wide with the contigs outside the nuclear chromosomes masked, then per chromosome (54-111 s a map more than the stored vectors on 40 kb maps with 16 cores): for readings of genome-wide ICE weights (balancing genome_ice) and of balanced trans contacts', raw: counts only}
 limits:
-  - ICE and Juicer KR/SCALE differ in the bins they mask and slightly in the values (mouse ES 25 kb chr19, r 0.993 over shared cis pixels); a measure reads `weight` (ICE) unless told otherwise.
+  - ICE and Juicer KR/SCALE differ in the bins they mask and slightly in the values (mouse ES 25 kb chr19, r 0.993 over shared cis pixels).
   - The cooler has one resolution and is not zoomified.
 sources:
   - hictk 2.2.0 convert; cooler 0.9.3 balance (Abdennur and Mirny 2020, Bioinformatics 36:311-316)

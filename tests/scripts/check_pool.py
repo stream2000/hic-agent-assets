@@ -138,6 +138,14 @@ def shared_chroms(root):
         assert abs(after['y'] - after['x']) < (4 * np.sqrt(after['x']) if scale > 24 else 1), eq
         assert pooled.matrix(balance=False, as_pixels=True).fetch('chr1')['count'].sum() == sum(after.values()), eq
         assert not list(root.glob('equal-*')) and not list(root.glob('pool-*'))
+    # the thinned members are drawn side by side on the job's processes, each with its own seed: the serial maps
+    y2 = toy(root / 'y2.cool', ('chr1',), scale=48)
+    grouped = [{'label': 'x', 'path': x.uri, 'group': 'x'}, {'label': 'y', 'path': y.uri, 'group': 'y'},
+               {'label': 'y2', 'path': y2.uri, 'group': 'y'}]
+    runs = [pool_maps(grouped, root / f'equal-n{n}.cool', max_iters=1, equal_groups=True, chroms='all', nproc=n)
+            for n in (1, 3)]
+    serial, side = (cooler.Cooler(uri).pixels()[:] for uri, _, _ in runs)
+    assert serial.equals(side) and runs[0][1]['equal_groups'] == runs[1][1]['equal_groups'], runs[1][1]
 
 
 def unbalanced(root):

@@ -32,6 +32,8 @@ readings:
     - {column: mean_log2fc, table: blocks, answers: 'the mean over a block''s pixels of the log2 fold change of the two conditions'' mean O/E maps (the figure''s values): every pixel weighs alike, so the many sparse long-distance pixels and their noise lead it, and its sign can differ from the per-map means; pooled maps, no unit', differs_by: 'statistic: per-pixel log fold change of pooled maps'}
     - {column: fraction_up, table: blocks, answers: 'the share of the block''s pixels with log2FC > 0: whether the mean follows most pixels or a few'}
 cost: {cores: 8, minutes_per_group: 1}
+retired:
+  balance_scope: 'balancing replaced it: balance_scope=cis-only is balancing=cis_ice, balance_scope=stored is balancing=stored (a .hic is now read with its stored SCALE or KR; balancing=genome_ice balances it genome-wide as before)'
 parameters:
   resolution: {default: 100000, type: int, level: question, source: 'the common compartment layer, as compartment_eigenvector'}
   chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: as compartment_eigenvector}
@@ -39,16 +41,12 @@ parameters:
   reference: {default: null, type: str, level: question, source: the caller's reference condition}
   condition: {default: null, type: str, level: question, source: the caller's compared condition}
   weight: {default: weight, type: str, level: convention, source: stored ICE weights}
-  balance_scope:
+  balancing:
     default: stored
-    choices: [stored, cis-only]
+    choices: [stored, cis_ice, genome_ice]
     level: convention
-    source: >-
-      stored: the map's stored ICE weights (cooler balance; Imakaev et al. 2012), recovered once per map by hicrun
-      (map_weights) when unusable or unconverged: with the recorded settings; then genome-wide with the contigs outside
-      the nuclear chromosomes masked and up to 1000 iterations; then per chromosome (cooler balance --cis-only). The
-      run log entry names each recovered map and the scope read
-    alternatives: {cis-only: 'per-chromosome ICE for every map (cooler balance --cis-only). hicrun sets it for every map of a call when one map has only cis-only weights, so that the compared maps share one balancing; the run log entry says so'}
+    source: 'as compartment_eigenvector balancing (hic describe compartment_eigenvector --detail): a .hic read with its stored SCALE, else KR, a cooler with its weight column, per-chromosome ICE where a map has none; the compared maps share one balancing'
+    alternatives: {cis_ice: 'every map fitted per-chromosome ICE (cooler balance --cis-only): maps from different pipelines on one balancing; hicrun sets it when a call compares .hic and cooler maps, when a .hic stores neither SCALE nor KR, or when one compared map has only cis-only weights', genome_ice: 'every map fitted genome-wide ICE (a .hic converted and balanced as cooler balance at its defaults, 1-6 min a map): to match an analysis built on genome-wide ICE (coolers as 4DN or distiller deposit them), or to check a reading the decision below names; a reading of balanced trans contacts is read this way whatever is asked'}
   ignore_diags: {default: null, type: int_or_null, level: convention, source: 'null = the ignore_diags the maps were balanced with'}
   class_column:
     default: E1

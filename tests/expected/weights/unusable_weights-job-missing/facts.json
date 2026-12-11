@@ -10,22 +10,23 @@
    {
     "converged": true,
     "masked": [],
-    "max_iters": 200,
-    "scope": "genome-wide",
+    "max_iters": 1000,
+    "scope": "cis-only",
     "start": "ones",
     "usable": true
    }
   ],
   "reason": "missing column",
-  "scope": "genome-wide",
+  "scope": "cis-only",
   "settings": {
-   "max_iters": 200
+   "cis_only": true,
+   "max_iters": 1000
   },
   "stored_nonconverged_chromosomes": [],
   "used": true
  },
  "resolution": 1000,
- "seconds": 0.1,
+ "seconds": 0.86,
  "weight": "weight",
- "weight_scope": "genome-wide"
+ "weight_scope": "cis-only"
 }

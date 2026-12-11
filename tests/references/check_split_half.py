@@ -39,8 +39,16 @@ def main():
 
     gc = root / 'gc.parquet'
     gc_table(gc, src)
-    p = parameters('compartment_split_half', chroms='all', resolution=1000, n_groups=4, corner_fraction=0.25)
-    result = job(root / 'job', 'split_half.py', {'map': src.uri}, p, {'gc': str(gc)})
+    p0 = parameters('compartment_split_half', chroms='all', resolution=1000, n_groups=4, corner_fraction=0.25)
+    result = job(root / 'job', 'split_half.py', {'map': src.uri}, p0, {'gc': str(gc)})
+    # parallel halves (nproc >= 2: balancing, E1 and saddles side by side) write the exact bytes of nproc=1
+    result2 = job(root / 'job2', 'split_half.py', {'map': src.uri}, p0, {'gc': str(gc)}, nproc=2)
+    for name in ('halves', 'split', 'by_chrom', 'by_distance', 'parts'):
+        assert Path(result['tables'][name]).read_bytes() == Path(result2['tables'][name]).read_bytes(), (name, 'nproc=2')
+    for half_key in ('half1', 'half2'):
+        w1 = cooler.Cooler(result['files'][half_key]).bins()['weight'][:].to_numpy(float)
+        w2 = cooler.Cooler(result2['files'][half_key]).bins()['weight'][:].to_numpy(float)
+        assert np.array_equal(w1, w2, equal_nan=True), (half_key, 'nproc=2')
     split = pd.read_csv(result['tables']['split'], sep='\t').iloc[0]
     assert split.bins_compared > 0 and 0 <= split.sign_agreement <= 1, split
     assert 0 <= split.chance_agreement <= 1 and split.sign_kappa <= 1, split

@@ -75,28 +75,48 @@ def _by(key_names, held, insample, why=()):
     return pd.DataFrame(rows)
 
 
+def _half_e1(task):
+    """Compute E1 of one balanced half cooler; returns (track_df, half_fact_dict, notes_list)."""
+    i, path, chroms, flags, p, references, genes, peaks, counts = task
+    half = cooler.Cooler(path)
+    bad = [c for c, ok in zip(half.chromnames, flags) if not ok and c in chroms] if flags else []
+    e1p = dict(p, weight='weight')
+    table, _, e_notes, summary = eigenvector(half, e1p, references, genes, bad_chroms=bad, peaks_path=peaks)
+    track = table[['chrom', 'start', 'end', 'E1']].copy()
+    fact = {'half': i, 'contacts': sum(c[f'half{i}'] for c in counts.values()),
+            'ice_nonconverged': bad, 'median_gc_rho': summary.get('median_gc_rho'),
+            'regions_weak': summary.get('regions_weak')}
+    # the regions whose axis is weakly oriented on a half (the eigenvector's own note on GC rho)
+    notes = [f'half {i}: {n}' for n in e_notes if 'below 0.2' in n][:1]
+    return track, fact, notes
+
+
+def _strength_task(task):
+    """Run _strength for one (half_path, track) pair in a worker."""
+    path, track, p, arms = task
+    return _strength(path, track, p, arms)
+
+
 def main():
     job, out = read_job()
     p = dict(job['params'])
     timer = Timer()
+    nproc = max(1, int(job.get('nproc', 1)))
     clr = cooler.Cooler(job['inputs']['map'])
     weight = str(p['weight'])
     chroms = select_chroms(clr, p['chroms'])
-    paths, counts, converged, kw = split_halves(clr, chroms, p['seed'], out, weight=weight, nproc=job.get('nproc', 1))
-    tracks, half_facts, notes = [], [], []
-    for i, path in enumerate(paths, 1):
-        half = cooler.Cooler(path)
-        flags = converged.get(i) or []
-        bad = [c for c, ok in zip(half.chromnames, flags) if not ok and c in chroms] if flags else []
-        e1p = dict(p, weight='weight')
-        table, facts, e_notes, summary = eigenvector(half, e1p, job['references'], job['inputs'].get('genes'),
-                                                     bad_chroms=bad, peaks_path=job['inputs'].get('peaks'))
-        tracks.append(table[['chrom', 'start', 'end', 'E1']].copy())
-        half_facts.append({'half': i, 'contacts': sum(c[f'half{i}'] for c in counts.values()),
-                           'ice_nonconverged': bad, 'median_gc_rho': summary.get('median_gc_rho'),
-                           'regions_weak': summary.get('regions_weak')})
-        # the regions whose axis is weakly oriented on a half (the eigenvector's own note on GC rho)
-        notes += [f'half {i}: {n}' for n in e_notes if 'below 0.2' in n][:1]
+    paths, counts, converged, kw = split_halves(clr, chroms, p['seed'], out, weight=weight, nproc=nproc)
+    e1_tasks = [(i, path, chroms, converged.get(i) or [], p, job['references'], job['inputs'].get('genes'),
+                 job['inputs'].get('peaks'), counts) for i, path in enumerate(paths, 1)]
+    if nproc >= 2:
+        import multiprocess
+        with multiprocess.get_context('spawn').Pool(2) as pool:
+            e1_results = pool.map(_half_e1, e1_tasks, chunksize=1)
+    else:
+        e1_results = [_half_e1(t) for t in e1_tasks]
+    tracks = [r[0] for r in e1_results]
+    half_facts = [r[1] for r in e1_results]
+    notes = [n for r in e1_results for n in r[2]]
     halves = tracks[0].rename(columns={'E1': 'E1_half1'}).merge(
         tracks[1].rename(columns={'E1': 'E1_half2'}), on=['chrom', 'start', 'end'], how='outer')
     order = {ch: k for k, ch in enumerate(chroms)}
@@ -104,10 +124,19 @@ def main():
               .drop(columns='_order').reset_index(drop=True))
     halves.to_csv(out / 'halves.tsv', sep='\t', index=False, float_format='%.10g')
     arms = job['references'].get('arms')
-    c12, d12, w12 = _strength(paths[1], tracks[0], p, arms)     # classes from half 1, contacts of half 2
-    c21, d21, w21 = _strength(paths[0], tracks[1], p, arms)
-    c11, di11, _ = _strength(paths[0], tracks[0], p, arms)    # in-sample: classes and contacts from one half
-    c22, di22, _ = _strength(paths[1], tracks[1], p, arms)
+    saddle_tasks = [
+        (paths[1], tracks[0], p, arms),     # classes from half 1, contacts of half 2
+        (paths[0], tracks[1], p, arms),     # classes from half 2, contacts of half 1
+        (paths[0], tracks[0], p, arms),     # in-sample: half 1
+        (paths[1], tracks[1], p, arms),     # in-sample: half 2
+    ]
+    if nproc >= 2:
+        import multiprocess
+        with multiprocess.get_context('spawn').Pool(min(nproc, 4)) as pool:
+            (c12, d12, w12), (c21, d21, w21), (c11, di11, _), (c22, di22, _) = pool.map(
+                _strength_task, saddle_tasks, chunksize=1)
+    else:
+        (c12, d12, w12), (c21, d21, w21), (c11, di11, _), (c22, di22, _) = [_strength_task(t) for t in saddle_tasks]
     _by(['band', 'low_bp', 'high_bp'], (d12, d21), (di11, di22), (w12, w21)).to_csv(
         out / 'by_distance.tsv', sep='\t', index=False, float_format='%.6g')
     n_sums = len(GENOME_SUMS)

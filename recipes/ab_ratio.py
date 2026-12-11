@@ -57,7 +57,7 @@ def main():
     clr = cooler.Cooler(job['inputs']['map'])
     chroms = select_chroms(clr, p['chroms'])
     weight = p['weight']
-    bad, notes = read_weights(clr, weight, chroms, scope=p.get('balance_scope'))
+    bad, notes = read_weights(clr, weight, chroms, scope=p.get('balancing'))
     classes = pd.read_csv(job['inputs']['classes'], sep='\t')
     classes['chrom'] = classes.chrom.astype(str)
     col = p['class_column']

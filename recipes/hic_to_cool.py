@@ -1,6 +1,6 @@
 """hic_to_cool: one sample's .hic at one bin size as a cooler, so the cooler-based recipes can read it.
 
-Inputs: hic (the .hic path). Params: resolution, normalization (ICE | juicer | raw).
+Inputs: hic (the .hic path). Params: resolution, normalization (juicer | ICE | raw; juicer by default).
 
 Steps, in the custardpy-3.6.1 image:
 1. hictk convert -r <bin> -t 2 <hic> converted.cool. hictk copies every normalization vector of the .hic as a bins column
@@ -9,7 +9,7 @@ Steps, in the custardpy-3.6.1 image:
    GW_KR and VC vectors are carried as multiplicative reciprocals: juicer_scale_mult = 1/SCALE, juicer_kr_mult = 1/KR,
    juicer_gw_kr_mult = 1/GW_KR, juicer_vc_mult = 1/VC (NaN where the vector is 0 or NaN). balance=<that column>
    reproduces Juicer's normalized counts.
-2. ICE mode (default): the set's one ICE plan (_hic.fit_weights, as map_weights recovers a map) into `weight`: cooler
+2. ICE mode: the set's one ICE plan (_hic.fit_weights, as map_weights recovers a map) into `weight`: cooler
    balance with its defaults (genome-wide, mad-max 5, min-nnz 10, ignore-diags 2, tol 1e-5, 200 iterations,
    store_final); if that does not converge, genome-wide with the contigs outside the nuclear chromosomes masked and up to
    1000 iterations; then per chromosome (cis-only). The chunks are mapped in submission order so the weights are the

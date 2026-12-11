@@ -22,7 +22,7 @@ from hicrun import page as hicpage
 from hicrun.api import _input_tables
 import numpy as np
 
-from _fixture import RECIPES, SET, job, page_of, parameters, result_table
+from _fixture import BIN, RECIPES, SET, gc_table, job, page_of, parameters, result_table, toy
 import yaml
 from concordance import heldout_change, switch_direction
 
@@ -417,6 +417,32 @@ assert hs2['held_out']['k0'] == 2.0 and hs2['held_out_short'] == {'k0': (1, 2)},
 assert 'k0 on 1 of 2 held-out sets' in cc.held_out_text(hs2, {cc.FIXED_HELD: Compared(0.2)}, COND)
 hs2 = dict(hs2, ok=refs[:2] + [U('k0', COND, 'k0')], ref_s=refs[:2])
 assert cc.reference_held_out(SimpleNamespace(measure=held_measure), None, hs2, 'q') == {} and not hs2['held_out']
+#     when a held-out fold leaves one reference map (len(without) == 1) and s['e1'].tables() has its E1 path,
+#     reference_held_out reuses that path directly as track= instead of calling compartment_baseline; folds with >= 2
+#     remaining reference maps still fall back to compartment_baseline
+reused_baselines, reused_tracks = [], {}
+
+
+def reused_measure(name, ds, samples, label='', track=None, **options):
+    if name == 'compartment_baseline':
+        reused_baselines.append((label, [x.name for x in samples]))
+        return SimpleNamespace(members={x.name for x in samples}, label=label, errors=None)
+    reused_tracks[label] = track
+    factor = 2.0 if 'without-1' in label else 8.0
+    members = {Path(track).stem} if isinstance(track, (str, Path)) else track.members
+    return Read([{'sample': x.name, 'strength_product': 9.0 if x.name in members else (factor if x.condition == COND
+                  else 4.0)} for x in samples])
+
+
+e1_paths = {x.name: str(root / f'{x.name}.tsv') for x in refs}
+hs3 = dict(s, ok=refs + conds, ref_s=refs, common={}, orient={}, e1=SimpleNamespace(tables=lambda: e1_paths))
+out3 = cc.reference_held_out(SimpleNamespace(measure=reused_measure, MeasureError=RuntimeError), None, hs3, 'q')
+# fold 1 (unit A held out) leaves [cB1] -> reuses e1_paths['cB1']; fold 2 (unit B held out) leaves [cA1, cA2] -> baseline
+assert reused_baselines == [('reference-without-2', ['cA1', 'cA2'])], reused_baselines
+assert 'baseline_reference_without_1' not in out3 and 'baseline_reference_without_2' in out3, out3
+assert reused_tracks['baseline-without-1'] == e1_paths['cB1']
+assert reused_tracks['baseline-without-1-others'] == e1_paths['cB1']
+assert hs3['held_out'] == {'cA1': 4.0, 'cA2': 4.0, 'cB1': 4.0, 'kA': 2.0, 'kB': 8.0, 'k0': 4.0}, hs3['held_out']
 # 8b. corners chosen, the two-step rule: own E1 and held-out (H) of opposite sign veto the own direction (a settled
 #     fork, no gate); the H direction is read only on its own evidence. Replicates whose H overlap: no difference. One map a
 #     side: the chromosome-block interval of the H change without 0 (e1_concordance heldout_change.tsv, made here by
@@ -576,6 +602,30 @@ with patch.object(cc, 'conditions', return_value=(REF, COND, [], dict(common, re
              'compartment_switching')
 for name in ('compartment_eigenvector', 'compartment_baseline', 'compartment_split_half'):
     assert (seen[name]['orientation'], seen[name]['genes']) == ('gene_density', 'genes.tsv'), (name, seen[name])
+# conditions(): default balancing stays out of common; non-default cis_ice passes through
+stub_ds = SimpleNamespace(
+    conditions=[REF, COND],
+    check_conditions=lambda *a, **kw: None,
+    samples=lambda condition: [SimpleNamespace(name=c, condition=c, has_layer=lambda r: True) for c in condition],
+)
+base_p = {'reference': REF, 'condition': COND, 'resolution': 100000, 'chroms': 'autosomes'}
+assert cc.conditions(None, stub_ds, base_p, 'q')[3] == {'resolution': 100000, 'chroms': 'autosomes'}
+assert cc.conditions(None, stub_ds, {**base_p, 'balancing': 'stored'}, 'q')[3] == {
+    'resolution': 100000, 'chroms': 'autosomes'}
+assert cc.conditions(None, stub_ds, {**base_p, 'balancing': 'cis_ice'}, 'q')[3] == {
+    'resolution': 100000, 'chroms': 'autosomes', 'balancing': 'cis_ice'}
+# one-map compartment_baseline equals that map's compartment_eigenvector E1 under default settings (held-out fold reuse)
+one_src = toy(root / 'one_map.cool', ('chr1', 'chr2'))
+one_gc = root / 'one_map_gc.parquet'
+gc_table(one_gc, one_src)
+one_e1 = job(root / 'one_e1', 'e1.py', {'map': one_src.uri},
+             parameters('compartment_eigenvector', resolution=BIN), {'gc': one_gc})
+one_base = job(root / 'one_base', 'pooled_e1.py',
+               {'maps': [{'label': 'a', 'path': one_src.uri, 'group': 'g'}]},
+               parameters('compartment_baseline', resolution=BIN), {'gc': one_gc})
+e1_tbl, base_tbl = result_table(one_e1, 'e1'), result_table(one_base, 'reference')
+assert list(e1_tbl['chrom']) == list(base_tbl['chrom']) and list(e1_tbl['start']) == list(base_tbl['start'])
+assert np.array_equal(e1_tbl['E1'].to_numpy(float), base_tbl['E1'].to_numpy(float), equal_nan=True), (e1_tbl, base_tbl)
 # a map no region of which has an A/B sign has no E1: the query stops there and says what to give
 e1_rows[0].update(regions_unoriented=3)
 with patch.object(cc, 'conditions', return_value=(REF, COND, [], dict(common, resolution=250000), test_samples)):

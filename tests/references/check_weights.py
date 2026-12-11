@@ -3,7 +3,8 @@
   (cis-only, converged) into map.cool; scope=cis-only rebalances valid genome-wide weights per chromosome; Juicer
   columns are not checked;
 - a missing column, an all-NaN column and a failed fit are each rebalanced in a copy, of a cool and of an mcool layer,
-  with the recorded settings; the input file is not changed;
+  with the recorded settings; the input file is not changed; a missing column is fitted per chromosome (the weights of
+  cooler balance --cis-only), and genome-wide under scope=genome-wide;
 - the retries: the recorded settings, then genome-wide with the contigs outside the nuclear chromosomes masked and more
   iterations (the weights of cooler balance --blacklist, no weight on the masked contigs), then cis-only, which is
   marked cis_only;
@@ -67,6 +68,10 @@ def unusable_weights(root):
         out = cooler.Cooler(result['files']['cool'])
         assert np.isfinite(out.bins()[:]['weight']).any(), case
         assert hashlib.sha256(original.read_bytes()).hexdigest() == before, case
+        if case == 'missing':
+            assert recovery['scope'] == 'cis-only' and weight_attrs(out).get('cis_only'), recovery
+            direct = cooler.balance_cooler(clr, cis_only=True, store=False, max_iters=1000)[0]
+            assert np.allclose(out.bins()[:]['weight'].to_numpy(), direct, rtol=1e-6, equal_nan=True), case
         if case in ('nan', 'mcool'):
             assert recovery['settings']['max_iters'] == 6, (case, recovery['settings'])
             assert weight_attrs(out)['ignore_diags'] == 1, case
@@ -127,10 +132,11 @@ def spawned_pool(root):
     serial, _ = balance_with(clr, 1, max_iters=3, chunksize=100)
     parallel, _ = balance_with(clr, 2, max_iters=3, chunksize=100)
     np.testing.assert_array_equal(serial, parallel)
-    # map_weights recovering a missing column with one and with two worker processes: the same weights
+    # map_weights recovering a missing column genome-wide with one and with two worker processes: the same weights
     with clr.open('r+') as h5:
         del h5['bins/weight']
-    one, two = (cooler.Cooler(job(root / f'job-nproc{n}', 'map_weights.py', {'map': clr.uri}, PARAMS, nproc=n)['files']['cool'])
+    one, two = (cooler.Cooler(job(root / f'job-nproc{n}', 'map_weights.py', {'map': clr.uri},
+                                  dict(PARAMS, scope='genome-wide'), nproc=n)['files']['cool'])
                 for n in (1, 2))
     np.testing.assert_array_equal(one.bins()['weight'][:].to_numpy(), two.bins()['weight'][:].to_numpy())
 

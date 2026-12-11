@@ -362,11 +362,12 @@ def _pearson_eig(A, n_eigs, ignore_diags, clip_percentile):
     return vals, vecs
 
 
-def region_eigs(clr, view, weight, matrix, n_eigs, ignore_diags, clip_percentile):
+def region_eigs(clr, view, weight, matrix, n_eigs, ignore_diags, clip_percentile, matrix_of=None):
     """(eigenvalue table as cooltools eigs_cis gives it: the view with eigval1.., the per-bin vectors E1..) of every view
     region's cis matrix, balanced by `weight` or the stored pixel values (weight None; eigs_cis refuses that in 0.7.0),
     unphased (the sign is set afterwards). matrix oe: cooltools cis_eig, eigs_cis's own per-region routine (O/E - 1,
-    signed eigenvalues); pearson: _pearson_eig."""
+    signed eigenvalues); pearson: _pearson_eig. `matrix_of(span)` gives the region's balanced matrix instead (the
+    mean of several maps' balanced matrices: compartment_baseline baseline_build mean_balanced)."""
     from cooltools.api.eigdecomp import cis_eig
     if matrix not in MATRICES:
         raise ValueError(f'matrix is one of {MATRICES}, got {matrix!r}')
@@ -378,7 +379,7 @@ def region_eigs(clr, view, weight, matrix, n_eigs, ignore_diags, clip_percentile
     for k, region in enumerate(view.itertuples()):
         span = (region.chrom, int(region.start), int(region.end))
         lo, hi = clr.extent(span)
-        A = clr.matrix(balance=weight or False).fetch(span)
+        A = matrix_of(span) if matrix_of is not None else clr.matrix(balance=weight or False).fetch(span)
         lams, vecs = (cis_eig(A, n_eigs=n_eigs, ignore_diags=ignore_diags, clip_percentile=clip_percentile)
                       if matrix == 'oe' else _pearson_eig(A, n_eigs, ignore_diags, clip_percentile))
         vals.iloc[k, [vals.columns.get_loc(f'eigval{i + 1}') for i in range(n_eigs)]] = np.asarray(lams, float)
@@ -388,11 +389,12 @@ def region_eigs(clr, view, weight, matrix, n_eigs, ignore_diags, clip_percentile
     return vals, pd.concat(parts, ignore_index=True)
 
 
-def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_path=None, anchors=None):
+def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_path=None, anchors=None, matrix_of=None):
     """Return per-bin vectors, facts, first-screen notes and aggregate readings. `anchors`: {name: per-bin table
     chrom/start/end/value} of the anchor tracks of ANCHORS given (trans_anchor, reference_track); axis=<name> chooses
     and signs each region's axis by that track, and every anchor's correlation with each vector is written beside the
-    GC and gene rho."""
+    GC and gene rho. `matrix_of(span)`: each region's balanced matrix from elsewhere (region_eigs); `clr` then gives
+    the bins, the weight facts and the ignore_diags."""
     anchors = anchors or {}
     chroms = select_chroms(clr, p['chroms'])
     notes = []
@@ -431,7 +433,8 @@ def eigenvector(clr, p, references, genes_path=None, *, bad_chroms=(), peaks_pat
     # it carries is anti-correlated between its two sides), so it is no candidate for the axis
     eigvals = {}
     if len(view):
-        lam_table, eigvecs = region_eigs(clr, view, weight, p['matrix'], n_eigs, int(ignore_diags), p['clip_percentile'])
+        lam_table, eigvecs = region_eigs(clr, view, weight, p['matrix'], n_eigs, int(ignore_diags), p['clip_percentile'],
+                                         matrix_of)
         for row in lam_table.itertuples(index=False):
             eigvals[row.name] = {c: _num(getattr(row, f'eigval{i + 1}')) for i, c in enumerate(raw)}
         table = table.merge(eigvecs[['chrom', 'start', 'end'] + raw], on=['chrom', 'start', 'end'], how='left')

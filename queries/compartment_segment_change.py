@@ -227,10 +227,10 @@ def run(hic, ds, params, folder):
         read = 3 - found
         tag = f'half{found}'
         base = results[f'baseline_{tag}'] = _check(hic, f'baseline_{tag}', hic.measure(
-            'compartment_baseline', ds, samples=maps[found], balance_scope='cis-only', label=f'segments_{tag}',
+            'compartment_baseline', ds, samples=maps[found], balancing='cis_ice', label=f'segments_{tag}',
             **common))
         ratios = _check(hic, 'ratios', hic.measure(
-            'ab_contact_ratio', ds, samples=maps[read], classes=base, balance_scope='cis-only',
+            'ab_contact_ratio', ds, samples=maps[read], classes=base, balancing='cis_ice',
             label=f'segments_read_half{read}', **common))
         results[f'contact_half{read}'] = ratios
         whole_rows += [{'fold': tag, 'sample': r['sample'], 'condition': r.get('condition'),
