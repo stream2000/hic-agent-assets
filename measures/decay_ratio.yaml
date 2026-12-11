@@ -21,7 +21,7 @@ outputs:
   chroms_shares: {file: chroms_shares.tsv}
   chroms_quantiles: {file: chroms_quantiles.tsv, columns: {chrom: chromosome, distance_q25/distance_q50/distance_q75: 'the distance quantiles from one bin apart within the chromosome (one row per sample and chromosome: a table for compare pair_by=chrom)'}}
   parts: {file: parts.tsv, id_columns: [part], columns: {part: 'autosomes, a sex chromosome or other contigs', chroms: its chromosomes, share_1/share_2: raw cis band shares within the part, distance_q50: median separation within the part, quantiles_from_bp: first bin separation included, cis_per_mb_vs_autosomes: 'raw cis contacts per Mb relative to autosomes, using the same weight mask and diagonals as the shares'}}
-  summary: {file: summary.tsv}
+  summary: {file: summary.tsv, columns: {'share_<n>': 'raw cis share of the n-th slope_ranges band (fraction of its row in shares.tsv)', 'balanced_share_<n>': the same on balanced contacts, 'band_<n>': 'the n-th band, low-high in bp', n_bins: rows of bins.tsv (log distance bins in ratio_range), distance_q25/distance_q50/distance_q75: 'the distance within which a quarter, a half and three quarters of the raw cis contacts lie (bin separations from one bin apart)', quantiles_from_bp: first bin separation included}}
 summary: {table: summary, columns: [share_1, band_1, share_2, band_2, balanced_share_1, balanced_share_2, distance_q25, distance_q50, distance_q75, n_bins, quantiles_from_bp]}
 readings:
   main: {column: share_1, answers: 'the share of the raw cis contacts in band_1, compared over replicates (hic.compare); share_2 is another band of the same total, read with it. Balanced P(s) is decay_curve'}

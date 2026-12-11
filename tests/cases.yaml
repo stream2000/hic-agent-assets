@@ -574,6 +574,11 @@
   params: {missing: unclassified}
   inputs: {track: '@data/custardpy_ports/e1.tsv'}
   reference: references/check_custardpy_ports.py
+- id: custardpy_ports/q_transitions
+  measure: compartment_quartile_classes
+  params: {missing: unclassified}
+  inputs: {track: '@data/custardpy_ports/e1.tsv', reference: '@data/custardpy_ports/e1_reference.tsv'}
+  reference: references/check_custardpy_ports.py
 
 # decay: references/check_decay.py
 - id: decay/auto

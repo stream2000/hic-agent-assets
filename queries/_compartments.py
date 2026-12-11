@@ -780,6 +780,52 @@ def r_groups(conc, ref, cond):
     return '; '.join(f'{k} {_rng(groups[k], lambda x: f"{x:.3f}")}' for k in order)
 
 
+def transition_records(s, conditions, section):
+    """Readings of the class transition table (compartment_quartile_classes of each map against the reference's
+    pooled-map quartile classes, transitions.tsv): the share of bins in the same class, per condition over its maps
+    (the reference's own maps, members of the pooled map they are read against, as the floor), and for each of
+    `conditions` where each reference class went (the mean over its maps of share_of_reference_class)."""
+    result = s.get('transitions')
+    if result is None:
+        return []
+    ref = s['ref']
+    by = {x.name: x.condition for x in s['ok']}
+    same, tables = {}, {}
+    for r in result.values():
+        if _f(r.get('same_class_share')) is not None:
+            same.setdefault(by.get(r['sample']), []).append(_f(r['same_class_share']))
+    for sample, path in result.tables('transitions').items():
+        tables.setdefault(by.get(sample), []).append(_read(path))
+    order = [c for c in [ref, *conditions] if c in same]
+    if len(order) < 2:
+        return []
+    table = 'transitions.tsv of step transitions (compartment_quartile_classes); figure compartment_transitions'
+    R = [hicpage.reading(f'same quartile class as the {ref} pooled map (class transition table)',
+                         '; '.join(f'{c} {_rng(same[c])}' for c in order),
+                         f'{ref} maps are members of the pooled map they are read against; the classes are ranks '
+                         'within each map, so about as many bins cross the A/B median each way',
+                         section=section, table=table)]
+    names = {'StrongA': 'Strong A', 'WeakA': 'Weak A', 'WeakB': 'Weak B', 'StrongB': 'Strong B'}
+    for c in conditions:
+        if c not in tables:
+            continue
+        mean = {}
+        for t in tables[c]:
+            for row in t:
+                v = _f(row.get('share_of_reference_class'))
+                if row.get('level') == 'class' and v is not None:
+                    mean.setdefault((row['reference_class'], row['class']), []).append(v)
+        parts = []
+        for a in names:
+            went = [(b, statistics.mean(mean[a, b])) for b in names if mean.get((a, b))]
+            if went:
+                parts.append(f'{names[a]} -> ' + ', '.join(f'{names[b]} {_pct(v)}' for b, v in went))
+        if parts:
+            R.append(hicpage.reading(f'where each {ref} class went, {c} maps (mean share of the class)',
+                                     '; '.join(parts), section=section, table=table))
+    return R
+
+
 def switching_records(s, rows, comparisons, fixed=None):
     """(readings, section) of the switching: retention by starting class and the switched share on the condition means
     (with one sample a condition, its sign), the ruler of libraries of one unit, the criterion against the reference
@@ -897,6 +943,7 @@ def switching_records(s, rows, comparisons, fixed=None):
             f'{100 * (_f(y["direction"]) or 0):+.2f}%' + (f' [{100 * lo:+.2f}, {100 * hi:+.2f}]' if lo is not None and hi is not None
                                                            else '') + f'; mean delta E1 {_signed(y.get("mean_delta"))}',
             'the interval: chromosome blocks, 95 %' if lo is not None else '', table='scoped_switching.tsv')
+    R += transition_records(s, [cond], sec)
     return R, sec
 
 
@@ -942,7 +989,8 @@ def ordered_strength(s, comparisons):
 
 def others_records(s, comparisons=None):
     """(readings, section) of the other conditions, each against the reference on its own (e1_concordance by_sample):
-    E1 r, kappa and switched share, and with a segregation (`comparisons`) the strength change against the reference
+    E1 r, kappa, switched share and the share in the same quartile class (the class transition table), and with a
+    segregation (`comparisons`) the strength change against the reference
     that compare already tested for every condition (_others_strength): a query run over a series prints each
     condition's strength, not only the compared one's (their order, where the registry gives one, is the segregation's
     steps row: ordered_strength). No switch between two of them."""
@@ -952,6 +1000,8 @@ def others_records(s, comparisons=None):
     R = []
     rows = list(s['conc'].values())
     gated = set(_items(s['conc'], COLLAPSED))
+    same = {r['sample']: _f(r.get('same_class_share')) for r in (s['transitions'].values() if s.get('transitions')
+                                                                  is not None else ())}
     for c in s['others']:
         mine = [r for r in rows if r.get('condition') == c]
         if not mine:
@@ -961,6 +1011,9 @@ def others_records(s, comparisons=None):
         R.append(hicpage.reading(c, f'E1 r {_rng([_f(r.get("mean_r_to_reference")) for r in mine], r3)}; kappa '
                                     f'{_rng([_f(r.get("kappa_to_reference")) for r in mine], lambda x: f"{x:.2f}")}; '
                                     f'switched {_rng([_f(r.get("mean_switched_to_reference")) for r in mine])}'
+                                    + (f'; same quartile class as the {s["ref"]} pooled map '
+                                       f'{_rng([same.get(r["sample"]) for r in mine])}'
+                                       if any(same.get(r['sample']) is not None for r in mine) else '')
                                     + (f'; {strength}' if strength else ''),
                                  'E1 shares little with the reference (Problems)' if gated & {r['sample'] for r in mine}
                                  else '', section=sec, key=f'others:{c}',
@@ -978,6 +1031,9 @@ def switching_rows(ds, s):
                                         switched_to_ref_samples=row.get('mean_switched_to_reference', ''),
                                         direction_to_ref_samples=row.get('direction_to_reference', ''),
                                         kappa_to_ref_samples=row.get('kappa_to_reference', ''))
+    for row in (s['transitions'].values() if s.get('transitions') is not None else ()):
+        if row['sample'] in table:
+            table[row['sample']]['same_class_share'] = row.get('same_class_share', '')
     return table
 
 
@@ -1009,6 +1065,11 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
                 '; '.join(x for x in (_p(c, cond), fact) if x), note=note, key=key, table=SOURCE.get(step, ''))
     chosen = str(params.get('class_set') or 'both')
     labels = {'own': 'own E1 classes', 'pooled': 'pooled-map classes', 'reference': f'fixed {ref} classes'}
+    # what each class set answers (the definition's class_set decision): the main row says it after `main:`, the rows
+    # beside it after their name, so the page says which saddle strength to read
+    answers = {'own': 'how strongly each map segregates on its own layout',
+               'pooled': 'whether the same regions segregate more or less',
+               'reference': f'how much of the {ref} layout is left'}
     keys = {'own': 'strength_own', 'pooled': 'strength_pooled', 'reference': 'strength_baseline'}
     primary = ('pooled' if collapsed else 'own') if chosen == 'both' or (collapsed and chosen == 'own') else chosen
     beside = 'own' if primary != 'own' and not collapsed else 'pooled' if primary != 'pooled' else 'reference'
@@ -1023,7 +1084,7 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
         # D06: the product is the reading; its two sides are printed with it, and where they move opposite ways (one
         # up, one down) the row says so: a fact of this call, not a fork
         apart = ea is not None and eb is not None and ea * eb < 0
-        add(f'saddle strength, {labels[primary]} (log2 change)', _diff(c, cond) + sides,
+        add(f'saddle strength, {labels[primary]} (main: {answers[primary]}; log2 change)', _diff(c, cond) + sides,
             '; '.join(x for x in (_p(c, cond), 'A and B sides move opposite ways' if apart else '') if x),
             key=primary, table=SOURCE.get(main_key, ''))
     band = band_text(c, cond)
@@ -1036,7 +1097,7 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
     # moves the other way says so in its basis, a fact of this call
     for other in [beside] + (['reference'] if chosen == 'both' and 'reference' not in (primary, beside) else []):
         other_sign = _sign(comparisons.get(keys[other]), cond)
-        row(keys[other], f'saddle strength, {labels[other]} (log2 change)', key=other,
+        row(keys[other], f'saddle strength, {labels[other]} ({answers[other]}; log2 change)', key=other,
             fact=f'opposite direction to {labels[primary]}' if _sign(c, cond) and other_sign not in (None, _sign(c, cond))
             else '', also=held_out_text(s, comparisons, cond) if other == 'reference' else '')
     row('strength_heldout', 'saddle strength, own E1 held out (log2 change)', key='heldout', strata=True)

@@ -1,11 +1,22 @@
 name: compartment_saddle
 title: Saddle plots of compartment strength
 measure: compartment_strength
-reads: [saddle.tsv, strength.tsv]
+reads: [saddle.tsv, strength.tsv, by_chrom.tsv]
+# a query's class sets (its steps' labels) are rows of one figure, not a figure each
+across: [reading]
 look_for: >-
-  The corners: the top-left and bottom-right (same-type contacts, red) against the off-diagonal (A-B contacts, blue).
-  A checkerboard that sharpens or fades between samples is the change in strength the table reports; a saddle
-  with one bright corner only means one compartment type carries the signal.
+  One saddle a condition (its maps' mean), the reference first; both axes are E1 quantile bins from B (top, left) to A
+  (bottom, right). The corners, top-left (B-B) and bottom-right (A-A, same-type contacts, red), against the
+  off-diagonal ones (A-B contacts, blue). With a query, one row a class set, the main reading first and in bold. A checkerboard that sharpens or fades between conditions is the change in
+  strength the table reports; a saddle with one bright corner only means one compartment type carries the signal.
+  Beside them, each map's strength, a dot a map: a change larger than the spread of a condition's replicates. Under the saddles, each chromosome's
+  strength per map, in genome order: a change that every chromosome shows the same way runs through the genome; one
+  carried by a few chromosomes (or opposite on a few) is theirs, and those are the chromosomes to look at.
 parameters:
-  max_samples: {default: 6, type: int, level: convention, source: 'six panels fit one row at report width'}
+  readings: {default: {own: 'Each map''s own E1 classes (main reading): how strongly each map segregates on its own layout', own-compared: 'Own classes, the compared maps drawn to equal depth', baseline: 'The reference condition''s classes: how much of the reference layout is left', pooled: 'Classes of the map pooled over {reference} and {condition} (sensitivity reading)'}, type: dict, level: convention, source: 'the class sets compartment_segregation and compartment_comparison read strength on (their step labels), in the order the definition reads them: main (strength_own) first; {reference} and {condition} are the query''s (the pooled map is of those two conditions only, whatever other conditions the call compares); the held-out sets (baseline-without-<unit>) are left out of the figure and named under it'}
+  reference: {default: null, type: str, level: convention, source: 'null = the reference condition of the query that ran the steps, else the first in call order: the first column'}
+  panels: {default: condition, choices: [condition, map], type: str, level: convention, source: 'condition = one saddle a condition, the mean of its maps'' saddle O/E (as cooltools saddle plots are pooled over replicates; the strength of each map is a dot beside them); map = each map''s own saddle'}
+  max_samples: {default: 48, type: int, level: convention, source: 'the maps read: each a dot (and, with panels map, a saddle in rows of per_row)'}
+  per_row: {default: 6, type: int, level: convention, source: 'six saddles fit one row at report width'}
+  by_chromosome: {default: true, type: bool, level: convention, source: 'compartment_strength by_chrom.tsv: the strength of each chromosome of each map under the saddles, chromosomes in genome order, so the chromosomes that carry or lack the change are seen where the figure is looked at first'}
   color_limit_log2: {default: null, type: float, level: convention, source: 'null = the 98th percentile of |log2 observed/expected| over every panel, so panels share one scale and can be compared'}

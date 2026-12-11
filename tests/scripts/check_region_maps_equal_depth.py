@@ -72,3 +72,16 @@ assert len(got) == len(want) and np.allclose(got, want, equal_nan=True, rtol=0, 
 maps_table = pd.read_csv(root / 'ratio' / 'out' / 'maps.tsv', sep='\t')
 assert not maps_table['how'].str.contains('rebalanced like them').any(), maps_table['how'].tolist()
 print('equal depth: merged maps drawn without a genome-wide balance, same maps and ratios as before')
+
+# units='samples' (each library its own unit): contact_map draws one map per library, its condition kept, while a
+# ratio (libraries=False) still merges each condition
+apart = root / 'apart'
+apart.mkdir()
+libraries = [dict(m, unit=m['label'], unit_basis=M.LIBRARY_UNITS) for m in members]
+plain = dict(params, equal_depth=False)
+maps_apart, *_ = M.condition_maps({'inputs': {'maps': libraries}, 'tmp': str(apart)}, apart, plain, libraries=True)
+assert [(m['label'], m['condition'], m['n_replicates']) for m in maps_apart] == [
+    ('A1', 'A', 1), ('A2', 'A', 1), ('B1', 'B', 1), ('B2', 'B', 1)], maps_apart
+merged, *_ = M.condition_maps({'inputs': {'maps': libraries}, 'tmp': str(apart)}, apart, plain)
+assert [m['label'] for m in merged] == ['merged_A', 'merged_B'], merged
+print("units='samples': one map per library for contact_map; the ratio's conditions stay merged")

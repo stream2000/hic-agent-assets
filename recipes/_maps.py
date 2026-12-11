@@ -328,19 +328,25 @@ def pearson_pixels(clr, norm, first, second, table, max_bins=MAX_PEARSON_BINS):
 
 
 # ------------------------------------------------------------------------------------------------ the maps of a job
-def condition_maps(job, out, p):
+LIBRARY_UNITS = 'library (units=samples)'      # the unit_basis hicrun gives a map of a call with units='samples'
+
+
+def condition_maps(job, out, p, libraries=False):
     """[{label, condition, members, uri, how, weight, balance}] one map per condition (registry order): its replicates
     merged and rebalanced (two or more) or the sample itself; with equal_depth every map drawn per chromosome to the
-    lowest cis contacts among them on the region's chromosomes and rebalanced cis. Returns (maps, draw rows, chroms,
-    sizes, first, second)."""
+    lowest cis contacts among them on the region's chromosomes and rebalanced cis. `libraries`: a caller that draws
+    maps side by side (contact_map, contact_correlation_map) gives each library its own map when the call said
+    units='samples' (every library its own unit), so replicates are drawn beside each other. Returns (maps, draw
+    rows, chroms, sizes, first, second)."""
     members = job['inputs']['maps']
     if not p.get('region'):
         raise ValueError('give region= (chrom:start-end in bp, or a whole chromosome)')
     if not members:
         raise ValueError('give samples= (the maps of the conditions to draw)')
     by_condition = {}
+    apart = libraries and all(m.get('unit_basis') == LIBRARY_UNITS for m in members)
     for m in members:
-        by_condition.setdefault(m['group'] or m['label'], []).append(m)
+        by_condition.setdefault(m['label'] if apart else (m['group'] or m['label']), []).append(m)
     first_clr = cooler.Cooler(members[0]['path'])
     if p['resolution'] is not None and int(first_clr.binsize) != int(p['resolution']):
         raise ValueError(f'{members[0]["path"]} has {first_clr.binsize} bp bins but resolution={p["resolution"]}; '
@@ -362,6 +368,7 @@ def condition_maps(job, out, p):
         if balance.get('balance_scope_note'):
             how += '; ' + balance['balance_scope_note']
         label = group[0]['label'] if len(group) == 1 else f'merged_{condition}'
+        condition = group[0]['group'] or condition          # a library's own map keeps its condition
         maps.append(dict(label=label, condition=condition, members=', '.join(m['label'] for m in group),
                          n_replicates=len(group), uri=uri, how=how, weight=weight, balance=balance))
     for m in maps:

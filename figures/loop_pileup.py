@@ -1,7 +1,7 @@
 """Figure loop_pileup: the loop pileup of each condition on one shared log2 O/E scale, the log2 ratio of each condition to
 the reference beside them, and the center_oe loop_strength reports for each map written on its condition's panel."""
 
-from _figure import number
+from _figure import condition_axes, number
 
 
 
@@ -38,9 +38,8 @@ def draw(jobs, params, plt, read):
     ratio_limit = float(np.nanmax(np.abs(np.stack(list(ratios.values()))))) if ratios else 1.0
     resolution = (job.params or {}).get('resolution')
     window = int((job.params or {}).get('center_window') or 3)
-    panels = len(shown) + len(ratios)
-    fig, axes = plt.subplots(1, panels, figsize=(2.7 * panels + 1.0, 3.2), squeeze=False, layout='constrained')
-    axes = list(axes[0])
+    fig, first, second = condition_axes(plt, len(shown), len(ratios))
+    axes = first + second
     extent = [-half - 0.5, half + 0.5, half + 0.5, -half - 0.5]
 
     def frame(axis, title):

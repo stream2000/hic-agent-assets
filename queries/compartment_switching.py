@@ -10,8 +10,9 @@ cx = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(cx)
 
 def compose(hic, ds, params, folder, query=NAME, s=None):
-    """(s, results, rows, comparisons) of the switching: setup()'s steps, the profiles plot, the per-sample values
-    against the reference samples and the label exchanges; where the condition's E1 shares too little with the reference, the
+    """(s, results, rows, comparisons) of the switching: setup()'s steps, the profiles plot, the class transition table
+    (compartment_quartile_classes of each map against the reference baseline), the per-sample values against the
+    reference samples and the label exchanges; where the condition's E1 shares too little with the reference, the
     saddle strength on the reference's fixed classes instead of switches."""
     folder.mkdir(parents=True, exist_ok=True)
     s = s or cx.setup(hic, ds, params, query)
@@ -19,6 +20,9 @@ def compose(hic, ds, params, folder, query=NAME, s=None):
     results['profiles'] = cx._check(hic, 'compartment_profiles', hic.measure(
         'compartment_profiles', ds, samples=s['ok'], tracks=s['e1'], reference=s['base_ref'],
         chrom=params.get('profile_chrom', 'first')), query)
+    # the class transition table: each map's quartile classes against the reference's pooled-map classes
+    transitions = hic.measure('compartment_quartile_classes', ds, samples=s['ok'], track=s['e1'], reference=s['base_ref'])
+    results['transitions'] = s['transitions'] = cx._check(hic, 'compartment_quartile_classes', transitions, query)
     table = cx.switching_rows(ds, s)
     comparisons = {}
     if cx.all_collapsed(s):

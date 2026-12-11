@@ -1,8 +1,8 @@
 name: compartment_quartile_classes
-title: Compartment classes Strong A / Weak A / Weak B / Strong B by PC1 quartiles, and the class of fixed domains (CustardPy)
+title: Compartment classes Strong A / Weak A / Weak B / Strong B by PC1 quartiles, the class of fixed domains, and each bin's class against a reference's (CustardPy)
 keywords: [compartments]
-question: 'Strong A, weak A, weak B and strong B bins by the quartiles of one map''s eigenvector, and the class of each fixed domain.'
-not_for: 'Classes from trans contact profiles (subcompartment_states) or the sign of the eigenvector alone (compartment_eigenvector).'
+question: 'Strong A, weak A, weak B and strong B bins by the quartiles of one map''s eigenvector, the class of each fixed domain, and how many bins of each reference class (a control''s pooled map) are in each class of this map: the class transition table.'
+not_for: 'Classes from trans contact profiles (subcompartment_states), the sign of the eigenvector alone (compartment_eigenvector), or which bins switch between A and B by the sign of E1 and whether more than the samples show between themselves (compartment_switching, compartment_comparison: they run this measure for the class transition table beside the switches).'
 says: >-
   The four compartment classes of the lab's CustardPy pipeline (classifyCompartment.py, run on every PC1 by
   makeEigen.sh and makeEigen_cool.sh) for one sample's E1 track: per chromosome, bins above the 75th percentile of
@@ -15,18 +15,20 @@ says: >-
   Perturbated, else ambiguous.
 read_first:
   - 'Bins without an E1 (masked or unbalanced bins: centromeres, gaps) are in no class and in no domain share (missing=unclassified); share_no_pc1 (m) says how many: m measures the coverage that can be classed, not a class. CustardPy 3.6.1 puts them in Strong B, which raises Strong B to 0.25 (1 - m) + m of the bins and makes two maps masked differently differ in Strong B for that reason alone (up to 4.7 % of the bins in one map only on the development questions, an upper bound of the bins affected); missing=strong_b reproduces its bed files.'
-  - 'The classes are quartiles of each chromosome''s own E1, so every chromosome has about a quarter of its bins in each class, and A/B here is the median split, not the sign of E1 (compartment_eigenvector''s A/B); class shares do not compare compartment sizes between samples.'
+  - 'The classes are quartiles of each chromosome''s own E1, so every chromosome has about a quarter of its bins in each class, and A/B here is the median split, not the sign of E1 (compartment_eigenvector''s A/B); class shares do not compare compartment sizes between samples. Against a reference the transitions count bins that changed rank within each track: about as many go A to B as B to A by construction, so a shift of the whole E1 (more bins below 0) shows in compartment_switching''s sign switches, not here.'
 readings:
   main: {column: E1, table: classes, answers: 'each bin''s E1 behind its class (class column): a class is firm far from the quartile cutoffs (q25, q50, q75 in cutoffs.tsv) and moves with the track''s noise near them'}
   beside:
     - {column: n_StrongB, table: summary, answers: 'bins in Strong B (with missing=strong_b, the bins without an E1 too: n_no_pc1)'}
     - {column: share_no_pc1, table: summary, answers: 'share of bins without an E1, in no class: the part of the map that cannot be classed'}
+    - {column: same_class_share, table: summary, answers: 'share of the bins both tracks class that are in the same quartile class as on the reference track: the class transition table (transitions.tsv) on one number; the reference''s own maps read against it give the share where nothing changed', absent: 'made only with reference= (an E1 track to set each bin''s class against)'}
 per: sample
 recipe: compartment_quartiles.py
 image: custardpy-3.6.1
 inputs:
   track: the sample's compartment_eigenvector track (or any per-bin table with chrom, start, end and the `column`)
   domains: "named files {set name: BED or a headed table with chrom, start, end}, optional: domain sets to annotate (Arrowhead or multiscale_insulation domains, a published TAD set)"
+  reference: 'optional: an E1 track to set each bin''s class against (the reference condition''s compartment_baseline, a control sample''s compartment_eigenvector track, or a table with chrom, start, end and the column), at the same bins; classed the same way'
 outputs:
   classes:
     file: classes.tsv
@@ -45,11 +47,16 @@ outputs:
   annotation_counts:
     file: annotation_counts.tsv
     columns: {set: domain set, n_domains: domains annotated, '<annotation>': domains per annotation}
+  transitions:
+    file: transitions.tsv
+    columns: {level: 'class (the four quartile classes) or AB (the median split)', reference_class: the bin's class on the reference track, class: its class on this track, bins: bins with both, share_of_reference_class: 'bins over the bins of that reference class compared (where the reference class went)', share: bins over every bin compared}
+    id_columns: [level, reference_class, class]
   summary:
     file: summary.tsv
     columns: {n_bins: bins of the track, n_no_pc1: bins without a value, share_no_pc1: their share, no_pc1_class: 'where they went: StrongB (default) or unclassified',
-      'n_<class>': bins per class, n_domains: domains annotated, 'domains_<annotation>': domains per annotation}
-summary: {table: summary, columns: [n_bins, n_no_pc1, share_no_pc1, no_pc1_class, n_StrongA, n_WeakA, n_WeakB, n_StrongB, n_domains, domains_StrongA, domains_WeakA, domains_StrongB, domains_WeakB, domains_Perturbated, domains_ambiguous]}
+      'n_<class>': bins per class, n_domains: domains annotated, 'domains_<annotation>': domains per annotation,
+      n_compared: 'with reference: bins with a class on both tracks', same_class_share: 'their share in the same class on both', ab_changed_share: 'their share on the other side of the median split (A/B of the quartile classes)'}
+summary: {table: summary, columns: [n_bins, n_no_pc1, share_no_pc1, no_pc1_class, n_StrongA, n_WeakA, n_WeakB, n_StrongB, n_domains, domains_StrongA, domains_WeakA, domains_StrongB, domains_WeakB, domains_Perturbated, domains_ambiguous, n_compared, same_class_share, ab_changed_share]}
 cost: {cores: 1, minutes_per_sample_100kb: 0.05}
 parameters:
   column: {default: E1, type: str, level: convention, source: 'makeEigen_cool.sh classifies the eigs-cis E1 column (eigs.cis.vecs.tsv column 5); makeEigen.sh the h1d PC1'}
@@ -71,7 +78,9 @@ limits:
   - 'The classes follow the E1 track given (its view, orientation and resolution); a weakly oriented arm gives classes with the wrong sign.'
   - 'A domain''s annotation reads class shares of its full length; masked bins are in unclassified_fraction and in no class (with missing=strong_b, in Strong B), and the 0.7 threshold is still on the full length.'
   - 'No test; compare per-sample class shares or domain annotations with hicrun.compare or across samples.'
+  - 'Transitions read both tracks at their own depth and noise: a map read against a pooled reference moves classes by its own noise too, so read a condition''s maps beside the reference''s own maps read against the same track.'
 sources:
   - Nakato R. et al. 2023, Nat Commun 14:5647 (Strong/Weak A/B classes and the TAD annotation)
   - CustardPy 3.6.1 classifyCompartment.py, makeEigen.sh, makeEigen_cool.sh; CustardPy 1.x classifyCompartment.py (commit a5d914b)
+  - Nakato et al. 2023, barplot_compartmentswitching.ipynb (the class transition table of the pooled control's classes against each condition's)
   - Quinlan A.R. and Hall I.M. 2010, Bioinformatics 26:841-842 (bedtools merge, coverage)

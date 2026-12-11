@@ -20,7 +20,7 @@ methods: [replicates_are_the_unit, selected_on_the_same_data]
 code: compartment_comparison.py
 steps:
   - the steps both share once (compartment_eigenvector, compartment_baseline, compartment_split_half, e1_concordance)
-  - compartment_switching's own (compartment_profiles, e1_concordance label_exchange)
+  - compartment_switching's own (compartment_profiles, compartment_quartile_classes against the reference baseline: the class transition table, e1_concordance label_exchange)
   - compartment_segregation's own (compartment_baseline, ab_contact_ratio, compartment_strength, class_contact_change, compare; with two reference units or more, the reference baseline without each unit)
   - compartment_split_half at 250 kb for compared samples with a registered coarse layer and a fine H interval that includes 1 or is unavailable
 parameters:

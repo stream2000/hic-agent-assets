@@ -63,7 +63,7 @@ def genome(job, out, p, timer):
     chroms = select_chroms(first_clr, p['chroms'])
     if not chroms:
         raise ValueError(f"chroms {p['chroms']!r} selects no chromosome of the map; give a list")
-    maps, _, _, _, _, _ = M.condition_maps(job, out, dict(p, region=chroms[0], region2=None))
+    maps, _, _, _, _, _ = M.condition_maps(job, out, dict(p, region=chroms[0], region2=None), libraries=True)
     tables, panels = [], []
     for m in maps:
         clr = cooler.Cooler(m['uri'])
@@ -105,7 +105,7 @@ def main():
         return genome(job, out, p, timer)
     if p['values'] not in ('observed', 'oe'):
         raise ValueError(f"values is observed or oe, got {p['values']!r} (a correlation map is contact_correlation_map)")
-    maps, draws, chroms, sizes, first, second = M.condition_maps(job, out, p)
+    maps, draws, chroms, sizes, first, second = M.condition_maps(job, out, p, libraries=True)
     tables, panels = [], []
     for m in maps:
         clr = cooler.Cooler(m['uri'])

@@ -1,13 +1,16 @@
 """compartment_quartile_classes: CustardPy's four compartment classes (classifyCompartment.py, run by makeEigen.sh and
-makeEigen_cool.sh) of one sample's E1 track, their merged intervals, and optionally the class annotation of fixed
-domain sets by the authors' annotateTAD.py rule.
+makeEigen_cool.sh) of one sample's E1 track, their merged intervals, optionally the class annotation of fixed
+domain sets by the authors' annotateTAD.py rule, and optionally each bin's class set against its class on a reference
+track (the cross-tab of the authors' barplot_compartmentswitching.ipynb).
 
-Inputs: track (the sample's compartment_eigenvector track), domains (optional, named files {set: BED or headed table}).
+Inputs: track (the sample's compartment_eigenvector track), domains (optional, named files {set: BED or headed table}),
+reference (optional, an E1 track classed the same way: the reference condition's pooled map, compartment_baseline).
 Params: column, missing (unclassified | strong_b), domain_fraction. A bin without a value is in no class by default,
 as the CustardPy 1.x script left it (a5d914b); 3.6.1's np.select default puts it in Strong B (missing=strong_b).
 
 Outputs: classes.tsv (per bin), intervals.tsv (merged runs per class and per A/B), cutoffs.tsv (per chromosome),
-annotation.tsv (per domain, when domains are given), annotation_counts.tsv, summary.tsv (one row)."""
+annotation.tsv (per domain, when domains are given), annotation_counts.tsv, transitions.tsv (with reference: bins per
+reference class and class, and per A/B pair), summary.tsv (one row)."""
 from pathlib import Path
 
 import numpy as np
@@ -96,14 +99,8 @@ def annotate(domains, classes, fraction):
     return pd.DataFrame(rows)
 
 
-def main():
-    job, out = read_job()
-    p = job['params']
-    timer = Timer()
-    missing, column, fraction = str(p['missing']), str(p['column']), float(p['domain_fraction'])
-    if missing not in ('strong_b', 'unclassified'):
-        raise ValueError(f"missing is unclassified or strong_b (classifyCompartment.py 3.6.1), not {missing!r}")
-    track = pd.read_csv(job['inputs']['track'], sep='\t')
+def classed(track, column, missing):
+    """(classes per bin, cutoff rows) of a track: classify() per chromosome, in the track's order."""
     for col in ('chrom', 'start', 'end', column):
         if col not in track.columns:
             raise ValueError(f'the track has no column {col!r} (columns {list(track.columns)}); give a '
@@ -118,6 +115,46 @@ def main():
                          'n_no_pc1': int((~np.isfinite(e1)).sum()), 'q25': q25, 'q50': q50, 'q75': q75})
     classes = pd.concat(parts, ignore_index=True)
     classes['compartment'] = classes['class'].map(GROUP).fillna('unclassified')
+    return classes, cut_rows
+
+
+def transitions(classes, reference):
+    """(table, summary columns, bins only on one side) of each bin's class against its class on the reference track,
+    on the bins (chrom, start, end) both tracks hold with a class (a bin in no class, missing=unclassified, is left out,
+    as the authors' notebook drops the bins one bed file lacks; with missing=strong_b a bin without a value is Strong B
+    on that side, as in CustardPy 3.6.1's bed files). Per class pair the bins, their share of the reference class and
+    of every bin compared (barplot_compartmentswitching.ipynb cells 3-5: Control class + sample class, value_counts,
+    divided by the column sum), then the same for A/B (cells 14-16, the median split)."""
+    key = ['chrom', 'start', 'end']
+    both = classes[key + ['class']].merge(reference[key + ['class']], on=key, suffixes=('', '_reference'))
+    only = len(classes) + len(reference) - 2 * len(both)
+    both = both.loc[both['class'].isin(CLASSES) & both['class_reference'].isin(CLASSES)]
+    n = len(both)
+    rows = []
+    for level, mine, theirs, names in (('class', both['class'], both['class_reference'], CLASSES),
+                                       ('AB', both['class'].map(GROUP), both['class_reference'].map(GROUP), ['A', 'B'])):
+        for r in names:
+            of_r = int(theirs.eq(r).sum())
+            for c in names:
+                k = int((theirs.eq(r) & mine.eq(c)).sum())
+                rows.append({'level': level, 'reference_class': r, 'class': c, 'bins': k,
+                             'share_of_reference_class': k / of_r if of_r else np.nan, 'share': k / n if n else np.nan})
+    table = pd.DataFrame(rows)
+    same = int(both['class'].eq(both['class_reference']).sum())
+    ab = int((both['class'].map(GROUP) != both['class_reference'].map(GROUP)).sum())
+    summary = {'n_compared': n, 'same_class_share': same / n if n else np.nan,
+               'ab_changed_share': ab / n if n else np.nan}
+    return table, summary, only
+
+
+def main():
+    job, out = read_job()
+    p = job['params']
+    timer = Timer()
+    missing, column, fraction = str(p['missing']), str(p['column']), float(p['domain_fraction'])
+    if missing not in ('strong_b', 'unclassified'):
+        raise ValueError(f"missing is unclassified or strong_b (classifyCompartment.py 3.6.1), not {missing!r}")
+    classes, cut_rows = classed(pd.read_csv(job['inputs']['track'], sep='\t'), column, missing)
     classes.to_csv(out / 'classes.tsv', sep='\t', index=False, float_format='%.17g')
     pd.DataFrame(cut_rows).to_csv(out / 'cutoffs.tsv', sep='\t', index=False, float_format='%.17g')
     runs = []
@@ -166,6 +203,20 @@ def main():
         summary['n_domains'] = int(len(ann))
         summary.update({f'domains_{k}': int(ann.annotation.eq(k).sum()) for k in ANNOTATIONS})
         facts['domain_fraction'] = fraction
+    if job['inputs'].get('reference'):
+        reference, _ = classed(pd.read_csv(job['inputs']['reference'], sep='\t'), column, missing)
+        table, compared, only = transitions(classes, reference)
+        if not compared['n_compared']:
+            raise ValueError('the track and the reference share no bin with a class on both (chrom, start, end): give '
+                             'a reference track at the same resolution, with the same chromosome names')
+        table.to_csv(out / 'transitions.tsv', sep='\t', index=False, float_format='%.17g')
+        tables['transitions'] = out / 'transitions.tsv'
+        summary.update(compared)
+        facts['transitions'] = ('each bin\'s class against its class on the reference track, both classed by the same '
+                                'per-chromosome quartiles of their own values (ranks within each track): A/B here is '
+                                'the median split of each, so about as many bins go A to B as B to A')
+        if only:
+            notes.append(f'{only} bins are on one track only (chrom, start, end) and are not compared')
     pd.DataFrame([summary]).to_csv(out / 'summary.tsv', sep='\t', index=False, float_format='%.17g')
     tables['summary'] = out / 'summary.tsv'
     facts['seconds'] = timer.seconds()

@@ -11,5 +11,5 @@ look_for: >-
   the neighbourhood the loops sit in (their domains or compartments), not of the loops.
 parameters:
   reference: {default: null, type: str, level: convention, source: 'null = the first condition of the table (registry order), the denominator of each ratio panel, as contact_map_ratio puts the reference second; give a condition to divide by it'}
-  max_conditions: {default: 4, type: int, level: convention, source: 'one panel per condition and one ratio panel per condition after the reference: more than four conditions do not fit one row at report width'}
+  max_conditions: {default: 8, type: int, level: convention, source: 'one panel per condition and one ratio panel per condition after the reference, in one row while five panels fit it, else the ratios in a second row under their conditions: more than eight columns leave each panel too small to read at report width'}
   color_limit_log2: {default: null, type: float, level: convention, source: 'null = the largest |log2 O/E| over the condition panels, so the condition panels share one scale centred on 1 (coolpup.py plotpup draws O/E on a log scale centred on 1); the ratio panels share their own symmetric scale'}

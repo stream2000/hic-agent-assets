@@ -1,0 +1,15 @@
+name: compartment_transitions
+title: Where each compartment class of the reference went (class transition table)
+measure: compartment_quartile_classes
+reads: [transitions.tsv, summary.tsv]
+look_for: >-
+  One panel a class of the reference track (Strong A, Weak A, Weak B, Strong B: the quartiles of its E1), one bar a
+  map, the reference condition's maps first: the share of that class's bins in each class of the map. The reference's
+  own maps, read against the pooled track they are members of, show what stays put where nothing changed (and run a
+  little high for it); a condition whose bars hold less of their own class than those is where classes moved. Moves of
+  one step (Strong A to Weak A) are rank changes near a quartile cut; moves across the A/B median (Strong A to Weak B or
+  Strong B) are the large ones. The classes are ranks within each map, so this table cannot show the whole E1 moving
+  one way (compartment_switching's sign switches can).
+parameters:
+  reference: {default: null, type: str, level: convention, source: 'null = the reference condition of the query that ran the jobs, else the first in call order: its maps are drawn first'}
+  max_samples: {default: 40, type: int, level: convention, source: 'one bar a map: forty bars stay readable in a panel'}

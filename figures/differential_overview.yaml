@@ -1,0 +1,19 @@
+name: differential_overview
+title: Differential contacts, MA plot and genome overview of the log2 fold change
+measure: differential_contacts
+reads: [bin_pairs.tsv]
+look_for: >-
+  Left, one point a tested bin pair: its log2 fold change (condition over control, M) against its average abundance
+  (log CPM, A); red the bin pairs called increased at the FDR, blue decreased, grey the rest. A cloud centred on 0 at
+  every abundance is a fit that normalised away the trend; a bent cloud is a trend left in. Calls only at low
+  abundance are the noisiest. Right, the genome in 1 Mb cells, each the mean fold change of the bin pairs in it (the
+  fit's normalisation included), with the called bin pairs marked: chromosome against chromosome for a run with trans
+  pairs, else position along the genome against distance for the cis pairs. A change that covers a whole block (one
+  chromosome against all others, or a segment at every distance) is copy number or mappability more often than
+  chromatin; calls scattered over the genome, or at short distance in several places, are where to look.
+parameters:
+  overview_bin: {default: 1000000, type: int, level: convention, source: 'cells of the genome overview: 1 Mb, the resolution of the diffHic User''s Guide worked analysis (chapter 3, squareCounts width 1e6) and of the measure''s default'}
+  color_limit: {default: null, type: float, level: convention, source: 'null = the 98th percentile of |mean log2 fold change| over the cells, one symmetric scale'}
+  overview: {default: auto, choices: [auto, genome, distance], type: str, level: convention, source: 'auto = genome (every chromosome against every other, 1 Mb cells, the guide''s plaid plot over the genome) when trans bin pairs are a tenth or more of those tested (the default 1 Mb run), else distance (cis bin pairs by position along the genome and distance between the anchors: a finer run tests near the diagonal only, which a genome square shows as a thin line)'}
+  distance_bins: {default: 15, type: int, level: convention, source: 'rows of the distance layout, log-spaced from the shortest to the longest distance tested'}
+  max_contrasts: {default: 4, type: int, level: convention, source: 'one row a contrast (condition over control): four rows fit a page'}

@@ -1,8 +1,8 @@
 """The CustardPy ports give the package's own numbers on a synthetic map: multiscale_insulation against
 custardpy.InsulationScore (calceach, MultiInsulationScore), drf in small row blocks with masked bins against
 custardpy.DirectionalRelativeFreq on the whole matrix (stored counts, balanced, and Juicer VC_SQRT from the carried
-VC column; on one and on two processes), compartment_quartile_classes against classifyCompartment.py,
-and boundary_clustering's script majority and labels, and the script itself run from bedGraph tracks on several
+VC column; on one and on two processes), compartment_quartile_classes against classifyCompartment.py (and its
+class transition table against the authors' barplot_compartmentswitching.ipynb cross-tab), and boundary_clustering's script majority and labels, and the script itself run from bedGraph tracks on several
 samples."""
 import runpy
 import sys
@@ -191,6 +191,46 @@ for missing in ('strong_b', 'unclassified'):
     assert (got[~fin] == ('StrongB' if missing == 'strong_b' else 'unclassified')).all()
     s = result_table(res, 'summary').iloc[0]
     assert s.n_no_pc1 == 3 and s.no_pc1_class == ('StrongB' if missing == 'strong_b' else 'unclassified')
+
+# compartment_quartile_classes reference= vs the authors' cross-tab (Nakato et al. 2023, Analysis/05_Eigen/
+# barplot_compartmentswitching.ipynb): cells 3-5 join the control's class and the sample's class as one string per bin
+# (Series.str.cat: a bin missing on either side is NaN and dropped by value_counts), count each pair and divide by the
+# column sum; cells 14-16 do the same after Strong/Weak A -> A, Strong/Weak B -> B. Both tracks are classed by
+# classifyCompartment.py (1.x: a bin without a value is in no class; 3.6.1: Strong B)
+e1r = e1 + rng.normal(scale=0.6, size=80)
+e1r[[3, 22, 41]] = np.nan
+pd.DataFrame({'chrom': 'chr1', 'start': np.arange(80) * BIN, 'end': np.arange(1, 81) * BIN, 'E1': e1r}).to_csv(
+    root / 'e1_reference.tsv', sep='\t', index=False)
+lab = lambda x: script['add_compartment'](pd.DataFrame({'Eigen': x}), str(root / 'plot'))['Compartment']
+AB = {'Strong A': 'A', 'Weak A': 'A', 'Weak B': 'B', 'Strong B': 'B'}
+for missing in ('strong_b', 'unclassified'):
+    p = parameters('compartment_quartile_classes', missing=missing)
+    res = job(root / f'qt_{missing}', 'compartment_quartiles.py',
+              {'track': str(root / 'e1.tsv'), 'reference': str(root / 'e1_reference.tsv')}, p)
+    got = result_table(res, 'transitions')
+    control, sample = lab(e1r).copy(), lab(e1).copy()
+    if missing == 'unclassified':
+        control[~np.isfinite(e1r)], sample[~np.isfinite(e1)] = np.nan, np.nan
+    for level, (c, x) in (('class', (control, sample)), ('AB', (control.replace(AB), sample.replace(AB)))):
+        d = c.str.cat(x).value_counts()
+        per = d / d.sum() * 100
+        mine = got.loc[got.level.eq(level)]
+        name = lambda k: k if level == 'AB' else k.replace('Strong', 'Strong ').replace('Weak', 'Weak ')
+        for row in mine.to_dict('records'):
+            pair = name(row['reference_class']) + name(row['class'])
+            assert row['bins'] == int(d.get(pair, 0)), (missing, level, pair, row['bins'], d.get(pair))
+            np.testing.assert_allclose(100 * row['share'], per.get(pair, 0.0), rtol=1e-12)
+            of = mine.loc[mine.reference_class.eq(row['reference_class']), 'bins'].sum()
+            np.testing.assert_allclose(row['share_of_reference_class'], row['bins'] / of, rtol=1e-12)
+        assert mine.bins.sum() == d.sum()
+    s = result_table(res, 'summary').iloc[0]
+    assert s.n_compared == d.sum()
+    same = got.loc[got.level.eq('class') & got.reference_class.eq(got['class']), 'bins'].sum()
+    np.testing.assert_allclose(s.same_class_share, same / s.n_compared, rtol=1e-12)
+    ab = got.loc[got.level.eq('AB') & got.reference_class.ne(got['class'])]
+    np.testing.assert_allclose(s.ab_changed_share, ab.bins.sum() / s.n_compared, rtol=1e-12)
+    # the median split of each track: the two ways differ by at most the bins on one side only and the odd ones
+    assert abs(int(ab.bins.iloc[0]) - int(ab.bins.iloc[1])) <= 4, ab
 
 # boundary_clustering: the script's majority int(n/2), labels and the mean filter
 starts = np.arange(10) * BIN

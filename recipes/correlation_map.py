@@ -21,7 +21,7 @@ def main():
     job, out = read_job()
     p = job['params']
     timer = Timer()
-    maps, draws, chroms, sizes, first, second = M.condition_maps(job, out, p)
+    maps, draws, chroms, sizes, first, second = M.condition_maps(job, out, p, libraries=True)
     tables, panels, rows_used = [], [], {}
     for m in maps:
         clr = cooler.Cooler(m['uri'])

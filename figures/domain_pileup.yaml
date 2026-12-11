@@ -10,5 +10,5 @@ look_for: >-
   boundaries or of the loops at their corners.
 parameters:
   reference: {default: null, type: str, level: convention, source: 'null = the first condition in call order (registry order), the denominator of each ratio panel'}
-  max_conditions: {default: 4, type: int, level: convention, source: 'one panel per condition and one ratio panel per condition after the reference: more than four conditions do not fit one row at report width'}
+  max_conditions: {default: 8, type: int, level: convention, source: 'one panel per condition and one ratio panel per condition after the reference, in one row while five panels fit it, else the ratios in a second row under their conditions: more than eight columns leave each panel too small to read at report width'}
   color_limit_log2: {default: null, type: float, level: convention, source: 'null = the 98th percentile of |log2 O/E| over the condition panels (coolpup.py plotpup draws O/E on a log scale centred on 1), one scale for every condition; the ratio panels share their own symmetric scale'}

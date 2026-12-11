@@ -1,0 +1,11 @@
+{
+ "column": "E1",
+ "missing": "unclassified",
+ "n_bins": 80,
+ "n_no_pc1": 3,
+ "quantiles": "per chromosome, of its finite values (pandas quantile, linear interpolation)",
+ "seconds": 0.04,
+ "share_no_pc1": 0.0375,
+ "tool": "CustardPy 3.6.1 classifyCompartment.py (add_compartment, merge_compartmentfiles: bedtools merge -d 1), ported to read an E1 track of the set; domain annotation: bedtools coverage by class and the annotateTAD.py rule of Nakato et al. 2023 (threshold domain_fraction)",
+ "transitions": "each bin's class against its class on the reference track, both classed by the same per-chromosome quartiles of their own values (ranks within each track): A/B here is the median split of each, so about as many bins go A to B as B to A"
+}

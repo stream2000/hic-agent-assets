@@ -5,22 +5,23 @@ question: 'What the contacts of one region (or region pair) look like in each co
 not_for: 'The log2 ratio of two conditions'' maps (contact_map_ratio) or a test of which contacts change (differential_contacts).'
 says: >-
   The contacts of one region (or a region pair) as a pixel table and a figure, one map per condition (two or more
-  replicates summed and rebalanced; one sample is its own map). Values are balanced contacts, raw counts
+  replicates summed and rebalanced; one sample is its own map; with units='samples', one map per library, the
+  replicates side by side). Values are balanced contacts, raw counts
   (normalization NONE), or observed over the map's own expected at that distance (values oe; above 1 = more contacts
   than the distance predicts). maps.tsv gives each map's members and its cis contacts.
 read_first:
   - 'A deeper map looks denser at full depth: when the cis contacts in maps.tsv differ, draw the maps to equal depth (equal_depth true) before comparing them by eye.'
-  - 'A merged map hides the replicates'' spread; draw replicates as their own maps to see whether a pattern repeats.'
+  - 'A merged map hides the replicates'' spread; draw replicates as their own maps (units=''samples'') to see whether a pattern repeats.'
 robust: 'values oe at equal depth for comparing patterns between conditions.'
 methods: [depth_dependent_readings]
 per: group
 recipe: region_maps.py
 image: custardpy-3.6.1
-inputs: {maps: the maps of the conditions to draw (samples=...); group = condition}
+inputs: {maps: 'the maps of the conditions to draw (samples=...); group = condition, one map a condition, or one a library with units=''samples'''}
 outputs:
   pixels: {file: pixels.tsv, columns: {map: 'map label (the sample, or merged_<condition>)', condition: condition, chrom1/start1/end1/chrom2/start2/end2: the pixel, value: balanced / raw / O/E}}
-  maps: {file: maps.tsv, columns: {members: replicates in the map, how: merged or the sample itself, cis_contacts_region_chroms: raw cis contacts on the region's chromosomes, cis_contacts_chosen_chroms: 'the same over every chosen chromosome (region genome)', n_pixels: non-empty pixels}}
-  draws: {file: draws.tsv, columns: {source/target/realized: contacts per chromosome of the equal-depth draw}}
+  maps: {file: maps.tsv, columns: {members: replicates in the map, how: merged or the sample itself, cis_contacts_region_chroms: raw cis contacts on the region's chromosomes, cis_contacts_chosen_chroms: 'the same over every chosen chromosome (region genome)', n_pixels: non-empty pixels, n_replicates: replicate maps summed into the map, weight: 'the weight column the values are read with (NONE: raw counts)', balance: 'how a merged or drawn map was balanced: the cooler balance settings and whether it converged'}}
+  draws: {file: draws.tsv, columns: {source/target/realized: contacts per chromosome of the equal-depth draw, depth_seed: the seed of the draw}}
 summary: null
 cost: {cores: 2, minutes_per_sample_100kb: 2}
 balanced_trans: ['region == genome and normalization != NONE']   # region genome fetches cis and trans pixels, balanced unless normalization NONE

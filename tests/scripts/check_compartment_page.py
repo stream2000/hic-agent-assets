@@ -619,4 +619,41 @@ main.jobs['group'].tables['by_sample_parts'] = write(root / 'p1_states.tsv', [
 chrx = next(r for r in cc.parts_records(state(main)) if r['label'] == 'chrX')
 assert ('ko0, ko1, ko2 cannot be judged (no interval: fewer than three chromosomes); ko3 follows the reference '
         '(held-out strength 0.4 [0.2, 0.6])') in chrx['value'], chrx
+# 14. the class transition table (compartment_quartile_classes against the reference's pooled map): the share in the
+#     same quartile class per condition, the reference maps first, then where each reference class went for the
+#     condition's maps (the mean of their shares); other conditions carry their share in their own row
+class Transitions:
+    def __init__(self, shares):
+        self.shares = shares
+
+    def values(self):
+        return [{'sample': x, 'same_class_share': v} for x, v in self.shares.items()]
+
+    def tables(self, table):
+        out = {}
+        for x, v in self.shares.items():
+            rows = [{'level': 'class', 'reference_class': a, 'class': b,
+                     'share_of_reference_class': (v if a == b else 1 - v) if (a, b) in (('StrongA', 'StrongA'),
+                                                                                       ('StrongA', 'WeakA'))
+                     else float(a == b)} for a in ('StrongA', 'WeakA') for b in ('StrongA', 'WeakA')]
+            out[x] = write(root / f'{x}_transitions.tsv', rows)
+        return out
+
+
+main = concordance('t1', 60, 20)
+main._rows += [{'sample': 'o0', 'condition': 'other', 'mean_r_to_reference': 0.7, 'kappa_to_reference': 0.5,
+                'mean_switched_to_reference': 0.2}]
+s = state(main, others=['other'])
+s['ok'] = s['ref_s'] + s['cond_s'] + [S('o0', 'other')]
+s['transitions'] = Transitions({'c0': 0.9, 'ko0': 0.5, 'ko1': 0.6, 'ko2': 0.7, 'o0': 0.8})
+R, _ = cc.switching_records(s, [], {})
+same = next(r for r in R if r['label'].startswith('same quartile class'))
+assert same['value'] == f'{REF} 90.0%; {COND} 60.0% (50.0% to 70.0%, 3)', same
+went = next(r for r in R if r['label'].startswith('where each'))
+assert went['value'] == 'Strong A -> Strong A 60.0%, Weak A 40.0%; Weak A -> Strong A 0.0%, Weak A 100.0%', went
+R, _ = cc.others_records(s)
+assert '; same quartile class as the ctrl pooled map 80.0%' in R[0]['value'], R
+#    without the step (a query that did not run it): no row
+s.pop('transitions')
+assert not any(r['label'].startswith('same quartile class') for r in cc.switching_records(s, [], {})[0])
 print('ok')

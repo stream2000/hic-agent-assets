@@ -1,0 +1,18 @@
+name: boundary_profile
+title: Insulation around the reference boundaries per condition, and boundary counts by map
+measure: reference_boundaries
+reads: [boundaries.tsv]
+# the tracks it reads from the same call or session: each map's insulation track (the profile) and its boundary count
+# at the shared cutoff (boundary_comparison runs all three)
+tracks:
+  insulation_track: {file: track.tsv, column: log2_insulation_score, label: log2 insulation}
+  boundary_count_change: {file: counts.tsv, column: n_boundaries_shared_cutoff, label: boundaries at the shared cutoff}
+look_for: >-
+  Left: the mean log2 insulation of each condition around the reference condition's boundaries (bin 0), its replicates'
+  range as a band. A dip that is shallower in one condition, with the flanks at the same level, is weaker insulation at
+  those boundaries; a curve lower or higher everywhere is the track's baseline, not the boundaries. Right: the boundaries
+  each map has at one strength cutoff (bars: the condition's mean, dots: its maps). A difference between conditions
+  larger than between their replicates is a change in how many boundaries pass that strength, not in where they are.
+parameters:
+  flank_bins: {default: 10, type: int, level: convention, source: 'bins either side of each boundary: ten bins at 25-50 kb cover the 250-500 kb of the insulation window, as insulation profiles around boundaries are drawn (cooltools pileup and coolpuppy window of the same order)'}
+  evaluable_only: {default: true, type: bool, level: convention, source: 'only the reference boundaries the track marks evaluable (insulation_track says: comparable bins), as boundary_insulation_change reads them'}

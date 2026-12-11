@@ -19,9 +19,9 @@ recipe: insulation.py
 image: custardpy-3.6.1
 inputs: {map: "the sample's map at `resolution` (balanced, or read with weight NONE)"}
 outputs:
-  track: {file: track.tsv, id_columns: [chrom, start, end], columns: {log2_insulation_score: cooltools log2 insulation score (lower = more insulating), n_valid_pixels: valid pixels in the diamond, boundary_strength: prominence of a local minimum, is_boundary: called by the threshold rule, evaluable: comparable bin (see says), window_bp: the window read, threshold_rule: 'the rule that set is_boundary and boundary_strength (Li, Otsu, a number, or crane_delta: strengths on the delta scale and only on called bins)'}}
+  track: {file: track.tsv, id_columns: [chrom, start, end], columns: {is_bad_bin: 'cooltools is_bad_bin: the bin has no balancing weight (masked)', log2_insulation_score: cooltools log2 insulation score (lower = more insulating), n_valid_pixels: valid pixels in the diamond, boundary_strength: prominence of a local minimum, is_boundary: called by the threshold rule, evaluable: comparable bin (see says), window_bp: the window read, threshold_rule: 'the rule that set is_boundary and boundary_strength (Li, Otsu, a number, or crane_delta: strengths on the delta scale and only on called bins)'}}
   boundaries: {file: boundaries.tsv, columns: {strength: boundary strength, evaluable: as in the track}}
-  summary: {file: summary.tsv, columns: {cutoff: the strength cutoff the rule set on this track, n_called: boundaries called, n_called_evaluable: of them evaluable}}
+  summary: {file: summary.tsv, columns: {window_bins: window_bp in bins, n_scored_bins: bins with a boundary_strength, n_evaluable_bins: evaluable bins (see track.tsv evaluable), cutoff: the strength cutoff the rule set on this track, n_called: boundaries called, n_called_evaluable: of them evaluable}}
   parts: {file: parts.tsv, id_columns: [part], columns: {part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, n_called: 'the part''s called bins', n_called_evaluable: the same}}
 summary: {table: summary, columns: [window_bp, cutoff, n_called, n_called_evaluable]}
 cost: {cores: 2, minutes_per_sample_100kb: 0.1, minutes_range_100kb: [0.067, 0.18]}

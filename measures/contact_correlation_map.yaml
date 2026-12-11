@@ -4,18 +4,19 @@ keywords: [compartments]
 question: 'What the compartment checkerboard of one region looks like: the Pearson correlation between rows of its observed over expected map, per condition.'
 not_for: 'The compartment track itself (compartment_eigenvector) or the region''s contacts (contact_map).'
 says: >-
-  The correlation map of one region, one map per condition (replicates merged and rebalanced): the observed/expected
+  The correlation map of one region, one map per condition (replicates merged and rebalanced; with units='samples', one map per
+  library): the observed/expected
   of the region's whole chromosome and the Pearson correlation between each two of its rows; +1 means two bins have
   the same contact profile (same compartment), -1 opposite profiles.
 read_first:
   - 'The correlation of sparse rows rises with depth: when the maps'' cis contacts differ (maps.tsv), draw them to equal depth (equal_depth true) before comparing patterns.'
-  - 'A merged map per condition hides the replicates'' spread; draw replicates as their own maps to see it.'
+  - 'A merged map per condition hides the replicates'' spread; draw replicates as their own maps (units=''samples'') to see it.'
 robust: 'equal-depth maps of each condition, read beside each replicate''s own map.'
 methods: [depth_dependent_readings]
 per: group
 recipe: correlation_map.py
 image: custardpy-3.6.1
-inputs: {maps: the maps of the conditions to draw (samples=...); group = condition}
+inputs: {maps: 'the maps of the conditions to draw (samples=...); group = condition, one map a condition, or one a library with units=''samples'''}
 outputs:
   pixels: {file: pixels.tsv, columns: {map: map label, condition: condition, chrom1/start1/end1/chrom2/start2/end2: the entry, value: Pearson r}}
   maps: {file: maps.tsv, columns: {correlated_rows: rows of the chromosome O/E with a finite value, expected_ignore_diags: diagonals the expected masks}}

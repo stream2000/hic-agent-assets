@@ -443,6 +443,15 @@
      0.0375
     ]
    ]
+  },
+  {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "same_class_share",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
   }
  ]
 }

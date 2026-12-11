@@ -1,0 +1,15 @@
+name: library_qc
+title: Library QC per sample (read pairs, duplicates, valid pairs, cis and trans, cis contacts by distance)
+measure: library_batches
+reads: [samples.tsv]
+look_for: >-
+  One bar group a sample, the samples of a condition together (their names coloured by condition). Read pairs: how
+  many were sequenced, mapped, left after duplicates and valid, as the pipeline QC beside each map reports them (empty
+  where none is registered). Rates: the mapped share, the duplicate share (library complexity: a sample far above its
+  replicates had fewer distinct molecules) and the valid share. Cis and trans: the cis share of the map's contacts (a
+  low cis share is random ligation or a damaged library; a dot marks the cis share of the deduplicated pairs). Cis by
+  distance: the share of cis contacts in each distance band; a sample with more short-range contacts than its
+  replicates has more ligation products below 20 kb. Samples of one condition that differ here more than the
+  conditions do hint at a batch; library_batches gives the groups.
+parameters:
+  max_samples: {default: 48, type: int, level: convention, source: 'one bar group a sample: the names stay readable up to four dozen samples at report width'}

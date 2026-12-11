@@ -27,7 +27,7 @@ readings:
   beside:
     - {column: loop_length_median_bp, answers: 'their median length'}
     - {column: n_called_in_one_condition, basis: [n_called_in_every_condition], answers: 'loops of the set called in one condition only (with the pooled calls, on one condition''s pooled map; loops.tsv samples names which), beside those called in every condition: a loop chosen on one condition''s maps reads stronger there by that choice alone, so a change read over the set can be read apart for the loops every condition called (object_change splits its changed loops the same way)'}
-methods: [selected_on_the_same_data]
+methods: [selected_on_the_same_data, depth_dependent_readings]
 per: group
 recipe: reference_loops.py
 image: custardpy-3.6.1

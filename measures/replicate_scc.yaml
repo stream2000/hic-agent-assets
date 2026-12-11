@@ -22,7 +22,7 @@ image: hicagent-assets
 inputs: {maps: 'the maps to compare (samples=...) on one bin table'}
 outputs:
   scc: {file: scc.tsv, columns: {branch: main (own depth) or depth (equal-depth draws), sample_a/sample_b: the pair, chrom: a chromosome or ALL, scc: SCC, chrom_length: length weight, not_evaluable: why no SCC, left_out: chromosomes left out of ALL}}
-  draws: {file: draws.tsv, columns: {source/target/realized: 'total contacts before, asked and after the draw'}}
+  draws: {file: draws.tsv, columns: {source/target/realized: 'total contacts before, asked and after the draw', depth_seed: the seed of the draw, balance: the cooler balance settings the drawn map was rebalanced with, converged: 'whether that balancing converged, per chromosome'}}
 summary: null
 cost: {cores: 2, minutes_per_sample_100kb: 2}
 parameters:

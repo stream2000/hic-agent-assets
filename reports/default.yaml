@@ -8,4 +8,4 @@ figures:
   # figures are shown in this order; those not listed follow in name order. The region and its tracks first (it is
   # about the region the question named), then the aggregates a reader checks a call against, how alike the samples
   # are, and the genome-wide curves
-  order: [region_tracks, loop_pileup, domain_pileup, compartment_saddle, insulation_profile, scc_heatmap, decay_curve]
+  order: [region_tracks, loop_pileup, domain_pileup, compartment_saddle, compartment_transitions, insulation_profile, scc_heatmap, differential_overview, library_qc, decay_curve]

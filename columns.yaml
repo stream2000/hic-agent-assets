@@ -1,0 +1,28 @@
+# Shared column meanings: one name, one meaning, written once.
+#
+# `hic describe <name> --detail` prints this text for a column of an output table that the measure's or query's own
+# `outputs:` entry leaves out (or lists with no text). A key may name several columns joined by '/', and `<x>` stands
+# for any column name (`<x>_block_low` is the interval of the column <x>). The measure's own text always wins: write it
+# there only where the meaning in that table differs from the one here.
+#
+# Agent-facing text: what the column holds, in the units it is written in. No definitions a Hi-C analyst already knows.
+# tests/definitions/check_column_meanings.py reads this file with the definitions: every column of a recipe's archived
+# outputs (tests/expected/) has a meaning in its table or here, except the gaps column_gaps.tsv lists.
+
+chrom/start/end: 'the bin, region or call the row is of: chromosome, start and end in bp (start included, end not, as cooler bins and BED)'
+chrom1/start1/end1/chrom2/start2/end2: 'the two anchors of the pixel, loop or pair the row is of (BEDPE: chromosome, start and end in bp of anchor 1, then of anchor 2)'
+sample: 'the registered sample (one map) the row is of'
+condition: 'the registered condition of the row''s sample, or the condition the row is of'
+sample_a/sample_b: 'the two samples (maps) of the pair the row compares'
+condition_a/condition_b: 'the conditions of sample_a and sample_b, or the two conditions the row compares'
+reference_condition: 'the condition the row is compared against (the call''s reference)'
+low_bp/high_bp: 'the distance band or range the row is of, in bp (the table''s own text says whether high_bp is included)'
+window_bp: 'the window width of the call that made the row, in bp'
+part: 'the chromosome part the row sums over: the autosomes, or one sex chromosome (X, Z; each phased copy apart)'
+chroms: 'the chromosomes the row reads, comma-separated'
+n_chroms: 'how many chromosomes the row reads'
+seed: 'the random seed of the row''s draws (for reproducibility only)'
+n_blocks: 'the blocks (chromosomes, unless the measure says otherwise) the row''s block intervals resample'
+<x>_block_low/<x>_block_high: '95 % percentile interval of <x>: the blocks of the genome (chromosomes, unless the measure says otherwise) drawn with replacement, the cluster bootstrap of Davison and Hinkley 1997 §3.8; empty where there is none'
+<x>_blocks: 'the blocks (chromosomes, unless the measure says otherwise) that hold items of <x>'
+<x>_why_empty: 'why <x> is empty in this row (empty when <x> has a value)'

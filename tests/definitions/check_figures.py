@@ -7,6 +7,7 @@ reference. Run on the host with hicrun on PYTHONPATH and matplotlib (the HiCAgen
 import csv
 import math
 import sys
+import tempfile
 from pathlib import Path
 
 import matplotlib
@@ -18,7 +19,8 @@ import numpy as np  # noqa: E402
 from hicrun import figures  # noqa: E402
 
 root = Path(__file__).resolve().parents[2]
-tmp = Path(sys.argv[1] if len(sys.argv) > 1 else '.')
+# the fixtures' tables go in the folder given, else a temporary one (never the folder it is run from)
+tmp = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(tempfile.mkdtemp(prefix='check-figures-'))
 bad = []
 catalog = figures.catalog(root)
 measures = {p.stem: yaml.safe_load(p.read_text()) for p in (root / 'measures').glob('*.yaml')}
@@ -121,6 +123,7 @@ def region_tracks():
                              value_b=b))
     j = job('region', params={'region': 'chr1:1000-1300', 'region2': None, 'ratio_limit': 1.0, 'equal_depth': True})
     write(j.out / 'ratios.tsv', rows)
+    pixels = list(rows)
     write(j.out / 'maps.tsv', [dict(map='merged_C', condition='Control', members='C1, C2'),
                                dict(map='merged_TNF', condition='TNF', members='T1')])
     e1 = []
@@ -143,7 +146,8 @@ def region_tracks():
     tracks = figures.track_jobs(catalog['region_tracks'], {'compartment_eigenvector': e1, 'insulation_track': ins}.get)
     tracks = {m: dict(spec, jobs=spec['jobs'] or []) for m, spec in tracks.items()}
     module = load('region_tracks')
-    fig, left = module.draw([j], figures.parameters(catalog['region_tracks']), plt, figures._read, tracks)
+    exact = {'ratio_layer': '1', 'ratio_smooth': 1, 'ratio_mask': 'none', 'loops': 'none'}     # the call's own ratio
+    fig, left = module.draw([j], figures.parameters(catalog['region_tracks'], exact), plt, figures._read, tracks)
     t = titles(fig)
     assert t == ['Control', 'TNF', 'log2 TNF / Control (median +1.000)'], t
     meshes = [a.collections[0] for a in fig.axes if title(a) in ('Control', 'TNF')]
@@ -164,6 +168,60 @@ def region_tracks():
     legend = [t.get_text() for a in fig.axes if a.get_legend() for t in a.get_legend().get_texts()]
     assert legend == ['Control', 'C1', 'C2', 'TNF', 'T1', ''], legend
     assert fig.axes[0].get_xlim() == (1000.0, 1300.0)
+    plt.close('all')
+    # the defaults draw the ratio readable: empty pixels blank, merged to at most ratio_bins bins, a 3x3 median; the
+    # registered loops of the maps' samples ring their pixel on the map of their condition and every loop on the ratio
+    loops = tmp / 'loops.bedpe'
+    loops.write_text('#chr1\tx1\tx2\tchr2\ty1\ty2\n1\t1000\t1100\t1\t1200\t1300\n')
+    params = figures.parameters(catalog['region_tracks'], {'ratio_bins': 2})
+    fig, _ = module.draw([j], params, plt, figures._read, tracks, features={'C1': {'hiccups_KR': str(loops)}})
+    ratio_title = next(x for x in titles(fig) if x.startswith('log2 TNF'))
+    assert '200 bp bins' in ratio_title and 'median of 3x3' in ratio_title and 'empty pixels blank' in ratio_title, ratio_title
+    ratio_axis = next(a for a in fig.axes if title(a).startswith('log2 TNF'))
+    assert ratio_axis.collections[0].get_array().size == 4                         # 3 bins merged in blocks of 2
+    # each 2x2 block's means (TNF twice Control: 3 / 1.5, 6 / 3, 6 / 3, 2 / 1), the pseudocount, the log2 ratio, then
+    # the median of each 3x3 square (here all four blocks)
+    expected = np.median(np.log2((np.array([3, 6, 6, 2]) + 1) / (np.array([1.5, 3, 3, 1]) + 1)))
+    assert any(abs(v - expected) < 1e-9 for v in np.ma.compressed(ratio_axis.collections[0].get_array())), expected
+    ringed = {title(a): [c for c in a.collections[1:] if c.get_offsets().size] for a in fig.axes if title(a)}
+    assert ringed['Control'] and not ringed['TNF'] and ringed[ratio_title]           # C1's loop: Control and the ratio
+    assert np.allclose(ringed['Control'][0].get_offsets()[0], [1150 + 50 * 0, 100])  # x = anchors' mean, y = half apart
+    assert 'registered loop calls' in fig._suptitle.get_text()
+    plt.close('all')
+    # contact_map with units='samples': one map a library, rows titled `<condition>: <library>`, both of a condition in
+    # its colour; a library's loops on its own row
+    lib = job('libraries', params={'region': 'chr1:1000-1300', 'values': 'observed'})
+    write(lib.out / 'pixels.tsv', [dict(map=m, condition=c, chrom1='chr1', start1=1000 + 100 * i, end1=1100 + 100 * i,
+                                        chrom2='chr1', start2=1000 + 100 * k, end2=1100 + 100 * k, value=1.0 + i)
+                                   for m, c in (('C1', 'Control'), ('C2', 'Control'), ('T1', 'TNF'))
+                                   for i in range(3) for k in range(i, 3)])
+    write(lib.out / 'maps.tsv', [dict(map=m, condition=c, members=m) for m, c in (('C1', 'Control'), ('C2', 'Control'),
+                                                                                    ('T1', 'TNF'))])
+    fig, _ = module.draw([lib], figures.parameters(catalog['region_tracks'], {'loops': 'auto'}), plt, figures._read, {},
+                         features={'C2': {'hiccups_KR': str(loops)}})
+    assert titles(fig) == ['Control: C1', 'Control: C2', 'TNF: T1'], titles(fig)
+    ringed = {title(a): [c for c in a.collections[1:] if c.get_offsets().size] for a in fig.axes if title(a)}
+    assert ringed['Control: C2'] and not ringed['Control: C1'] and not ringed['TNF: T1']
+    plt.close('all')
+    # several regions of one setup are one figure: a column each, the same conditions in the same rows
+    k = job('region-b', params={'region': 'chr2:1000-1300', 'region2': None, 'ratio_limit': 1.0, 'equal_depth': True})
+    k.reading = 'GENE'
+    write(k.out / 'ratios.tsv', [dict(r, chrom1='chr2', chrom2='chr2') for r in pixels])
+    write(k.out / 'maps.tsv', [dict(map='merged_C', condition='Control', members='C1'),
+                               dict(map='merged_TNF', condition='TNF', members='T1')])
+    fig, left = module.draw([j, k], figures.parameters(catalog['region_tracks']), plt, figures._read, tracks)
+    heads = [x for x in titles(fig) if '\n' in x and not x.startswith('log2')]     # the ratio titles wrap too
+    assert heads == ['chr1:1000-1300\nControl', 'GENE: chr2:1000-1300\nControl'], heads
+    assert [a.get_xlabel() for a in fig.axes if a.get_xlabel()] == ['chr1 (Mb)', 'chr2 (Mb)'] and left == 0
+    fig, left = module.draw([j, k], figures.parameters(catalog['region_tracks'], {'max_loci': 1}), plt, figures._read,
+                            tracks)
+    assert left == 1
+    # the grouping hicrun makes: two calls that differ only in region are one figure; another resolution is not
+    groups = figures._groups([figures.Job('group', '/a', {'region': 'chr1:1-2', 'resolution': 1}),
+                              figures.Job('group', '/b', {'region': 'chr2:1-2', 'resolution': 1}),
+                              figures.Job('group', '/c', {'region': 'chr3:1-2', 'resolution': 2})],
+                             catalog['region_tracks']['across'])
+    assert [len(g) for g in groups] == [2, 1]
 
 
 def scc_heatmap():
@@ -207,37 +265,198 @@ def domain_pileup():
         jobs.append(j)
     fig, _ = load('domain_pileup').draw(jobs, figures.parameters(catalog['domain_pileup']), plt, figures._read)
     t = titles(fig)
+    assert len(fig.axes) - 2 == 3            # one row: two conditions, one ratio (and two colour bars)
     assert t[0] == 'Control (1 map)\ndomain/flank O/E 2.00/0.80' and t[1] == 'TNF (1 map)\ndomain/flank O/E 4.00/0.80', t
     ratio, _ = panel(fig, 'log2 TNF / Control')
     assert ratio[4, 4] == 1.0 and ratio[0, 0] == 0.0
+    # five conditions do not fit one row: each ratio goes under its condition
+    many = []
+    for k, cond in enumerate(('Control', 'A', 'B', 'C', 'D')):
+        j = job(f'm{k}', cond, {'rescale_flank': 1.0})
+        write(j.out / 'pileup.tsv', [dict(row=r, col=c, value=1.0 + k) for r in range(9) for c in range(9)])
+        write(j.out / 'summary.tsv', [dict(domain_oe=1.0, flank_oe=0.8, n_domains=10, n_windows=9)])
+        many.append(j)
+    fig, left = load('domain_pileup').draw(many, figures.parameters(catalog['domain_pileup']), plt, figures._read)
+    assert left == 0 and len([x for x in titles(fig) if x.startswith('log2 ')]) == 4
+    below = next(a for a in fig.axes if title(a) == 'log2 A / Control').get_position().y0
+    above = next(a for a in fig.axes if title(a).startswith('A (1 map)')).get_position().y0
+    assert below < above
 
 
 def decay_curve():
+    # Control twice the contacts of TNF at every distance (P(s) 10^-k and half that), C2 1.5x C1
     jobs = []
-    for sample, cond in (('C1', 'Control'), ('C2', 'Control'), ('T1', 'TNF')):
+    for sample, cond, scale in (('C1', 'Control', 1.0), ('C2', 'Control', 1.5), ('T1', 'TNF', 0.5), ('T2', 'TNF', 0.75)):
         j = job(sample, cond)
-        write(j.out / 'curve.tsv', [dict(distance_bp=10 ** k, ps=10.0 ** -k) for k in range(3, 8)])
+        write(j.out / 'curve.tsv', [dict(distance_bp=10 ** k, ps=scale * 10.0 ** -k) for k in range(3, 8)])
         write(j.out / 'derivative.tsv', [dict(distance_bp=10 ** k, slope=-1.0) for k in range(3, 8)])
         write(j.out / 'summary.tsv', [dict(deriv_max_below_1mb_bp=1e5)])
         jobs.append(j)
-    fig, _ = load('decay_curve').draw(jobs, figures.parameters(catalog['decay_curve']), plt, figures._read)
+    module = load('decay_curve')
+    fig, _ = module.draw(jobs, figures.parameters(catalog['decay_curve']), plt, figures._read)
+    left, middle, right = fig.axes[:3]
+    lines = [l for l in left.get_lines() if not l.get_label().startswith('_')]
+    assert [l.get_label() for l in lines] == ['Control (2 maps)', 'TNF (2 maps)']          # one line a condition
+    assert np.allclose(lines[0].get_ydata()[0], np.sqrt(1.5) * 1e-3)                        # geometric mean
+    assert len(left.collections) == 2                                                       # the replicates' bands
+    ratio = [l for l in right.get_lines() if l.get_label() == 'TNF'][0].get_ydata()
+    assert np.allclose(ratio, -1.0) and 'over Control' in right.get_title(loc='left')       # TNF / Control mean
+    # registered pairs: each map over its own control
+    design = {'T1': {'paired_control': 'C1'}, 'T2': {'paired_control': 'C2'}}
+    fig, _ = module.draw(jobs, figures.parameters(catalog['decay_curve']), plt, figures._read, design=design)
+    right = fig.axes[2]
+    assert np.allclose([l for l in right.get_lines() if l.get_label() == 'TNF'][0].get_ydata(), -1.0)
+    assert right.get_title(loc='left') == 'each map over its paired control'
+    fig, _ = module.draw(jobs, figures.parameters(catalog['decay_curve'], {'lines': 'sample'}), plt, figures._read)
     lines = fig.axes[0].get_lines()
     assert lines[0].get_color() == lines[1].get_color() != lines[2].get_color()     # one colour a condition
     assert lines[0].get_linestyle() != lines[1].get_linestyle()
 
 
+def heads(fig):
+    """The headings of a figure's parts (subfigures), up to their colon."""
+    return [f._suptitle.get_text().split(':')[0] for f in fig.subfigs if f._suptitle]
+
+
 def compartment_saddle():
     jobs = []
-    for sample in ('C1', 'T1'):
-        j = job(sample)
-        write(j.out / 'saddle.tsv', [dict(bin='', a=0, b=1), dict(bin=0, a=2.0, b=0.5), dict(bin=1, a=0.5, b=2.0)])
-        write(j.out / 'strength.tsv', [dict(strength=4.0, strength_product=16.0)])
+    for sample, cond, corner in (('C1', 'WT', 2.0), ('C2', 'WT', 4.0), ('T1', 'KO', 1.0)):
+        j = job(sample, cond)
+        write(j.out / 'saddle.tsv', [dict(bin='', a=0, b=1), dict(bin=0, a=corner, b=0.5),
+                                     dict(bin=1, a=0.5, b='' if sample == 'T1' else 2.0)])   # an empty cell: blank
+        write(j.out / 'strength.tsv', [dict(strength=4.0, strength_product=corner * 8)])
         j.reading = 'own'          # the query step that made the job (hicrun.figures.jobs_of)
         jobs.append(j)
-    fig, _ = load('compartment_saddle').draw(jobs, figures.parameters(catalog['compartment_saddle']), plt,
-                                            figures._read)
-    # the panel names the map and its reading, and prints the number the page reads (strength_product)
-    assert titles(fig)[0] == 'C1 (own)\nAA×BB/AB² 16', titles(fig)
+    module = load('compartment_saddle')
+    fig, _ = module.draw(jobs, figures.parameters(catalog['compartment_saddle']), plt, figures._read)
+    # one saddle a condition, the mean of its maps, with each map's strength_product; the row is named by what its
+    # class set answers (the main reading); both axes run from B to A
+    assert titles(fig)[:2] == ['WT (2 maps)\nAA×BB/AB² 16, 32', 'KO\nAA×BB/AB² 8'], titles(fig)
+    first = next(a for a in fig.axes if title(a).startswith('WT'))
+    assert heads(fig) == ["Each map's own E1 classes (main reading)"]
+    assert [t.get_text() for t in first.get_xticklabels()] == ['B', 'A'] and first.get_xlabel() == 'E1 quantile bin'
+    wt, _ = panel(fig, 'WT')
+    assert wt[1, 0] == np.log2(3.0) and np.isnan(panel(fig, 'KO')[0][2, 1])        # table rows after the header
+    dots = next(a for a in fig.axes if a.get_ylabel() == 'AA×BB/AB² per map (own)')
+    assert [t.get_text() for t in dots.get_xticklabels()] == ['WT', 'KO'] and dots.get_lines()[0].get_ydata().tolist() == [16, 32]
+    # a query's class sets are rows, the main first; the reference of the query first in each row; a held-out set
+    # not named in the definition is left out and named under the figure
+    steps = []
+    for reading in ('baseline-without-1', 'pooled', 'own'):
+        for j in jobs:
+            k = job(f'{j.label}-{reading}', j.condition)
+            k.label, k.reading, k.query = j.label, reading, {'reference': 'KO', 'condition': 'WT'}
+            k.out.mkdir(parents=True, exist_ok=True)
+            (k.out / 'saddle.tsv').write_text((j.out / 'saddle.tsv').read_text())
+            # each class set its own strength (pooled one tenth of own): a row prints its own set's numbers
+            own = figures._read(j, 'strength.tsv')[0]['strength_product']
+            write(k.out / 'strength.tsv', [dict(strength=4.0, strength_product=float(own) / (10 if reading == 'pooled' else 1))])
+            steps.append(k)
+    fig, left = module.draw(steps, figures.parameters(catalog['compartment_saddle']), plt, figures._read)
+    assert heads(fig) == ["Each map's own E1 classes (main reading)", 'Classes of the map pooled over KO and WT (sensitivity reading)']
+    assert titles(fig)[:4] == ['KO\nAA×BB/AB² 8', 'WT (2 maps)\nAA×BB/AB² 16, 32', 'KO\nAA×BB/AB² 0.8',
+                               'WT (2 maps)\nAA×BB/AB² 1.6, 3.2'] and left == 3, titles(fig)
+    assert 'baseline-without-1' in fig._supxlabel.get_text()
+    # with by_chrom.tsv, each chromosome's strength of each map under the saddles, weakest first
+    for j, values in zip(jobs, ({'chr10': 5.0, 'chr2': 1.0, 'chrX': 2.0, 'chr1': 3.0},
+                                {'chr1': 4.0, 'chr2': 2.0}, {'chr1': 1.0, 'chr2': 0.5})):
+        write(j.out / 'by_chrom.tsv', [dict(chrom=c, strength_product=v) for c, v in values.items()])
+    fig, _ = module.draw(jobs, figures.parameters(catalog['compartment_saddle']), plt, figures._read)
+    strip = next(a for a in fig.axes if a.get_ylabel().startswith('AA×BB/AB² per chromosome'))
+    assert [t.get_text() for t in strip.get_xticklabels()] == ['chr1', 'chr2', 'chr10', 'chrX']      # genome order
+    assert strip.get_lines()[0].get_ydata().tolist() == [3.0, 1.0, 5.0, 2.0]
+    # panels map: each map's own saddle, in rows of per_row
+    wide = []
+    for k in range(8):
+        j = job(f'w{k}')
+        write(j.out / 'saddle.tsv', [dict(bin='', a=0, b=1), dict(bin=0, a=2.0, b=0.5), dict(bin=1, a=0.5, b=2.0)])
+        write(j.out / 'strength.tsv', [dict(strength=4.0, strength_product=16.0)])
+        wide.append(j)
+    fig, left = module.draw(wide, figures.parameters(catalog['compartment_saddle'], {'panels': 'map'}), plt,
+                            figures._read)
+    assert left == 0 and len({round(a.get_position().y0, 3) for a in fig.axes if a.images}) == 2
+
+
+def boundary_profile():
+    # boundaries at 1000 and 3000 (bin 100); WT dips to -1 at a boundary, KO to -0.5; counts 40, 42 (WT) and 30 (KO)
+    ref = job('ref')
+    write(ref.out / 'boundaries.tsv', [dict(chrom='chr1', start=s, end=s + 100, strength=1, evaluable=1)
+                                       for s in (1000, 3000)] + [dict(chrom='chr1', start=5000, end=5100, strength=1,
+                                                                      evaluable=0)])
+    tracks, counts = [], []
+    for sample, cond, depth, n in (('W1', 'WT', -1.0, 40), ('W2', 'WT', -1.0, 42), ('K1', 'KO', -0.5, 30)):
+        t = job(sample + '-track', cond)
+        t.label = sample
+        write(t.out / 'track.tsv', [dict(chrom='chr1', start=s, end=s + 100,
+                                         log2_insulation_score=depth if s in (1000, 3000) else 0.0)
+                                    for s in range(0, 6000, 100)])
+        tracks.append(t)
+        c = job(sample + '-count', cond)
+        c.label = sample
+        write(c.out / 'counts.tsv', [dict(n_boundaries_shared_cutoff=n)])
+        counts.append(c)
+    spec = figures.track_jobs(catalog['boundary_profile'], {'insulation_track': tracks,
+                                                            'boundary_count_change': counts}.get)
+    fig, _ = load('boundary_profile').draw([ref], figures.parameters(catalog['boundary_profile']), plt, figures._read,
+                                           spec)
+    left, right = fig.axes[:2]
+    lines = {l.get_label(): l.get_ydata() for l in left.get_lines() if not l.get_label().startswith('_')}
+    assert set(lines) == {'WT (2 maps)', 'KO (1 map)'} and lines['WT (2 maps)'][10] == -1.0
+    assert lines['KO (1 map)'][10] == -0.5 and lines['WT (2 maps)'][0] == 0.0
+    assert left.get_title(loc='left') == '2 reference boundaries'                 # the one not evaluable left out
+    assert [b.get_height() for b in right.patches] == [41.0, 30.0]
+    assert right.get_lines()[0].get_ydata().tolist() == [40, 42]
+
+
+def differential_overview():
+    # chr1 (3 Mb) and chr2 (2 Mb) at 1 Mb; KO over WT: chr1-chr1 pairs +1 (one called increased), chr2 pairs -2 (one
+    # called decreased), the trans pairs 0
+    rows = []
+    for c1, s1, c2, s2, fc, d in (('chr1', 0, 'chr1', 0, 1.0, 'increased'), ('chr1', 0, 'chr1', 1000000, 1.0, 'not_at_fdr'),
+                                  ('chr1', 1000000, 'chr1', 2000000, 1.0, 'not_at_fdr'),
+                                  ('chr2', 0, 'chr2', 1000000, -2.0, 'decreased'), ('chr1', 0, 'chr2', 0, 0.0, 'not_at_fdr')):
+        rows.append(dict(condition='KO', reference_condition='WT', chrom1=c1, start1=s1, end1=s1 + 1000000, chrom2=c2,
+                         start2=s2, end2=s2 + 1000000, contact='cis' if c1 == c2 else 'trans', logFC=fc, logCPM=2.0,
+                         FDR=0.01, direction=d))
+    j = job('diff')
+    write(j.out / 'bin_pairs.tsv', rows)
+    fig, left = load('differential_overview').draw([j], figures.parameters(catalog['differential_overview']), plt,
+                                                   figures._read)
+    ma, overview = fig.axes[:2]
+    labels = [t.get_text() for t in ma.get_legend().get_texts()]
+    assert labels == ['not at the FDR (3)', 'increased (1)', 'decreased (1)'], labels
+    m = np.ma.filled(overview.images[0].get_array().astype(float), np.nan)
+    assert m.shape == (5, 5) and m[0, 1] == 1.0 and m[1, 0] == 1.0 and m[3, 4] == -2.0 and m[0, 3] == 0.0
+    assert np.isnan(m[2, 4]) and left == 0                         # no tested pair there
+    assert [t.get_text() for t in overview.get_xticklabels()] == ['1', '2']
+    # a run of cis pairs near the diagonal is drawn by position and distance (the trans pair named, not drawn)
+    fig, _ = load('differential_overview').draw([j], figures.parameters(catalog['differential_overview'],
+                                                                        {'overview': 'distance', 'distance_bins': 2}),
+                                                plt, figures._read)
+    overview = fig.axes[1]
+    assert overview.images[0].get_array().shape == (2, 5) and '1 trans pairs not drawn' in overview.get_title(loc='left')
+
+
+def library_qc():
+    # two conditions, the pipeline QC beside A's maps only; the bars are the samples' rows
+    j = job('qc')
+    rows = []
+    for sample, cond, total, cis in (('A1', 'A', 4e6, 0.8), ('B1', 'B', 2e6, 0.6), ('A2', 'A', 3e6, 0.7)):
+        rows.append(dict(sample=sample, condition=cond, cis_fraction=cis, cis_share_lt_20kb=0.4, cis_share_ge_20kb=0.6,
+                         pairs_total=total if cond == 'A' else '', mapped_fraction=0.9 if cond == 'A' else '',
+                         dup_fraction=0.1 if cond == 'A' else '', valid_pairs=total * 0.5 if cond == 'A' else '',
+                         valid_fraction=0.6 if cond == 'A' else '', pairs_cis_fraction=0.85 if cond == 'A' else '',
+                         qc_why_empty='' if cond == 'A' else 'pipeline QC not available: none registered'))
+    write(j.out / 'samples.tsv', rows)
+    fig, left = load('library_qc').draw([j], figures.parameters(catalog['library_qc']), plt, figures._read)
+    axes = {title(a): a for a in fig.axes if title(a)}
+    assert set(axes) == {'Read pairs', 'Rates', 'Cis and trans', 'Cis by distance'}, axes
+    assert [t.get_text() for t in axes['Read pairs'].get_xticklabels()] == ['A1', 'A2', 'B1']     # by condition
+    sequenced = [b.get_height() for b in axes['Read pairs'].containers[0]]
+    assert sequenced[:2] == [4.0, 3.0] and np.isnan(sequenced[2])                     # millions; B1 has no QC
+    assert [round(b.get_height()) for b in axes['Cis and trans'].containers[0]] == [80, 70, 60]
+    colour = {t.get_text(): t.get_color() for t in axes['Rates'].get_xticklabels()}
+    assert colour['A1'] == colour['A2'] != colour['B1'] and left == 0
 
 
 def insulation_profile():
@@ -249,12 +468,44 @@ def insulation_profile():
         ['Control', 'TNF']
 
 
+def compartment_transitions():
+    # two Control maps and one KO map read against the Control pooled classes: Control keeps every Strong A bin in
+    # Strong A (C1) or 3/4 of them (C2); KO keeps half and moves half to Weak A; the reference condition (the query's)
+    # is drawn first
+    jobs = []
+    for sample, cond, kept in (('K1', 'KO', 0.5), ('C1', 'Control', 1.0), ('C2', 'Control', 0.75)):
+        j = job(sample, cond)
+        j.query = {'reference': 'Control'}
+        rows = []
+        for r in ('StrongA', 'WeakA', 'WeakB', 'StrongB'):
+            for c in ('StrongA', 'WeakA', 'WeakB', 'StrongB'):
+                v = (kept if c == r else 1 - kept if (r, c) == ('StrongA', 'WeakA') else 0.0) if r == 'StrongA' else \
+                    float(c == r)
+                rows.append(dict(level='class', reference_class=r, **{'class': c}, bins=int(100 * v),
+                                 share_of_reference_class=v, share=v / 4))
+        rows.append(dict(level='AB', reference_class='A', **{'class': 'A'}, bins=200, share_of_reference_class=1.0, share=0.5))
+        write(j.out / 'transitions.tsv', rows)
+        write(j.out / 'summary.tsv', [dict(n_compared=400, same_class_share=(3 + kept) / 4, ab_changed_share=0.0)])
+        jobs.append(j)
+    module = load('compartment_transitions')
+    fig, left = module.draw(jobs, figures.parameters(catalog['compartment_transitions']), plt, figures._read)
+    assert left == 0 and titles(fig) == ['Strong A of the reference', 'Weak A of the reference',
+                                         'Weak B of the reference', 'Strong B of the reference'], titles(fig)
+    first = fig.axes[0]
+    names = [t.get_text() for t in first.get_yticklabels()]
+    assert names == ['Control: C1  (same class 100%)', 'Control: C2  (same class 94%)', 'KO: K1  (same class 88%)'], names
+    # the Strong A panel: the first segment (Strong A) of each bar is the share kept, the second (Weak A) the rest
+    widths = [p.get_width() for p in first.patches]
+    assert widths[:3] == [1.0, 0.75, 0.5] and widths[3:6] == [0.0, 0.25, 0.5], widths
+
+
 def load(name):
     return figures.load(catalog[name])                 # as hicrun renders it: its helpers on the path
 
 
 FIXTURES = {f.__name__: f for f in (loop_pileup, region_tracks, scc_heatmap, domain_pileup, decay_curve,
-                                    compartment_saddle, insulation_profile)}
+                                    compartment_saddle, insulation_profile, library_qc, boundary_profile,
+                                    differential_overview, compartment_transitions)}
 for name in catalog:
     if name not in FIXTURES:
         bad.append(f'figure {name}: no fixture in {Path(__file__).name} (every figure is drawn here once)')

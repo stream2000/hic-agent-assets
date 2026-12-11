@@ -1,7 +1,7 @@
 """Figure domain_pileup: the rescaled domain pileup of each condition (the mean of its maps) on one shared log2 O/E scale,
 the log2 ratio of each condition to the reference, and domain_oe / flank_oe of each map written on its panel."""
 
-from _figure import number
+from _figure import condition_axes, number
 import warnings
 
 
@@ -40,9 +40,8 @@ def draw(jobs, params, plt, read):
     size = next(iter(mean.values())).shape[0]
     flank = float((jobs[0].params or {}).get('rescale_flank') or 1.0)
     edges = [size * flank / (1 + 2 * flank) - 0.5, size * (1 + flank) / (1 + 2 * flank) - 0.5]
-    panels = len(shown) + len(ratios)
-    fig, axes = plt.subplots(1, panels, figsize=(2.7 * panels + 1.0, 3.2), squeeze=False, layout='constrained')
-    axes = list(axes[0])
+    fig, first, second = condition_axes(plt, len(shown), len(ratios))
+    axes = first + second
 
     def frame(axis, title):
         axis.set_title(title, fontsize=7)
