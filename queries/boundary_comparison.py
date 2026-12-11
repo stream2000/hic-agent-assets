@@ -9,10 +9,12 @@ import math
 import re
 import sys
 import time
+from functools import partial
 from pathlib import Path
 from hicrun import page as hicpage
 from hicrun import MeasureError
 from hicrun.result import compared_row as _prim      # p, a test and a direction only from a primary row
+from hicrun.schedule import parallel
 
 # the asset set's chromosome rule (recipes/_chroms.py, plain Python): parts and names as the recipes take them
 _spec = importlib.util.spec_from_file_location('hicrun_asset_chroms', Path(__file__).resolve().parents[1] / 'recipes' / '_chroms.py')
@@ -154,6 +156,10 @@ def run(hic, ds, params, folder):
         seconds[key] = time.time() - t
         return out
 
+    def measure(name, *, step=None, **given):
+        step = step or name
+        return _check(hic, step, timed(step, partial(hic.measure, name, ds, **given)))
+
     say = lambda text: print(f'boundary_comparison: {text}', file=sys.stderr, flush=True)
     say(_plan(params, samples, res, others, ref, cond))
     tracks = _check(hic, 'insulation_track', timed('insulation_track', lambda: hic.measure(
@@ -168,66 +174,66 @@ def run(hic, ds, params, folder):
     chroms = sorted(set.intersection(*[{r['chrom'] for r in _read(path)} for path in tracks.tables().values()]),
                     key=_chrom_key)
     ref_s = [s for s in samples if s.condition == ref]
-    # TADCompare first, then the insulation readings, then DI-HMM and the consensus: a long call has the change
-    # classes and the fixed-position and genome-wide readings on a partial query report before the slowest part runs
-    tad = {}
-    if params['tadcompare'] != 'none':
-        for c in [cond] + list(others):
-            side = ref_s + [s for s in samples if s.condition == c]
-            say(f'TADCompare {c} vs {ref} ({len(side)} maps pooled by side)...')
-            tad[('pooled', c, c, '')] = _check(hic, f'tadcompare_boundary_classes ({c})', timed(f'tadcompare {c}', lambda: hic.measure(
-                'tadcompare_boundary_classes', ds, samples=side, resolution=res, reference_condition=ref,
-                chroms=chroms, depth_draws=draws, label=_safe(f'{c}-vs-{ref}'))))
-            full_t, eq_t = _tad_counts(tad[('pooled', c, c, '')])
-            say(f'TADCompare {c} vs {ref} done ({seconds[f"tadcompare {c}"] / 60:.1f} min): '
-                + _tad_text(eq_t if eq_t is not None else full_t) + (' (equal depth)' if eq_t is not None else ''))
-    results.update({f'tadcompare {k[1]}': v for k, v in tad.items()})
-    say('insulation readings at the reference set and genome-wide...')
-    results['reference_set'] = _check(hic, 'reference_boundaries', timed('reference_boundaries', lambda: hic.measure(
-        'reference_boundaries', ds, samples=ref_s, resolution=res, window=window, chroms=params['chroms'],
-        label='reference')))
-    # the readings at fixed positions are read at full depth (no depth_draws): the positions are fixed, so the calls'
-    # growth with depth does not enter them; the count, consensus, callers and the whole-track spread are drawn
-    results['depth'] = _check(hic, 'boundary_insulation_change', timed('boundary_insulation_change', lambda: hic.measure(
-        'boundary_insulation_change', ds, samples=samples + base_s, tracks=tracks, boundaries=results['reference_set'],
-        reference_condition=ref, split_at=params['split_at'], **({'baseline_condition': base} if base else {}),
-        **common)))
-    results['per_boundary'] = _check(hic, 'boundary_per_boundary_change', timed('boundary_per_boundary_change', lambda: hic.measure(
-        'boundary_per_boundary_change', ds, samples=samples, tracks=tracks, boundaries=results['reference_set'],
-        reference_condition=ref, **common)))
-    results['variance'] = _check(hic, 'insulation_variance', timed('insulation_variance', lambda: hic.measure(
-        'insulation_variance', ds, samples=samples, track=tracks, depth_draws=draws)))
-    cutoff = _shared_cutoff(tracks, ref_s)
-    results['count'] = _check(hic, 'boundary_count_change', timed('boundary_count_change', lambda: hic.measure(
-        'boundary_count_change', ds, samples=samples, track=tracks, depth_draws=draws, shared_cutoff=cutoff,
-        **common)))
-    rows, metrics, comparisons = _values(hic, ds, params, folder, results, samples, ref, cond, others, None)
-    results['comparisons'] = comparisons
     left = (['DI-HMM calls'] if params['callers'] == 'insulation+dihmm' else []) + ['consensus counts (sharing)'] + (
         ['TADCompare per map pair'] if params['tadcompare'] == 'pooled+units' else [])
-    _write_cost(folder, seconds)
-    _report(ds, params, folder, results, rows, metrics, comparisons, ref, cond, others, samples, res, shared, window,
-            chroms, tad, seconds, dropped, partial=left)
-    say(f'partial query report (every part but sharing) written: {folder}/REPORT.md; still to run: {", ".join(left)}')
 
-    calls = None
-    if params['callers'] == 'insulation+dihmm':
-        say(f'DI-HMM on {len(samples)} maps' + (' and their equal-depth draws' if draws else '') + '...')
-        calls = _check(hic, 'dihmm_domains', timed('dihmm_domains', lambda: hic.measure(
-            'dihmm_domains', ds, samples=samples, resolution=res, chroms=chroms, depth_draws=draws)))
+    def tadcompare(side, contrast, **given):
+        return measure('tadcompare_boundary_classes', step=f'tadcompare {contrast}', samples=side,
+                       resolution=res, chroms=chroms, depth_draws=draws, **given)
+
+    def at_reference():
+        reference = measure('reference_boundaries', samples=ref_s, resolution=res, window=window,
+                            chroms=params['chroms'], label='reference')
+        # The fixed positions are read at full depth.
+        fixed = dict(tracks=tracks, boundaries=reference, reference_condition=ref, **common)
+        steps = {
+            'depth': partial(measure, 'boundary_insulation_change', samples=samples + base_s, split_at=params['split_at'],
+                             **fixed, **({'baseline_condition': base} if base else {})),
+            'per_boundary': partial(measure, 'boundary_per_boundary_change', samples=samples, **fixed),
+        }
+        return {'reference_set': reference, **dict(zip(steps, parallel(*steps.values())))}
+
+    def insulation():
+        conds = [cond, *others] if params['tadcompare'] != 'none' else []
+        pooled = [partial(tadcompare, ref_s + [s for s in samples if s.condition == c], c,
+                          reference_condition=ref, label=_safe(f'{c}-vs-{ref}')) for c in conds]
+        genome_wide = {
+            'variance': partial(measure, 'insulation_variance', samples=samples, track=tracks, depth_draws=draws),
+            'count': partial(measure, 'boundary_count_change', samples=samples, track=tracks, depth_draws=draws,
+                             shared_cutoff=_shared_cutoff(tracks, ref_s), **common),
+        }
+        completed = parallel(*pooled, at_reference, *genome_wide.values())
+        classes, fixed, global_results = completed[:len(pooled)], completed[len(pooled)], completed[len(pooled) + 1:]
+        tad = {('pooled', c, c, ''): value for c, value in zip(conds, classes)}
+        results.update({f'tadcompare {k[1]}': v for k, v in tad.items()})
+        results.update(fixed)
+        results.update(zip(genome_wide, global_results))
+        rows, metrics, comparisons = _values(hic, ds, params, folder, results, samples, ref, cond, others, None)
+        results['comparisons'] = comparisons
+        _write_cost(folder, seconds.copy())
+        _report(ds, params, folder, results, rows, metrics, comparisons, ref, cond, others, samples, res, shared,
+                window, chroms, tad, seconds.copy(), dropped, partial=left)
+        say(f'partial query report (every part but sharing) written: {folder}/REPORT.md')
+        return tad, comparisons
+
+    def dihmm():
+        if params['callers'] == 'insulation+dihmm':
+            return measure('dihmm_domains', samples=samples, resolution=res, chroms=chroms, depth_draws=draws)
+
+    (tad, comparisons), calls = parallel(insulation, dihmm)
+    if calls is not None:
         results['dihmm'] = calls
     cons_given = {'calls': calls} if calls is not None else {}
-    say('consensus of shared and specific boundaries...')
-    results['consensus'] = _check(hic, 'boundary_consensus_retention', timed('boundary_consensus_retention', lambda: hic.measure(
-        'boundary_consensus_retention', ds, samples=samples, tracks=tracks, reference_condition=ref,
-        depth_draws=draws, split_at=params['split_at'], **common, **cons_given)))
-    if params['tadcompare'] == 'pooled+units':
-        for kind, a, b in _unit_pairs(samples, ref, cond):
-            tad[(kind, f'{b.name} vs {a.name}', a.condition, b.unit)] = _check(hic, f'tadcompare_boundary_classes ({b.name})', timed(
-                f'tadcompare {b.name} vs {a.name}', lambda: hic.measure(
-                    'tadcompare_boundary_classes', ds, samples=[a, b], resolution=res, chroms=chroms,
-                    depth_draws=draws, label=_safe(f'{b.name}-vs-{a.name}'))))
-        results.update({f'tadcompare {k[1]}': v for k, v in tad.items()})
+    pairs = list(_unit_pairs(samples, ref, cond)) if params['tadcompare'] == 'pooled+units' else []
+    consensus = partial(measure, 'boundary_consensus_retention', samples=samples, tracks=tracks,
+                        reference_condition=ref, depth_draws=draws, split_at=params['split_at'], **common, **cons_given)
+    results['consensus'], *classes = parallel(
+        consensus,
+        *(partial(tadcompare, [a, b], f'{b.name} vs {a.name}', label=_safe(f'{b.name}-vs-{a.name}'))
+          for _, a, b in pairs))
+    for (kind, a, b), value in zip(pairs, classes):
+        key = f'{b.name} vs {a.name}'
+        tad[(kind, key, a.condition, b.unit)] = results[f'tadcompare {key}'] = value
     rows, metrics, comparisons = _values(hic, ds, params, folder, results, samples, ref, cond, others, calls,
                                          comparisons)
     seconds['total'] = time.time() - t0
@@ -280,8 +286,9 @@ def _plan(params, samples, res, others, ref, cond):
     parts.append(COST['consensus'])
     if params['equal_depth'] == 'auto':
         parts.append(COST['draws'])
-    return (f'{len(samples)} maps at {res} bp. Order: insulation tracks, TADCompare change classes, insulation readings '
-            '(a partial query report with every part but sharing is written here), then DI-HMM and the consensus counts. Measured cost per '
+    return (f'{len(samples)} maps at {res} bp. After insulation tracks, the independent insulation, pooled TADCompare '
+            'and DI-HMM steps can run together. A partial report gives the insulation and pooled TADCompare readings '
+            'while the remaining steps run. Measured cost per '
             f'branch ({COST_BASIS}): ' + '; '.join(parts) + '. Not run in this call: ' + (_skipped(params) or 'nothing') + '.')
 
 

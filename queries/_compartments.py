@@ -22,7 +22,10 @@ import csv
 import importlib.util
 import math
 import statistics
+from functools import partial
 from pathlib import Path
+
+from hicrun.schedule import parallel
 
 from hicrun import page as hicpage
 from hicrun.result import compared_row as _prim   # p only from a primary row
@@ -221,13 +224,26 @@ def setup(hic, ds, params, query):
     if e1.params.get('balance_scope') == 'cis-only':
         common['balance_scope'] = 'cis-only'          # one balancing for every step
     ref_s, cond_s = [s for s in ok if s.condition == ref], [s for s in ok if s.condition == cond]
-    baseline_reference = _check(hic, 'compartment_baseline', hic.measure(
-        'compartment_baseline', ds, samples=ref_s, label='reference', **common, **orient), query)
     split_s = _split_samples(params.get('split_half', 'auto'), ok, ref, cond, others, query in OWN_STRENGTH)
-    split = _check(hic, 'compartment_split_half', hic.measure(
-        'compartment_split_half', ds, samples=split_s, resolution=common['resolution'], chroms=common['chroms'],
-        **orient), query) if split_s else None
-    coarse = coarse_split(hic, ds, common, ref_s + cond_s, split, orient)
+
+    def halves():
+        fine = _check(hic, 'compartment_split_half', hic.measure(
+            'compartment_split_half', ds, samples=split_s, resolution=common['resolution'], chroms=common['chroms'],
+            **orient), query) if split_s else None
+        return fine, coarse_split(hic, ds, common, ref_s + cond_s, fine, orient)
+
+    measure = partial(hic.measure, ds=ds)
+    steps = [
+        partial(measure, 'compartment_baseline', samples=ref_s, label='reference', **common, **orient),
+        halves,
+    ]
+    if query in OWN_STRENGTH:
+        steps.extend([
+            partial(measure, 'compartment_baseline', samples=cond_s, label='condition', **common, **orient),
+            partial(measure, 'compartment_baseline', samples=ref_s + cond_s, label='pooled', **common, **orient),
+        ])
+    baseline_reference, (split, coarse), *baselines = parallel(*steps)
+    _check(hic, 'compartment_baseline', baseline_reference, query)
     scope = {k: params[k] for k in ('regions', 'min_delta') if params.get(k) not in (None, '')}
     concordance = _check(hic, 'e1_concordance', hic.measure(
         'e1_concordance', ds, samples=ok, tracks=e1, reference=baseline_reference, reference_condition=ref,
@@ -235,7 +251,8 @@ def setup(hic, ds, params, query):
         query)
     names = {s.name for s in cond_s}
     return dict(ref=ref, cond=cond, others=others, common=common, orient=orient, ok=ok, ref_s=ref_s, cond_s=cond_s, e1=e1,
-                base_ref=baseline_reference, split=split, split_coarse=coarse, conc=concordance,
+                base_ref=baseline_reference, **dict(zip(('base_cond', 'base_all'), baselines)),
+                split=split, split_coarse=coarse, conc=concordance,
                 collapsed=[x for x in _items(concordance, COLLAPSED) if x in names],
                 at_chance=[x for x in _items(concordance, AT_CHANCE) if x in names])
 
@@ -375,12 +392,11 @@ def reference_held_out(hic, ds, s, query):
     s['held_out'], s['held_out_short'] = {}, {}
     if len(units) < 2:
         return {}
-    out, logs = {}, {}
-    for i, (unit, maps) in enumerate(sorted(units.items()), 1):
+    def read_fold(i, unit, maps):
         base = _check(hic, 'compartment_baseline', hic.measure(
             'compartment_baseline', ds, samples=[x for x in s['ref_s'] if str(x.unit) != unit],
             label=f'reference-without-{i}', **s['common'], **s['orient']), query)
-        out[f'baseline_reference_without_{i}'] = base
+        out = {f'baseline_reference_without_{i}': base}
         others = [x for x in s['ok'] if x.name in fold and fold[x.name] in (None, unit)]
         # the unit's maps apart from the others': a call of one reference unit beside other conditions would raise the
         # registered design's one-unit gate for a reference that has several
@@ -388,9 +404,16 @@ def reference_held_out(hic, ds, s, query):
                                 (f'strength_baseline_without_{i}_others', others, '-others')):
             if not group:
                 continue
-            read = out[key] = _check(hic, 'compartment_strength', hic.measure(
+            out[key] = _check(hic, 'compartment_strength', hic.measure(
                 'compartment_strength', ds, samples=group, track=base, label=f'baseline-without-{i}{tag}',
                 **s['common']), query)
+        return out
+
+    folds = parallel(*(partial(read_fold, i, unit, maps) for i, (unit, maps) in enumerate(sorted(units.items()), 1)))
+    out, logs = {}, {}
+    for results in folds:
+        out.update(results)
+        for read in list(results.values())[1:]:
             for r in read.values():
                 v = _f(r.get('strength_product'))
                 if v is not None and v > 0:
@@ -1160,33 +1183,31 @@ def segregation_steps(hic, ds, s, params, query):
     saddle strength on each class set (own E1, pooled, reference), the class contacts; the own-class
     strength redone at equal depth on request."""
     common, ref, cond = s['common'], s['ref'], s['cond']
-    s['base_cond'] = hic.measure('compartment_baseline', ds, samples=s['cond_s'], label='condition', **common,
-                                 **s['orient'])
-    # one map pooled over both compared conditions, each drawn to equal cis contacts (compartment_baseline): the
-    # library's sensitivity reading of which condition chose the corners
-    s['base_all'] = hic.measure('compartment_baseline', ds, samples=s['ref_s'] + s['cond_s'], label='pooled', **common,
-                                **s['orient'])
     s['ratio'] = depth_ratio(s['e1'], s['ref_s'], s['cond_s'])
     s['draws'] = int(params.get('depth_draws') == 1)
-    ok = s['ok']
+    measure = partial(hic.measure, ds=ds, samples=s['ok'], **common)
+    compared = s['ref_s'] + s['cond_s']
     out = {'baseline_condition': s['base_cond'], 'baseline_pooled': s['base_all']}
-    out['ab_ratio'] = hic.measure('ab_contact_ratio', ds, samples=ok, classes=s['base_ref'], **common)
-    out['ab_ratio_pooled'] = hic.measure('ab_contact_ratio', ds, samples=ok, classes=s['base_all'], label='pooled',
-                                         **common)
-    out['strength_own'] = s['strength_own'] = hic.measure(
-        'compartment_strength', ds, samples=ok, track=s['e1'], label='own', **common)
+    steps = {
+        'ab_ratio': partial(measure, 'ab_contact_ratio', classes=s['base_ref']),
+        'ab_ratio_pooled': partial(measure, 'ab_contact_ratio', classes=s['base_all'], label='pooled'),
+        'strength_own': partial(measure, 'compartment_strength', track=s['e1'], label='own'),
+    }
     if s['draws']:
-        out['strength_own_equal_depth'] = hic.measure(
-            'compartment_strength', ds, samples=s['ref_s'] + s['cond_s'], track=s['e1'],
-            label='own-compared', depth_draws=1, **common)
-    out['strength_pooled'] = hic.measure('compartment_strength', ds, samples=ok, track=s['base_all'], label='pooled',
-                                         **common)
-    out['strength_baseline'] = hic.measure('compartment_strength', ds, samples=ok, track=s['base_ref'],
-                                           label='baseline', **common)
-    out.update(reference_held_out(hic, ds, s, query))
-    out['contact_change'] = s['contact_change'] = hic.measure(
-        'class_contact_change', ds, samples=s['ref_s'] + s['cond_s'], classes={ref: s['base_ref'], cond: s['base_cond']},
-        plot_chrom=params.get('contact_chrom', 'first'), reference=ref, condition=cond, **common)
+        steps['strength_own_equal_depth'] = partial(
+            measure, 'compartment_strength', samples=compared, track=s['e1'], label='own-compared', depth_draws=1)
+    steps.update(
+        strength_pooled=partial(measure, 'compartment_strength', track=s['base_all'], label='pooled'),
+        strength_baseline=partial(measure, 'compartment_strength', track=s['base_ref'], label='baseline'),
+    )
+    contact = partial(measure, 'class_contact_change', samples=compared,
+                      classes={ref: s['base_ref'], cond: s['base_cond']},
+                      plot_chrom=params.get('contact_chrom', 'first'), reference=ref, condition=cond)
+    *strengths, held, contact_change = parallel(*steps.values(), partial(reference_held_out, hic, ds, s, query), contact)
+    out.update(zip(steps, strengths))
+    out.update(held)
+    out['contact_change'] = s['contact_change'] = contact_change
+    s['strength_own'] = out['strength_own']
     for step, res in out.items():
         _check(hic, step, res, query)
     return out

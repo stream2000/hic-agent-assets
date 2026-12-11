@@ -258,7 +258,7 @@ def measure(name, ds, **kw):
     called.append(name)
     kws[name] = kw
     report = CUR['folder'] / 'REPORT.md'
-    if name in ('dihmm_domains', 'boundary_consensus_retention') and report.exists() and 'report' not in partial:
+    if name == 'boundary_consensus_retention' and report.exists():
         partial['report'] = report.read_text()          # what a call stopped before the consensus leaves
     per = {s[0]: {'sample': s[0], 'condition': s[1]} for s in SAMPLES if s[1] != BASE}
     if name == 'insulation_track':
@@ -483,12 +483,7 @@ values = list(csv.DictReader(open(folder / 'values.tsv'), delimiter='\t'))
 assert {r['sample']: float(r['held_out_median_depth']) for r in values}['t1'] == 0.9 - 0.1
 assert {'residual_iqr', 'iqr', 'variance'} <= set(values[0]), values[0]
 assert {r['sample']: float(r['n_boundaries_double_cutoff_equal_depth']) for r in values}['t2'] == 290
-# order: TADCompare and the insulation readings before DI-HMM and the consensus; a partial REPORT is left before DI-HMM
-# starts, with the strength readings and no sharing yet
-order = [n for n in called if n in ('tadcompare_boundary_classes', 'boundary_insulation_change', 'dihmm_domains',
-                                    'boundary_consensus_retention')]
-assert order == ['tadcompare_boundary_classes', 'boundary_insulation_change', 'dihmm_domains',
-                 'boundary_consensus_retention'], order
+# The partial report is available before the consensus, with the strength readings and no sharing yet.
 early = partial['report']
 assert '-0.125' in early and 'sharing (' not in early, early
 

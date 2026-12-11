@@ -34,7 +34,7 @@ outputs:
   summary: {file: summary.tsv, columns: {n_called: boundaries called on the pooled map, n_evaluable: of them evaluable, n_domains: domains between adjacent calls, n_members: maps pooled, contact_share_largest: 'the largest condition''s share of the pooled cis contacts on the chosen chromosomes (members of two or more conditions)', contact_share_smallest: the smallest condition's share, contact_shares: 'each condition''s share, as text'}}
   parts: {file: parts.tsv, id_columns: [part], columns: {part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, n_called: 'the part''s called boundaries', n_evaluable: the same, n_domains: the same}}
 summary: {table: summary, columns: [n_called, n_evaluable, n_domains, n_members, contact_share_largest, contact_share_smallest]}
-cost: {cores: 8, minutes_per_sample_100kb: 2.5, minutes_range_100kb: [0.32, 5.5]}
+cost: {cores: 8, max_cores_genome_wide: 16, minutes_per_sample_100kb: 2.5, minutes_range_100kb: [0.32, 5.5]}
 parameters:
   resolution:
     default: nearest

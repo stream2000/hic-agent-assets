@@ -31,7 +31,7 @@ outputs:
   track: {file: track.tsv, columns: {chrom: chromosome, start: start bp, end: end bp, upstream: 'raw contacts from the bin over the realized upstream flank', downstream: 'the same downstream', di: 'signed directionality index (positive = downstream bias; empty with no contact on either side)'}}
   parts: {file: parts.tsv, id_columns: [part], columns: {part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, n_domains: 'the part''s domains', n_boundaries: the same, n_gap_boundaries: the same}}
 summary: {table: summary, columns: [n_domains, n_boundaries, n_gap_boundaries]}
-cost: {cores: 4, minutes_per_sample_100kb: 2.6, minutes_range_100kb: [1.8, 3.1]}
+cost: {cores: 4, max_cores: 16, minutes_per_sample_100kb: 2.6, minutes_range_100kb: [1.8, 3.1]}
 parameters:
   resolution: {default: nearest, nearest: {target: 40000}, type: int, level: question, source: 'Dixon 2012 Supplementary Information pp. 6–8 (40 kb bins): the shared layer nearest 40 kb'}
   chroms:

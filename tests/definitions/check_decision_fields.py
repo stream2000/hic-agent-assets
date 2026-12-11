@@ -33,6 +33,7 @@ forwarding = {q['name']: (set(q.get('parameters') or {}), (root / 'queries' / q[
 # the result names a query binds to measures, as written in its code: results['<name>'] = hic.measure('<measure>' ...
 # (any dict: out['<name>'] = ...), or <name> = hic.measure(...), optionally inside _check(hic, '<step>', ...)
 STEP = re.compile(r"""(?:\w+\[['"](\w+)['"]\]|(\w+))\s*=\s*(?:_check\(hic,\s*f?['"][^'"]*['"],\s*)?(?:timed\(['"][^'"]*['"],\s*lambda:\s*)?hic\.measure\(\s*['"](\w+)['"]""")
+PARALLEL_STEP = re.compile(r"""(?:['"](\w+)['"]\s*:|(\w+)\s*=)\s*partial\(measure,\s*['"](\w+)['"]""")
 
 
 def columns(record, table):
@@ -228,7 +229,7 @@ for name, q in sorted(queries.items()):
     # (_compartments.py): its steps count as the query's
     shared = ''.join((root / 'queries' / f).read_text() for f in dict.fromkeys(re.findall(r"['\"](_\w+\.py)['\"]", code))
                      if (root / 'queries' / f).is_file())
-    steps = {a or b: meas for a, b, meas in STEP.findall(code + shared)}
+    steps = {a or b: meas for pattern in (STEP, PARALLEL_STEP) for a, b, meas in pattern.findall(code + shared)}
     per_sample = set()
     for m in set(steps.values()):
         per_sample |= set((measures.get(m, {}).get('summary') or {}).get('columns') or [])
