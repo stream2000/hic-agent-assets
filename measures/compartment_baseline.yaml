@@ -31,6 +31,7 @@ outputs:
   parts: {file: parts.tsv, columns: {part: 'selected autosomes or one sex chromosome (phased copies separate)', E1_min/E1_max: range of finite axis values, bins_with_E1: finite bins}}
 summary: {table: summary, columns: [bins_with_E1, A_fraction, regions_weak, median_gc_rho, regions_opposite_on_check_track, members, pooled_contacts]}
 cost: {cores: 4, max_cores: 8, minutes_per_sample_100kb: 2.6, minutes_range_100kb: [0.72, 5.5]}
+resolution_scope: aggregate
 retired:
   balance_scope: 'balancing replaced it: balance_scope=cis-only is balancing=cis_ice, balance_scope=stored is balancing=stored (a .hic is now read with its stored SCALE or KR; balancing=genome_ice balances it genome-wide as before)'
 parameters:

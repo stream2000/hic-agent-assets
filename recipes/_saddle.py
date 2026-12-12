@@ -9,7 +9,7 @@ from cooltools.api.saddle import digitize, saddle_strength
 from cooltools.lib.common import align_track_with_cooler
 
 from _corner import GENOME_SUMS, corner_product
-from _hic import regions_with_values, arms_view, chromosome_parts, select_chroms, weight_ignore_diags
+from _hic import align_chroms, regions_with_values, arms_view, chromosome_parts, select_chroms, weight_ignore_diags
 
 
 # the decade bands of distance read on every call (strength_by_distance.tsv): below 1 Mb, 1-10 Mb, 10 Mb and more
@@ -144,7 +144,7 @@ def _saddle_part(clr, track, p, arms, chroms):
     view = arms_view(clr, arms, chroms, p['view'])
     col = p['track_column']
     track = track[['chrom', 'start', 'end', col]].copy()
-    track['chrom'] = track.chrom.astype(str)
+    track = align_chroms(track, clr.chromnames, ('track', 'map'))
     bins = clr.bins()[:][['chrom', 'start', 'end', p['weight']]]
     bins['chrom'] = bins.chrom.astype(str)
     track = bins.merge(track, on=['chrom', 'start', 'end'], how='left')

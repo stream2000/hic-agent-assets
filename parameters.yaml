@@ -14,7 +14,7 @@
 # that no measure uses.
 
 resolution:
-  says: "a layer every compared sample stores ('finest' or 'coarsest' picks one); values at different resolutions are not comparable, and a layer finer than the Depth line's map resolution (Rao et al. 2014) is noisy"
+  says: "a layer every compared sample stores ('finest' or 'coarsest' picks one); values at different resolutions are not comparable. The Depth line's per-bin map resolution (Rao et al. 2014: >= 80 % of bins with >= 1,000 contacts) applies to per-bin local features (individual loops, boundaries, single-bin maps or profiles); aggregate readings that pool across chromosomes, classes or many windows (P(s), eigenvectors, saddles, class sums, pile-ups) are routinely read at finer layers"
 
 chroms:
   says: 'a list of names selects exactly those ([chr19]; [chrXmat, chrXpat] for phased X)'

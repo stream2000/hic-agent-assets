@@ -11,6 +11,7 @@ Per comparison condition (every condition other than the reference):
   every sample of both conditions has a value;
 - associations.tsv: Spearman rho (and Pearson r) of delta and each feature over the windows with both, t p (windows
   taken as independent), percentile object-bootstrap interval;
+- paired.tsv: the finite feature and delta pairs used in each association, with their window coordinates;
 - null.tsv: the same rho against a circular-shift null: the feature rotated along each chromosome by one random offset,
   null_draws times; empirical p, null mean and range.
 Per sample (by_sample.tsv, for compare): Spearman rho of the sample's own corrected OCI with each feature, so compare
@@ -20,7 +21,7 @@ import gzip
 import numpy as np
 import pandas as pd
 
-from _hic import Timer, name_map, read_job, write_result
+from _hic import Timer, align_track, name_map, read_job, write_result
 from _oci import COORDS, association, circular_null, condition_delta
 from _tracks import bin_means
 
@@ -84,11 +85,11 @@ def main():
     cols = [col] + ([other] if other else [])
     x_name = lambda c: {'ratio': 'corrected_oci_change', 'raw_ratio': 'raw_oci_change'}.get(c, f'{c}_change')
     items = job['inputs']['tracks']
-    frames = []
+    frames, names = [], {}
     for it in items:
         head = pd.read_csv(it['path'], sep='\t', nrows=0).columns
         t = pd.read_csv(it['path'], sep='\t', usecols=COORDS + [c for c in cols if c in head])
-        t['chrom'] = t.chrom.astype(str)
+        t = align_track(t, names, it['label'])
         frames.append(t.assign(sample=it['label'], condition=it.get('group') or ''))
     table = pd.concat(frames, ignore_index=True)
     reference = p.get('reference_condition')
@@ -110,7 +111,7 @@ def main():
     cols = [c for c in cols if c in table.columns]
     if col not in cols:
         raise ValueError(f'value_column {col!r} is not a column of the tracks')
-    deltas, assoc, nulls = [], [], []
+    deltas, assoc, nulls, paired = [], [], [], []
     for comp in comparisons:
         for c in cols:
             d = condition_delta(table, reference, comp, value=c)
@@ -124,6 +125,8 @@ def main():
                 assoc.append(dict(reference_condition=reference, condition=comp, x=x_name(c), y=name, **row))
                 frame = merged[COORDS].assign(_x=x, _y=y)
                 ok = np.isfinite(x) & np.isfinite(y)
+                paired.append(merged.loc[ok, COORDS + ['reference_condition', 'condition', 'delta']].assign(
+                    x=x_name(c), feature=name, feature_value=y[ok]))
                 if ok.sum() < 3 or int(p['null_draws']) < 1:
                     nulls.append(dict(reference_condition=reference, condition=comp, x=x_name(c), against=name,
                                       n_observed=int(ok.sum()),
@@ -134,6 +137,7 @@ def main():
                                   statistic='track_spearman', method='circular_shift', n_observed=int(ok.sum()), **res))
     delta = pd.concat(deltas, ignore_index=True)
     delta.to_csv(out / 'delta.tsv', sep='\t', index=False)
+    pd.concat(paired, ignore_index=True).to_csv(out / 'paired.tsv', sep='\t', index=False)
     pd.DataFrame(assoc).to_csv(out / 'associations.tsv', sep='\t', index=False)
     pd.DataFrame(nulls).to_csv(out / 'null.tsv', sep='\t', index=False)
 
@@ -167,6 +171,7 @@ def main():
     notes.append('windows are not independent: read the circular-shift null p (null.tsv), not the t p or the bootstrap '
                  'interval, for whether the association is beyond the tracks\' own structure')
     write_result(job, tables={'associations': out / 'associations.tsv', 'delta': out / 'delta.tsv',
+                              'paired': out / 'paired.tsv',
                               'null': out / 'null.tsv', 'by_sample': out / 'by_sample.tsv',
                               'by_sample_all': out / 'by_sample_all.tsv'}, facts=facts, notes=notes)
 

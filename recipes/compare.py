@@ -29,6 +29,9 @@ What is tested, per contrast (condition vs reference), and why:
   pairs plus unmatched units -> a restricted permutation with each pair as a block and the unmatched units permuted
   within their stratum (Ernst 2004; mainline T28), the unpaired rows and the pairs-only row named beside it;
   no pairs -> van Elteren across strata, or the rank-sum over units;
+- paired primary rows carry the stratum means they combine, on log2 values for a log2 ratio. The weights
+  r*c/(r+c) are those of the condition coefficient with a separate intercept per stratum, proportional to
+  pair counts for complete pairs. The separate rank rows keep their Hodges-Lehmann shifts and intervals.
 - every test gives both one-sided p-values (p_greater: the condition above the reference; p_less: below) with their
   floor p_floor_one_sided, and the two-sided p (twice the smaller, capped at 1) with its floor p_floor (the smallest p
   the design allows); exact = whether every assignment was enumerated (else Monte Carlo, the floors those of the
@@ -164,8 +167,10 @@ def partial_row(contrast, design, ref_u, cond_u, kind, p, strata):
     read = (int(ref_u.stratum.isin(strata).sum()), int(cond_u.stratum.isin(strata).sum())) if strata else \
         (len(ref_u), len(cond_u))
     res = {**res, 'effect_kind': kind, 'n': {'reference': read[0], 'condition': read[1]}}
+    if strata and res['stratum_effects']:
+        extra.update(stratum_effects=json.dumps(res['stratum_effects']), stratum_weights=json.dumps(res['stratum_weights']))
     if res.get('p') is None:
-        return _row(contrast, scope, 'no test (one unit a side)', res, **extra)
+        return _row(contrast, scope, 'no test (one unit a side)', res, design='pairs_blocks', **extra)
     return _row(contrast, scope, 'restricted permutation: pairs as blocks, unmatched units within stratum', res,
                 n_matched_pairs=len(pairs), n_unmatched_units=design['unmatched'],
                 n_assignments=res.get('n_assignments'), **extra)
@@ -197,6 +202,16 @@ def pair_row(contrast, pairs, by_sample, unit_of, kind, units_design, scope_tail
     if notes_:
         extra['note'] = '; '.join(notes_)
     du = (np.log2(tu) - np.log2(cu)) if kind == 'log2_ratio' else (tu - cu)
+    if units_design['kind'] == 'paired':
+        # Decompose exactly the differences entering the sign flip, one per paired unit.
+        per_stratum = defaultdict(list)
+        for indices, delta in zip(groups.values(), du):
+            labels = {by_sample.loc[pairs[i][0], 'stratum'] for i in indices}
+            if len(labels) == 1 and '' not in labels:
+                per_stratum[labels.pop()].append(delta)
+        if per_stratum and sum(map(len, per_stratum.values())) == len(du):
+            extra.update(stratum_effects=json.dumps({s: float(np.mean(v)) for s, v in sorted(per_stratum.items())}),
+                         stratum_weights=json.dumps({s: len(v) for s, v in sorted(per_stratum.items())}))
     try:
         res = with_parametric(st.sign_flip(tu, cu, effect_kind=kind), differences=du)
         return _row(contrast, scope, 'exact sign-flip on pair differences (one per unit)', res, **extra)
@@ -314,15 +329,15 @@ def within_strata(contrast, data, ref_name, cond, kind, field, explicit):
 # lies in one); the steps are effects, no test (each step's test is the contrast with its earlier level as reference).
 
 
-def ordered(data, order, kind, field):
+def ordered(data, order, kind, field, paired_steps):
     """{field, levels, strata_field, trend, steps, largest} of the conditions in `order` ({field, levels}) that hold
     values, or None with fewer than three. The trend is the Jonckheere-Terpstra test over units, its labels permuted as
     the registered design allows: inside each unit where every unit (or registered pair: a sample's block is its
     control's unit) is read at two levels or more; inside each stratum where every unit lies in one stratum and a
     stratum holds two levels or more; else over all units. A design where some units are read at several levels and
     some at one gets no test. Each step (later level minus earlier, the effect_kind of the call) is given inside each
-    stratum and overall: the mean over the strata holding both levels (as the contrast of the two levels estimates it;
-    the strata missing a level are named, never filled from the other strata), else over all units. Per stratum the
+    stratum and overall. For a paired contrast use the primary estimate and its own stratum components, including
+    its weights. Otherwise average the strata holding both levels, or use all units when unstratified. Per stratum the
     step with the largest absolute effect; equal ones are tied, not ordered by name."""
     levels = [c for c in order['levels'] if (data.condition == c).any()]
     if len(levels) < 3:
@@ -361,6 +376,11 @@ def ordered(data, order, kind, field):
         return st.describe_small(x, y, effect_kind=kind)['effect'] if x.size and y.size else None
     steps = []
     for a, b in zip(levels, levels[1:]):
+        if (a, b) in paired_steps:
+            effect, by = paired_steps[a, b]
+            steps.append({'step': f'{a} to {b}', 'effect': effect, 'by_stratum': by if stratified else {},
+                          'strata_missing': [s for s in strata if s not in by] if stratified else []})
+            continue
         by = {s: step(u[u.stratum == s], a, b) for s in strata} if stratified else {}
         by = {s: e for s, e in by.items() if e is not None}
         x = {'step': f'{a} to {b}', 'by_stratum': by}
@@ -673,7 +693,7 @@ def calculate(given, p, pairs_input=()):
     kind = p.get('effect_kind', 'difference')
     ref_name = p['reference']
     units = per_unit(data, kind)
-    rows, primary, batches = [], [], {}
+    rows, primary, batches, paired_steps = [], [], {}, {}
     unit_of = dict(zip(data['sample'], data['unit'].astype(str)))
     by_sample = data.set_index('sample')
     field = p.get('strata_field') or 'stratum'
@@ -829,6 +849,11 @@ def calculate(given, p, pairs_input=()):
                 row['p_counts'] = p_counts(str(row.get('test', '')), r_part, c_part)
         if chosen is not None:
             primary.append(chosen)
+            if chosen == paired_primary and rows[chosen].get('effect') is not None:
+                row = rows[chosen]
+                by = json.loads(row.get('stratum_effects', '{}'))
+                paired_steps[ref_name, cond] = row['effect'], by
+                paired_steps[cond, ref_name] = -row['effect'], {s: -v for s, v in by.items()}
         info = {'rule': 'separated' if separated else 'one shared' if one else
                 'units across' if shared_s and not strata and not technical else None,
                 'across': across, 'unregistered': unregistered, 'pairs_across': len(pairs) - len(within_one)}
@@ -848,7 +873,7 @@ def calculate(given, p, pairs_input=()):
     if cols:
         paired = (paired_keys(given, keyed, ref_name, p['conditions'], kind, field_name, cols[0]) if len(cols) == 1 else
                   paired_pairs(given, keyed, weighed, ref_name, p['conditions'], kind, field_name, cols))
-    order = ordered(data, p['order'], kind, field) if p.get('order') else None
+    order = ordered(data, p['order'], kind, field, paired_steps) if p.get('order') else None
     facts = {'reference': ref_name, 'conditions': p['conditions'], 'effect_kind': kind,
              'within': p.get('strata_field') if p.get('within') else None,
              **({'batches': batches} if batches else {}),

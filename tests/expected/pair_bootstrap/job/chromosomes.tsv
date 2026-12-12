@@ -1,6 +1,6 @@
-chrom	trans	top_partner_oe	oe_with_block	oe_with_block_low	oe_with_block_high
-chr1	16377	chr4			
-chr2	18665	chr5			
-chr3	20618	chr5			
-chr4	22475	chr1			
-chr5	24201	chr3			
+chrom	trans	top_partner_oe	in_block	oe_with_block	oe_with_block_low	oe_with_block_high
+chr1	16377	chr4				
+chr2	18665	chr5				
+chr3	20618	chr5				
+chr4	22475	chr1				
+chr5	24201	chr3				

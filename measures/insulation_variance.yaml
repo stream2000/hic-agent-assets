@@ -18,7 +18,7 @@ says: >-
   The window and resolution are the track's (insulation_track default 500 kb on the bin grid, as the boundary
   comparison measures read).
 read_first:
-  - 'Noise adds spread: shallower maps read higher (the equal-depth reading is the comparison); read at one window, resolution and chromosome set.'
+  - 'Depth matching refits cis ICE on each drawn map with the source balancing settings instead of reusing full-depth weights. Noise adds spread: shallower maps read higher (the equal-depth reading is the comparison); read at one window, resolution and chromosome set.'
   - 'A chromosome-wide change (copy number, a translocation) can move the pooled spread without a domain change; read by_chrom.'
 readings:
   main: {column: residual_iqr, table: variance, answers: 'the domain-scale contrast of the whole track: the interquartile range of the scores once variation slower than slow_window is taken out (per chromosome in by_chrom.tsv for a chromosome-wide change); with one map a condition, by_chrom.tsv gives the value per chromosome of each map: how many chromosomes differ the same way is within-map evidence that the difference runs through the genome of these maps, not that another sample would show it. It needs no boundary set, so no map is favoured by having chosen one; depth at fixed boundaries can order samples otherwise'}

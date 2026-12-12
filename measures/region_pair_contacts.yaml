@@ -7,6 +7,12 @@ says: >-
   Gives O/E, local enrichment and whole-map share for each pair of windows and summarizes each class.
   Supply BEDPE pairs, named intervals with flanks, or chromosome ends. A flanked landmark class also gives
   between-chromosome pairs of cores, and of cores with their flanks.
+compare:
+  row_keys: >-
+    These rows compare class and contact summaries. For individual pairs, combine the per-sample pairs.tsv files
+    with a sample column and select one class and contact type. For chromosome pairs, first resolve repeated
+    windows or flanks to one value per sample and chromosome pair. Then compare the table with
+    pair_by=('chrom1', 'chrom2') to match pairs across maps.
 read_first:
   - 'For comparisons, call common_mask at the same resolution and give its masked_bins.tsv as mask=. All main readings then use common pixels and oe_own_pixels gives the O/E on each map’s own pixels.'
   - 'Boxes are full rectangles of the symmetric matrix. A window with itself is a full square. Cis pixels below ignore_diags are omitted.'

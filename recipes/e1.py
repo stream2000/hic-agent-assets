@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 from _compartment import axis_table, eigenvector, trans_eigenvector
-from _hic import Timer, _bare, read_job, read_weights, select_chroms, weight_scope, write_result
+from _hic import Timer, align_chroms, read_job, read_weights, select_chroms, weight_scope, write_result
 
 
 def reference_values(path, column, bins):
@@ -27,8 +27,7 @@ def reference_values(path, column, bins):
     if column not in ref:
         raise ValueError(f'reference_track has no column {column!r} (columns: {list(ref.columns)}); give '
                          'reference_column=')
-    by_bare = {_bare(c): c for c in bins.chrom.astype(str).unique()}
-    ref = ref.assign(chrom=[by_bare.get(_bare(c), str(c)) for c in ref.chrom.astype(str)])
+    ref = align_chroms(ref, bins.chrom.astype(str).unique(), ('reference_track', 'map'))
     out = bins[['chrom', 'start', 'end']].assign(chrom=bins.chrom.astype(str)).merge(
         ref[['chrom', 'start', 'end', column]].rename(columns={column: 'value'}), on=['chrom', 'start', 'end'],
         how='left')

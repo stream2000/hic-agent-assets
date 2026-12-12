@@ -24,7 +24,7 @@ import numpy as np
 import pandas as pd
 from scipy.cluster.hierarchy import fcluster, linkage
 
-from _hic import Timer, read_job, write_result
+from _hic import Timer, align_chroms, read_job, write_result
 
 LABELS = ['Gain', 'Loss', 'Non-boundary', 'Robust']
 
@@ -69,7 +69,9 @@ def main():
         v = tr.insulation_score.astype(float)
         scores[t['label']] = tr.assign(score=v.fillna(0.0) if missing == 'zero' else v)[['chrom', 'start', 'score']]
     bnd = read_boundaries(job['inputs']['boundaries'])
-    chroms = list(dict.fromkeys(scores[ref].chrom))
+    chroms = list(scores[ref].chrom.astype(str).unique())
+    scores = {l: align_chroms(t, chroms, (l, ref)) for l, t in scores.items()}
+    bnd = align_chroms(bnd, chroms, ('boundaries', ref))
     left_out = int((~bnd.chrom.isin(chroms)).sum())
     bnd = bnd.loc[bnd.chrom.isin(chroms)].reset_index(drop=True)
     rows = []

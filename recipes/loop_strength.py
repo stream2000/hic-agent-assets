@@ -43,9 +43,10 @@ import numpy as np
 import pandas as pd
 
 from _hic import Timer, arms_view, read_job, write_result
-from _loops import (BEDPE, apa_apart, chroms_of, flank_of, class_order, distance_filter, feature_ids,
-                    joint_pileup, read_bedpe, same_bins, set_intervals, set_reading, spelled)
-from _selection import attach, clean_maps, clean_said, join, selected_on_of, selection_read
+from _loops import (BEDPE, apa_apart, by_set_strength_directions, chroms_of, flank_of, class_order,
+                    distance_filter, feature_ids, joint_pileup, read_bedpe, same_bins, selection_shares_text,
+                    set_intervals, set_reading, spelled)
+from _selection import attach, clean_maps, clean_said, join, parse, same_map, selected_on_of, selection_read
 
 import cooler
 
@@ -71,7 +72,7 @@ def callers_of(path, kept, mapping):
 
 def whole_rows(rows, own=None):
     """The whole set's by_set rows (loop_set all, as the summary)."""
-    return pd.DataFrame(dict(loop_set='all', sample=[r['sample'] for r in rows],
+    return pd.DataFrame(dict(loop_set='all', set_kind='all', caller_condition='', sample=[r['sample'] for r in rows],
                              condition=[r.get('condition') or '' for r in rows], n_loops=[r['n_eligible'] for r in rows],
                              center_oe=[r['center_oe'] for r in rows],
                              own_calls=[int(r['sample'] in (own or ())) for r in rows]))
@@ -145,20 +146,57 @@ def main():
     names = sorted({c for v in (callers or {}).values() for c in v})
     sets = [whole_rows(rows, names)]        # own_calls 1 on the whole set where the map called some of its loops
     if names and not members:
-        # every map on each caller's loops (one set for every map); own_calls 1 where the map is the caller
+        # every map on each caller's loops (one set for every map); explicit provenance (set_kind, caller_condition)
+        parsed_marks = {f: parse(marks.get(f))[0] for f in kept.feature_id}
+        caller_conds = {}
+        all_own = set()
         for c in names:
             ids = [f for f, v in callers.items() if c in v]
-            sets.append(pd.DataFrame([dict(loop_set=c, sample=smp, condition=groups.get(smp, ''), n_loops=r['n'],
-                                           center_oe=r['center_oe'], own_calls=int(smp == c))
+            if c in groups:
+                own_maps = {c}
+                c_cond = groups.get(c, '')
+            else:
+                excl = [f for f, v in callers.items() if v == [c]]
+                probe = excl or ids
+                own_maps = {
+                    m for m in labels
+                    if probe and all(any(way == 'high' and same_map(lbl, m) for lbl, way in parsed_marks.get(f, ()))
+                                     for f in probe)}
+                conds = sorted({groups.get(m, '') for m in own_maps} - {''})
+                if len(conds) == 1:
+                    c_cond = conds[0]
+                elif len(conds) > 1:
+                    own_maps = set()
+                    c_cond = (f'unresolved: pooled caller has no unique loops (shared across {", ".join(conds)})'
+                              if not excl else f'unresolved: multiple conditions ({", ".join(conds)})')
+                else:
+                    any_maps = {
+                        m for m in labels
+                        if any(any(way == 'high' and same_map(lbl, m) for lbl, way in parsed_marks.get(f, ()))
+                               for f in ids)}
+                    any_conds = sorted({groups.get(m, '') for m in any_maps} - {''})
+                    if not excl and any_maps:
+                        c_cond = ('unresolved: pooled caller has no unique loops'
+                                  + (f' (shared across {", ".join(any_conds)})' if any_conds else ''))
+                    else:
+                        c_cond = 'not among the maps'
+            caller_conds[c] = c_cond
+            all_own |= own_maps
+            sets.append(pd.DataFrame([dict(loop_set=c, set_kind='caller', caller_condition=c_cond, sample=smp,
+                                           condition=groups.get(smp, ''), n_loops=r['n'],
+                                           center_oe=r['center_oe'], own_calls=int(smp in own_maps))
                                       for smp, r in set_reading(values, ids).items()]))
+        if all_own:
+            sets[0]['own_calls'] = [int(r['sample'] in all_own) for r in rows]
         kept['callers'] = [';'.join(callers.get(f, [])) for f in kept.feature_id]
         facts['called_by'] = {'samples': {c: int(sum(c in v for v in callers.values())) for c in names},
-                              'conditions': sorted({groups.get(c) or 'not among the maps' for c in names}),
+                              'conditions': sorted({caller_conds.get(c) or 'not among the maps' for c in names}),
                               'n_loops_without_caller': int(sum(not v for v in callers.values()))}
     elif names:
         kept['callers'] = [';'.join(callers.get(f, [])) for f in kept.feature_id]
     if members:
-        class_rows = pd.DataFrame([dict(loop_set=c, sample=smp, condition=groups.get(smp, ''), n_loops=r['n'],
+        class_rows = pd.DataFrame([dict(loop_set=c, set_kind='class', caller_condition='', sample=smp,
+                                        condition=groups.get(smp, ''), n_loops=r['n'],
                                         center_oe=r['center_oe'], own_calls=0)
                                    for c, fids in class_ids.items() for smp, r in set_reading(values, fids).items()])
         sets.append(class_rows)
@@ -207,6 +245,30 @@ def main():
             said = class_order(by_set[by_set.loop_set.isin(list(members))], by_set[by_set.loop_set == 'all'])
             if said:
                 facts['on_these_data'] = [said]
+        elif not any(r.get('selected_on_read_mixed') for r in rows):
+            # union of callers' sets: test each condition contrast on both callers' own sets (no threshold)
+            got_dir = by_set_strength_directions(by_set, groups)
+            on_lines = []
+            shares = selection_shares_text(rows, int(rows[0]['n_eligible']) if rows else 0)
+            if shares:
+                on_lines.append(shares)
+            if got_dir is not None:
+                dir_df, dir_line = got_dir
+                dir_df.to_csv(out / 'by_set_directions.tsv', sep='\t', index=False)
+                tables['by_set_directions'] = out / 'by_set_directions.tsv'
+                facts['by_set_directions'] = {
+                    'n_contrasts': int(len(dir_df)),
+                    'n_agree': int((dir_df.state == 'agree').sum()),
+                    'n_depends_on_set': int((dir_df.state == 'depends on the selected set').sum()),
+                    'n_not_available': int((dir_df.state == 'not available').sum()),
+                }
+                on_lines.append(dir_line)
+            if on_lines:
+                facts['on_these_data'] = on_lines
+    elif not members and not any(r.get('selected_on_read_mixed') for r in rows):
+        shares = selection_shares_text(rows, int(rows[0]['n_eligible']) if rows else 0)
+        if shares:
+            facts['on_these_data'] = [shares]
     summary = pd.DataFrame(rows)
     # how many of the given loops the readings are over: given (spelled, distinct), measured (cis, analysed
     # chromosomes, distance range), eligible (centre finite in every map)

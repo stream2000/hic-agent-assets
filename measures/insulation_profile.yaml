@@ -1,27 +1,35 @@
 name: insulation_profile
 title: Mean insulation score around a set of positions (1D track profile)
 keywords: [domains_and_boundaries]
-question: 'The mean insulation score around a set of positions (boundaries, CTCF sites, TSS): how deep the average dip is in each sample.'
+question: 'How do contacts across a set of positions (boundaries, CTCF sites, TSS, genes) compare with the chromosome baseline and the flanks?'
 not_for: 'A test per boundary (boundary_per_boundary_change) or other tracks around sites (site_track_profile).'
 says: >-
   The mean of each sample's insulation_track (cooltools log2 insulation score) at the bins from -flank to +flank
-  around every position of one or more sets (TAD boundaries of a reference, CTCF peaks, TSS): a position's bin is the
-  track bin holding the midpoint of its interval, and the bins beside it are whole track bins. At each offset only the
-  positions with a finite score in every sample are averaged, so the samples are read on the same positions. Summary
-  per sample and set: the score at the position (center), at the two ends of the profile (flank_mean) and their
-  difference (a deeper dip = stronger insulation at the positions). It is site_track_profile with the insulation
-  track and its standard reading (grid track_bins, support every_sample); the profile of the track, not the Hi-C
-  pileup around the sites (site_stripe_profile insulation_strength). Compare conditions with hicrun.compare.
+  around every position of one or more sets (TAD boundaries of a reference, CTCF peaks, TSS, genes): a position's bin
+  is the track bin holding the midpoint of its interval, and the bins beside it are whole track bins. At each offset
+  only the positions with a finite score in every sample are averaged, so the samples are read on the same positions.
+  The score follows the established convention (Crane et al. 2015 Methods, cworld-dekker matrix2insulation.pl:278-324;
+  cooltools insul_diamond, cooltools/api/insulation.py:143-150,331-343; FAN-C fanc/architecture/domains.py:377-416):
+  log2 of the window-mean contact across the bin over the chromosome baseline (chromosome median in cooltools;
+  chromosome mean in Crane 2015 and FAN-C). Negative and positive values mean fewer and more contacts, respectively,
+  relative to the chromosome baseline for center (offset 0) and relative to the two flanks for center_minus_flank.
+  A positive score alone does not establish a domain.
+  With Li, Otsu or a numeric cutoff, boundaries are local minima whose prominence (boundary_strength,
+  cooltools/api/insulation.py:436-439) passes the cutoff. With crane_delta, boundaries are delta zero crossings
+  whose delta strength (boundary_strength) meets the cutoff (Crane et al. 2015 Methods).
+  It is site_track_profile with the insulation track and its standard reading (grid track_bins, support every_sample);
+  the profile of the track, not the Hi-C pileup around the sites (site_stripe_profile insulation_strength). Compare
+  conditions with hicrun.compare.
 read_first:
   - 'center_minus_flank is a description, not a test; compare the per-sample center over samples (hic.compare on summary, one set at a time) for a condition test.'
   - 'Each sample''s own mean (each sample alone, deepTools style) is center_own beside center; the whole own profile is site_track_profile with column log2_insulation_score, grid track_bins, use_strand false and the default support own.'
 readings:
-  main: {column: center, table: summary, answers: 'mean insulation score at the positions (offset 0), on the positions finite in every sample: lower = deeper dip; compare it over samples, one set at a time; it does not move with flank'}
+  main: {column: center, table: summary, answers: 'mean log2 insulation score at offset 0 on positions finite in every sample; compare it over samples, one set at a time; it does not move with flank'}
   beside:
-    - {column: center, table: parts, where: {part: autosomes, row_type: sample}, basis: [n_sites_with_center], differs_by: 'chromosome part (all supplied positions or autosomes)', answers: 'mean insulation score at the autosomal positions finite in every sample. The remaining chromosome parts and their site counts are in parts.tsv'}
+    - {column: center, table: parts, where: {part: autosomes, row_type: sample}, basis: [n_sites_with_center], differs_by: 'chromosome part (all supplied positions or autosomes)', answers: 'mean log2 insulation score at the autosomal positions finite in every sample. The remaining chromosome parts and their site counts are in parts.tsv'}
     - {column: center_own, table: summary, answers: 'the same on each sample''s own finite positions (deepTools plotProfile): a sample is not cut to the others'' positions, so samples of different depth can be read on different positions'}
-    - {column: center_minus_flank, table: summary, basis: [flank_bp], answers: 'another question: the dip against the two ends of the profile, the mean of the scores at -flank and +flank (it follows flank); a description, not a test'}
-    - {column: center_minus_flank, table: homologs, basis: [n_sites_with_center], answers: 'the centre minus flank reading on each homolog, within each sample and set'}
+    - {column: center_minus_flank, table: summary, basis: [flank_bp], answers: 'centre minus flank mean at -flank and +flank; a description, not a test, and distinct from center and boundary_strength'}
+    - {column: center_minus_flank, table: homologs, basis: [center, n_sites_with_center], answers: 'centre minus flank on each homolog, within each sample and set'}
 methods: [selected_on_the_same_data]
 per: group
 recipe: site_track_profile.py
@@ -33,8 +41,8 @@ outputs:
   summary:
     file: summary.tsv
     columns: {sample: sample, condition: condition, set: position set, n_sites: positions on the tracks' chromosomes, n_left_out: positions on other chromosomes,
-      n_sites_with_center: positions with a finite score in every sample at offset 0, center: mean score at offset 0,
-      flank_mean: mean of the values at -flank and +flank, center_minus_flank: center - flank_mean, flank_bp: 'the flank read, in whole track bins (flank taken onto the bin grid: 520 kb for 500 kb at 40 kb)',
+      n_sites_with_center: positions with a finite score in every sample at offset 0, center: 'mean log2 insulation score at offset 0',
+      flank_mean: mean of the values at -flank and +flank, center_minus_flank: 'center - flank_mean', flank_bp: 'the flank read, in whole track bins (flank taken onto the bin grid: 520 kb for 500 kb at 40 kb)',
       center_own: 'the centre over each sample''s own finite positions (support own)'}
   profile:
     file: profile.tsv
@@ -61,8 +69,8 @@ outputs:
     id_columns: [set, sample, condition, homolog]
     side_by_side: {key: homolog, sample_labels: x_haplotype_activity}
     columns: {set: site set, sample: sample, condition: condition, homolog: registered phased contig, n_sites: sites on the contig,
-      n_sites_with_center: sites with finite centre scores, center: centre of the profile, flank_mean: mean at the two ends of the profile,
-      center_minus_flank: centre minus flank, flank_bp: flank read}
+      n_sites_with_center: sites with finite centre scores, center: 'mean log2 insulation score at offset 0 on this homolog', flank_mean: mean at the two ends of the profile,
+      center_minus_flank: 'center - flank_mean on this homolog', flank_bp: flank read}
 summary: {table: summary, columns: [set, center, flank_mean, center_minus_flank, n_sites_with_center, center_own, flank_bp]}
 cost: {cores: 1, minutes_per_sample_100kb: 0.05}
 parameters:
@@ -70,6 +78,9 @@ parameters:
     default: 500000
     type: int
     level: convention
+    decision: >-
+      The flank distance sets the two positions averaged in flank_mean and subtracted from center. For
+      center_minus_flank, choose a distance where the profile returns to surrounding track levels.
     source: 'GENOVA tornado_insulation default region_width 1 Mb (+-500 kb around each position); the lab''s RPE profile script reads +-50 kb (drompa+ --widthfromcenter 50000); otherwise the extent of a profile plot, a convention for the view (neither Crane et al. 2015 nor cooltools 0.7.0 fixes a 1D profile around positions). center does not move with it; center_minus_flank reads its two ends, the scores at -flank and +flank; read in whole track bins, taken onto the grid as the track window is (half a bin rounded up: 520 kb at 40 kb bins, flank_bp)'
     alternatives: {1000000: 'a wider view of the profile'}
   column: {default: log2_insulation_score, type: str, level: locked, source: 'the insulation_track score column (cooltools log2 insulation score)'}
@@ -91,5 +102,6 @@ limits:
 sources:
   - Crane E. et al. 2015, Nature 523:240-244 (insulation score)
   - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools insulation)
+  - Kruse K. et al. 2020, Genome Biol 21:303 (FAN-C insulation score, fanc/architecture/domains.py:377-416)
   - Ramirez F. et al. 2016, Nucleic Acids Res 44:W160-W165 (deepTools computeMatrix, the general profile this setting specialises)
 reference: compared with a direct run of cooler 0.9.3, cooltools 0.7.0

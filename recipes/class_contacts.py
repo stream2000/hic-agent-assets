@@ -20,7 +20,7 @@ import cooler
 import numpy as np
 import pandas as pd
 
-from _hic import Timer, chromosome_parts, name_map, read_job, select_chroms, weight_ignore_diags, write_result
+from _hic import Timer, align_chroms, chromosome_parts, read_job, select_chroms, weight_ignore_diags, write_result
 
 
 def diagonal_oe(M, ignore):
@@ -37,12 +37,10 @@ def diagonal_oe(M, ignore):
     return OE
 
 
-def class_vector(path, column, chrom_name, bins):
+def class_vector(path, column, chrom_name, bins, map_names):
     t = pd.read_csv(path, sep='\t')
-    t['chrom'] = t.chrom.astype(str)
-    mapping = name_map(t.chrom.unique(), [chrom_name])
-    t = t[t.chrom.isin([k for k, v in mapping.items() if v == chrom_name])].copy()
-    t['chrom'] = chrom_name
+    t = align_chroms(t, map_names, ('classes', 'map'))
+    t = t[t.chrom == chrom_name]
     merged = bins.merge(t[['chrom', 'start', 'end', column]], on=['chrom', 'start', 'end'], how='left')
     v = merged[column].to_numpy(float)
     return np.where(v > 0, 1, np.where(v < 0, -1, 0))
@@ -61,7 +59,7 @@ def chromosome(job, chrom, ignore, classes_in, p):
     bins['chrom'] = bins.chrom.astype(str)
     n = len(bins)
     triu = np.triu(np.ones((n, n), bool), k=ignore)
-    classes = {name: class_vector(path, p['class_column'], chrom, bins) for name, path in classes_in.items()}
+    classes = {name: class_vector(path, p['class_column'], chrom, bins, first.chromnames) for name, path in classes_in.items()}
     masks = {name: block_masks(cls) for name, cls in classes.items()}
     sums, counts, per_sample = {}, {}, []
     for item in maps:

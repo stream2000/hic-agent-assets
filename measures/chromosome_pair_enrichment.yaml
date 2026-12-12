@@ -13,6 +13,7 @@ read_first:
 readings:
   main: {column: oe, table: pairs, neutral: 1, answers: 'which pairs contact each other more than their two chromosomes'' trans totals predict (Lieberman-Aiden et al. 2009). Read the group and its boundary on these data, then the pairs with their in-map intervals (oe_low, oe_high). Give any count of pairs passing a test with the block size and correction used'}
   also:
+    - {column: oe_with_block, table: chromosomes, where: {in_block: 0}, neutral: 1, answers: 'ranking outside the block by mean O/E with its members. The intervals describe uncertainty on this map. A value above 1 can still have an interval reaching 1'}
     - {column: oe_with_block, table: chromosomes, neutral: 1, answers: 'each chromosome''s mean O/E with the chromosomes of the block (a member with the other members), with its in-map interval. On these data gives a group boundary when the step holds across the checked block lengths. When the boundary varies with block length, read the block and the ranking. When the interval of a chromosome''s mean reaches 1, preference above 1 is unresolved'}
 per: sample
 recipe: chromosome_pairs.py
@@ -20,15 +21,16 @@ image: custardpy-3.6.1
 inputs: {map: 'the sample map (stored values without reweighting, from the coarsest layer of the same .mcool)'}
 outputs:
   pairs: {file: pairs.tsv, columns: {observed: raw contacts, trans1/trans2: T_i and T_j, trans_total: N, expected: E_ij (T_i T_j / 2N with expected product; the quasi-independence fit with expected quasi_independence), oe: observed / expected, log2_oe: log2 oe, oe_low/oe_high: 95% percentile interval of O/E over the block bootstrap draws (observed counts with trans margins and the expected model recomputed in every draw), log2_oe_se: bootstrap SE of log2 O/E, p_enriched: one-sided bootstrap p for O/E > 1 ((1 + draws with O/E <= 1) / (1 + draws)), p_depleted: the same for O/E < 1, q_enriched: Benjamini-Hochberg q of p_enriched over the pairs, q_depleted: the same of p_depleted, poisson_log2_se: the SE of log2 O/E a per-read Poisson count would give (1 / (ln 2 sqrt(observed))), se_ratio: log2_oe_se / poisson_log2_se, bootstrap_draws: finite draws, other_expected: the other expected model, oe_other_expected: observed over that model's expected, oe_other_expected_low/oe_other_expected_high: its 95% interval over the same bootstrap draws}}
-  chromosomes: {file: chromosomes.tsv, columns: {trans: contacts with the other chromosomes in scope, top_partner_oe: the partner with the largest oe, oe_with_block: mean O/E with the chromosomes of the block (a member with the other members), oe_with_block_low/oe_with_block_high: its 95% interval from the same bootstrap draws (block fixed)}}
+  chromosomes: {file: chromosomes.tsv, columns: {chrom: chromosome, in_block: '1 for a member of the selected block, 0 for another chromosome, empty without a block', trans: contacts with the other chromosomes in scope, top_partner_oe: the partner with the largest oe, oe_with_block: mean O/E with the chromosomes of the block (a member with the other members), oe_with_block_low/oe_with_block_high: its 95% interval from the same bootstrap draws (block fixed)}}
   blocks: {file: blocks.tsv, columns: {block_chroms: the block, oe_ratio: mean O/E inside / mean O/E with one inside, p_label: random sets of the same size, p_selected: shuffled O/E with the selection redone, p_floor: 1 / (B + 1)}}
-  block_members: {file: block_members.tsv}
+  block_members: {file: block_members.tsv, columns: {in_block: 'True for a member of the selected block, False for a nonmember'}}
   summary: {file: summary.tsv}
 summary: {table: summary, columns: [median_oe, median_se_ratio]}
 cost:
   cores: 1
   minutes_per_sample_100kb: 3
   note: 'The group boundary check repeats the bootstrap at half and twice the main block length. The two extra passes took about 11 s on one core on a human-sized map with a 1 Mb stored layer and 1,000 draws per length.'
+resolution_scope: aggregate
 parameters:
   resolution: {default: 1000000, type: int, level: convention, source: 'binds the map only: the sums over every pixel are the same at every layer, and the coarsest layer of the same file is read'}
   chroms:

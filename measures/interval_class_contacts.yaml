@@ -77,6 +77,7 @@ summary: {table: enrichment, columns: [contact, class_name, enrichment, enrichme
    enrichment_end_matched, enrichment_centromere_matched, enrichment_strata_matched, end_band_bin_share,
    end_matched_pixel_share, centromere_matched_pixel_share, strata_matched_pixel_share, end_matched_why_empty, centromere_matched_why_empty, strata_matched_why_empty]}
 cost: {cores: 1, minutes_per_sample_100kb: 4}
+resolution_scope: aggregate
 balanced_trans: ['weight != NONE']   # trans O/E of the class pairs (cooltools trans obs/exp on the weights)
 parameters:
   resolution: {default: 100000, type: int, level: question, source: 'as compartment_strength (cooltools saddle on 100 kb maps); class domains of tens of kb want 10-50 kb'}
@@ -88,6 +89,14 @@ parameters:
     alternatives: {arms: 'per chromosome arm, as in the cooltools saddle tutorial'}}
   ends_bp: {default: null, type: int_or_null, level: question, source: 'no chromosome-end class unless asked; a value adds a class chromosome_end of that many bases at both ends of every chosen chromosome',
     decision: 'Narrow end windows read the ends themselves; wide ones reach into the arms and move bins of other classes into the overlap class. Say which width a claim uses.'}
+  end_background_above:
+    default: 0.5
+    type: float
+    level: convention
+    source: >-
+      Display convention. Show mean O/E between unclassified bins in the nearest end band when any class has
+      more than this fraction of its valid bins there (by default, a majority). Set 0 for any overlap or 1 to
+      hide the line. All classes keep their end-band shares and matched estimates.
   away_from: {default: null, type: list, level: question, source: 'classes (by name, e.g. the centromere class) that enrichment_interior keeps away from, with the chromosome ends; null = the ends only'}
   away_bp:
     default: null

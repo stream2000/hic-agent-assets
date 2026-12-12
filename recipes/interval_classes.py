@@ -22,7 +22,7 @@ import gzip
 import numpy as np
 import pandas as pd
 
-from _hic import Timer, _bare, read_job, write_result
+from _hic import Timer, align_chroms, read_job, write_result
 from _tracks import classes_of
 from _stats import bh
 
@@ -110,11 +110,10 @@ def main():
     rows, ann_facts = [], {}
     for name, path in annotations.items():
         ann = read_bed(path)
-        by_key = {_bare(c): c for c in ann.chrom.unique()}
+        ann = align_chroms(ann, chroms, (name, 'track'))
         covers = {}
         for ch in chroms:
-            src = by_key.get(_bare(ch))
-            part = ann[ann.chrom == src] if src is not None else ann.iloc[:0]
+            part = ann[ann.chrom == ch]
             part = part[(part.start < lengths[ch])]
             covers[ch] = union(part.start.to_numpy(), np.minimum(part.end.to_numpy(), lengths[ch]))
         # annotation bases in each classified row

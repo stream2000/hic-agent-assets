@@ -261,6 +261,43 @@ def main():
                           'spearman': float(stats.spearmanr(both[a], both[b]).statistic) if ok else np.nan})
     pd.DataFrame(pairs, columns=['sample_a', 'sample_b', 'role_a', 'role_b', 'pair', 'n_bins', 'pearson', 'spearman']).to_csv(
         out / 'pairs.tsv', sep='\t', index=False, float_format='%.17g')
+    cc = [r for r in pairs if r['role_a'] == 'control' and r['role_b'] == 'control' and np.isfinite(r['pearson'])]
+    on_data, cc_facts = [], {}
+    if cc:
+        pvals = np.array([r['pearson'] for r in cc], float)
+        svals = np.array([r['spearman'] for r in cc if np.isfinite(r['spearman'])], float)
+        cc_facts = {
+            'n_control_pairs': len(cc),
+            'control_pair_pearson_median': float(np.median(pvals)),
+            'control_pair_pearson_min': float(pvals.min()),
+            'control_pair_pearson_max': float(pvals.max()),
+        }
+        if len(svals):
+            cc_facts.update(
+                control_pair_spearman_median=float(np.median(svals)),
+                control_pair_spearman_min=float(svals.min()),
+                control_pair_spearman_max=float(svals.max()),
+            )
+        note = (
+            'All tracks share reference_sample, so reference noise can affect their correlations. Compare treated '
+            'pairs with these observed control pairs under the same reference: they serve as a held-out '
+            'shared-reference baseline only when reference_sample is not built from control_samples; when '
+            'reference_sample is pooled from control_samples, those controls also contribute to the reference.'
+        )
+        if len(cc) == 1:
+            sp = f', Spearman rho {svals[0]:.3g}' if len(svals) else ''
+            on_data.append(
+                f'Control-control correlations (pairs.tsv, 1 pair: {cc[0]["pair"]}, under '
+                f'reference_sample={ref_label}): Pearson r {pvals[0]:.3g}{sp}. {note}'
+            )
+        else:
+            sp = (f', Spearman rho median {np.median(svals):.3g} (range {svals.min():.3g} to {svals.max():.3g})'
+                  if len(svals) else '')
+            on_data.append(
+                f'Control-control correlations (pairs.tsv, {len(cc)} pairs among {len(controls)} controls, '
+                f'under reference_sample={ref_label}): Pearson r median {np.median(pvals):.3g} '
+                f'(range {pvals.min():.3g} to {pvals.max():.3g}){sp}. {note}'
+            )
     notes = ['; '.join(f'{n_segments[g]} segments of {g} ({", ".join(m)})' for g, m in groups.items()) + ' against '
              + (f'the control group ({", ".join(controls)})' if controls else 'no control group (threshold only)')
              + f', each DRF relative to {ref_label}; |treated mean| > {thre} and disjoint {alpha:.0%} intervals per bin '
@@ -280,6 +317,7 @@ def main():
                         'juicer_vc_sqrt_mult (Juicer VC_SQRT: stored counts times sqrt(juicer_vc_mult) of both bins)'
                         if weight == VC_SQRT else weight),
              'chroms': chroms, 'n_segments': n_segments, 'seconds': timer.seconds(),
+             **cc_facts, **({'on_these_data': on_data} if on_data else {}),
              'tool': 'custardpy 0.9.2 DirectionalRelativeFreq (make3dmatrixRatio, getDirectionalRelativeFreq) and '
                      'custardpy_differential_DRF (getCI, getDifferentialDRFregions, addmaxval), ported to read coolers '
                      'in row blocks'}

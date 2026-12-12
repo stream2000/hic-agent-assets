@@ -50,7 +50,7 @@ problems:
     count: n_dropped_crossing
     facts: [n_dropped_crossing, n_domains]
     means: 'given intervals that cross the end of a view region (a centromere, view=arms) are left out of every reading: the expected and the neighbours are read within one region, so an interval spanning two arms has none; the readings are over the n_domains left'
-    action: 'view=chrom reads them on whole chromosomes (the expected and the neighbours per chromosome)'
+    action: 'domain_strength(..., view=chrom) reads them on whole chromosomes (the expected and the neighbours per chromosome)'
 per: sample
 joined_inputs: [map, domains]
 recipe: domain_strength.py
@@ -67,6 +67,7 @@ outputs:
   parts: {file: parts.tsv, id_columns: [part], columns: {part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, inside_over_between: 'the main reading over the part''s domains alone', n_pairs_inside: its pixel pairs inside, n_pairs_between: its pixel pairs between neighbours, n_domains: its domains, domain_score: 'the mean domain score of its domains', why_empty: why its ratio is empty}}
 summary: {table: summary, columns: [inside_over_between, inside_over_between_why_empty, n_pairs_inside, n_pairs_between, domain_score, n_domains, n_eligible, n_dropped_crossing, n_selected_high, n_selected_low, n_selected_on_read, n_selected_unknown, chroms_left_out]}
 cost: {cores: 2, minutes_per_sample_100kb: 0.089, minutes_range_100kb: [0.038, 0.12]}
+resolution_scope: aggregate
 parameters:
   resolution:
     default: 25000

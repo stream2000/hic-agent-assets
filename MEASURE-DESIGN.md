@@ -339,8 +339,7 @@ runtime prints with this call's values. The evidence behind such claims is uneve
   `boundary_insulation_change` held out and `compartment_split_half`. Selection bias of that kind is a textbook result
   (Kriegeskorte et al. 2009, cited on the measure). The loop readings have no held-out column: a loop set carries the
   maps it was selected on (`selected_on`), and a reading on maps that selected it and maps that did not gets a gate,
-  the whole set and each class judged on their own source; the ways out are a set from an independent source, the
-  union of every read map's calls, or a class chosen on one half of every map and read on the other (`map_halves`).
+  the whole set and each class judged on their own source; use an independent set or a class chosen on one half of every map and read on the other (`map_halves`).
 - **Backed by a number.** For example, on sparse maps with one map per condition, recorded analyses found the saddle
   strength read on the map's own eigenvector well above the held-out strength (about twice on the sparsest maps). That finding is why
   `compartment_split_half` exists.
@@ -772,12 +771,15 @@ the measure's own definition, with its source; this section says why the set rea
 
 **Loops and site pairs.**
 
-- Loops are called by cooltools dots at 10 and 25 kb, the two layers united by the seed rule as HiCCUPS merges its
+- Loops are called by cooltools dots at 10 and 25 kb where available (otherwise the nearest shared layers
+  within 4–28 kb), distinct layers united by the seed rule as HiCCUPS merges its
   layers (`loop_calls`); Juicer HiCCUPS, the lab pipeline's caller, is the alternative, with its cost (GPU, Juicer
   pre) on the page. A count of calls is compared within one caller and one set of layers only. The fixed set every
   sample is read on (`reference_loops`) is by default the union of every condition's calls on its replicates pooled
-  into one map (one cached `loop_calls` job per condition and layer), so no condition selects the set over another;
-  the reference condition's calls and the condition-specific calls are the other sets. A set made once is read as it
+  into one map (one cached `loop_calls` job per condition and layer). All can contribute unequally. Even when
+  every map helped choose the union, read each map's selection share and compare the same change on each
+  caller's own set (`by_set.tsv`). Agreement or dependence on the set is a reading for that contrast.
+  The reference condition's calls and the condition-specific calls are the other sets. A set made once is read as it
   is at equal depth (`equal_depth_branch: as_given`).
 - Which loop window holds the change (the called pixel, or the window around it) is read beside the main reading:
   `center_window` pixels around the centre, the single centre pixel where a measure gives it, and the centre over its

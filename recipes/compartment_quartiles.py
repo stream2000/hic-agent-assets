@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from _hic import Timer, read_job, write_result
+from _hic import Timer, align_chroms, read_job, write_result
 
 CLASSES = ['StrongA', 'WeakA', 'WeakB', 'StrongB']
 GROUP = {'StrongA': 'A', 'WeakA': 'A', 'WeakB': 'B', 'StrongB': 'B'}
@@ -154,7 +154,7 @@ def main():
     missing, column, fraction = str(p['missing']), str(p['column']), float(p['domain_fraction'])
     if missing not in ('strong_b', 'unclassified'):
         raise ValueError(f"missing is unclassified or strong_b (classifyCompartment.py 3.6.1), not {missing!r}")
-    classes, cut_rows = classed(pd.read_csv(job['inputs']['track'], sep='\t'), column, missing)
+    classes, cut_rows = classed(pd.read_csv(job['inputs']['track'], sep='\t', dtype={'chrom': str}), column, missing)
     classes.to_csv(out / 'classes.tsv', sep='\t', index=False, float_format='%.17g')
     pd.DataFrame(cut_rows).to_csv(out / 'cutoffs.tsv', sep='\t', index=False, float_format='%.17g')
     runs = []
@@ -184,7 +184,7 @@ def main():
     if domains:
         ann_parts = []
         for name, path in domains.items():
-            dom = read_intervals(path)
+            dom = align_chroms(read_intervals(path), classes.chrom.unique(), (f'domain set {name}', 'track'))
             left = sorted(set(dom.chrom) - set(classes.chrom))
             if left:
                 notes.append(f'domain set {name}: {int(dom.chrom.isin(left).sum())} domains on chromosomes without a '
@@ -204,7 +204,9 @@ def main():
         summary.update({f'domains_{k}': int(ann.annotation.eq(k).sum()) for k in ANNOTATIONS})
         facts['domain_fraction'] = fraction
     if job['inputs'].get('reference'):
-        reference, _ = classed(pd.read_csv(job['inputs']['reference'], sep='\t'), column, missing)
+        ref = align_chroms(pd.read_csv(job['inputs']['reference'], sep='\t'), classes.chrom.unique(),
+                           ('reference', 'track'))
+        reference, _ = classed(ref, column, missing)
         table, compared, only = transitions(classes, reference)
         if not compared['n_compared']:
             raise ValueError('the track and the reference share no bin with a class on both (chrom, start, end): give '

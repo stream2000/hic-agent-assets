@@ -39,7 +39,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from _hic import Timer, read_job, write_result
+from _hic import Timer, align_chroms, read_job, write_result
 from _spatial import arm_blocks, block_weights, headline, interval, spearman_reading
 from _stats import bh
 
@@ -102,15 +102,6 @@ def other_scale(x, xc):
     return other, (np.abs(values) if absolute else values), (
         f'x {xc!r} is a change on the {scale} scale; the same line with x on the {other} scale '
         f'({"|change_" + other + "|" if absolute else "change_" + other}, object_change) is spearman_other_scale')
-
-
-def respell(x, y):
-    """y's chromosome names spelled as x's when they differ only by a 'chr' prefix (same assembly)."""
-    if 'chrom' not in x or 'chrom' not in y:
-        return y
-    xs = set(x.chrom.astype(str))
-    bare = {c.removeprefix('chr'): c for c in xs}
-    return y.assign(chrom=[c if c in xs else bare.get(c.removeprefix('chr'), c) for c in y.chrom.astype(str)])
 
 
 def sign_labels(values, column):
@@ -506,6 +497,9 @@ def main():
         if not same or name == 'x':
             if frame.duplicated(on).any():
                 raise ValueError(f'table {name} has several rows for one object: give keys/by that make {on} unique')
+    chrom_keys = [c for c in on if c in ('chrom', 'chrom1', 'chrom2')]
+    for c in chrom_keys:
+        x[c] = x[c].astype(str)
     strata, residual, covariate = p.get('strata'), p.get('residual_strata'), p.get('residual_covariate')
     # the baseline line: x is a change and x holds the objects' value in the reference condition (object_change's
     # reference_mean); left out when that column is one of the two quantities or already the caller's covariate
@@ -538,7 +532,8 @@ def main():
     if same:
         frame = left.assign(_y=pd.to_numeric(x[yc], errors='coerce').to_numpy(), **count_of(x))
     else:
-        y = respell(x, y)
+        for c in chrom_keys:
+            y = align_chroms(y, x[c].unique(), ('y', 'x'), columns=[c])
         frame = left.merge(y[on].assign(_y=pd.to_numeric(y[yc], errors='coerce').to_numpy(), **count_of(y)), on=on,
                            how='outer', validate='one_to_one', indicator=True)
         matched = int(frame.pop('_merge').eq('both').sum())
@@ -611,7 +606,8 @@ def main():
         if missing:
             raise ValueError(f'x_strata has no columns {missing} (keys {keys}, by {by}, strata column {scol!r}, x column '
                              f'{xc!r}); columns: {list(xs.columns)}')
-        xs = respell(x, xs)
+        for c in chrom_keys:
+            xs = align_chroms(xs, x[c].unique(), ('x_strata', 'x'), columns=[c])
         parts = []
         for st, sub in xs.groupby(scol, sort=True):
             if sub.duplicated(on).any():

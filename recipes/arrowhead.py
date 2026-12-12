@@ -193,7 +193,7 @@ def main():
     loops_path = (job['inputs'] or {}).get('loops')
     if loops_path:
         loops = read_loops(loops_path)
-        mapping = name_map(pd.unique(pd.concat([loops.chrom1, loops.chrom2]).astype(str)), list(sizes))
+        mapping = name_map(pd.unique(pd.concat([loops.chrom1, loops.chrom2]).astype(str)), list(sizes), join=('loops', 'map'))
         loops = loops.assign(chrom1=loops.chrom1.map(mapping), chrom2=loops.chrom2.map(mapping)).dropna(
             subset=['chrom1', 'chrom2'])
         if chroms:

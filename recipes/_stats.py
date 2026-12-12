@@ -558,7 +558,8 @@ def partially_paired_permutation(reference, condition, pairs, *, strata, unit='u
     ref_labels, cond_labels = strata
     used, _ = _strata_sides(_strata_groups(ref, cond, strata))
     weights = [r.size * c.size / (r.size + c.size) for _, r, c in used]
-    effect = float(np.average([c.mean() - r.mean() for _, r, c in used], weights=weights)) if weights else None
+    effects = {s: float(c.mean() - r.mean()) for s, r, c in used}
+    effect = float(np.average(list(effects.values()), weights=weights)) if weights else None
 
     # Each component contributes a fixed-size subset sum to the treated total. For opposite cross-stratum orientations,
     # choosing the observed number of canonical orientations keeps the matched cohort counts fixed.
@@ -583,6 +584,7 @@ def partially_paired_permutation(reference, condition, pairs, *, strata, unit='u
     draws = int(B)
     assignments = total if exact else draws + 1
     result = {'method': 'partially_paired_permutation', 'unit': f'{unit} with matched pairs', 'effect': effect,
+              'stratum_effects': effects, 'stratum_weights': dict(zip(effects, weights)),
               'n': {'reference': ref.size, 'condition': cond.size}}
     floor = min(1.0, 2 / assignments) if exact else 1 / assignments
     if not weights or (exact and total <= 2):

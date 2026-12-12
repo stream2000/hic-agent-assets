@@ -181,7 +181,7 @@ def _derived(job):
 
 
 def track_series(spec, read, chrom, lo, hi, samples):
-    """([(sample, condition, xs, ys, note)], samples without a run) of one track measure on the region. samples:
+    """([(sample, condition, xs, ys, note, call)], samples without a run) of one track measure on the region. samples:
     {sample: condition} of the maps the figure draws. Every sample gets one series, from one of its runs: on its
     registered map before a drawn copy, with the parameter set most of the samples' runs share (so the lines compare),
     else its first run; a run with other settings is noted on its line."""
@@ -197,7 +197,7 @@ def track_series(spec, read, chrom, lo, hi, samples):
         key = json.dumps(job.params or {}, sort_keys=True, default=str)
         for sample, rows in by_sample.items():
             condition = samples.get(sample) or (rows[0].get('condition') if rows else None) or job.condition
-            if samples and sample not in samples:
+            if sample not in samples:
                 continue
             runs.append((sample, condition, job, key, rows))
     counts = {}
@@ -215,7 +215,7 @@ def track_series(spec, read, chrom, lo, hi, samples):
         if _derived(job):
             note.append('drawn map')
         series.append((sample, condition or sample, [x for x, _ in points],
-                       [y if y is not None else float('nan') for _, y in points], ', '.join(note)))
+                       [y if y is not None else float('nan') for _, y in points], ', '.join(note), job.call))
     missing = [x for x in samples if x not in {r[0] for r in series}]
     return series, missing
 
@@ -277,6 +277,7 @@ def draw(jobs, params, plt, read, tracks, features=None):
         c['loops'] = loop_lists(features, samples, params['loops'])
         found = {}
         for measure, spec in (tracks or {}).items():
+            spec = {**spec, 'jobs': [j for j in spec['jobs'] if j.dataset == c['job'].dataset]}
             series, missing = track_series(spec, read, c['chrom'], c['start'], c['end'], samples)
             if series:
                 order = {name: k for k, name in enumerate(conditions)}
@@ -296,6 +297,7 @@ def draw(jobs, params, plt, read, tracks, features=None):
     grid = fig.add_gridspec(len(heights), len(columns) + 1, height_ratios=heights, width_ratios=[40] * len(columns) + [1])
     styles, legend = {}, {}
     map_image = ratio_image = None
+    calls = set()
     for k, c in enumerate(columns):
         first_axis, plotted = None, []
         rows = [(name, 'map') for name in map_rows] + [(name, 'ratio') for name in ratio_rows]
@@ -311,6 +313,8 @@ def draw(jobs, params, plt, read, tracks, features=None):
                 continue
             image = P.panel(axis, found[2], 'ratio' if what == 'ratio' else kind, ratio_clim if what == 'ratio' else clim,
                             'triangle', c['start'], found[4], params['max_distance'])
+            if c['job'].call is not None:
+                calls.add(c['job'].call)
             axis.set_xlim(c['start'], c['end'])
             mine = {x: l for x, l in c['loops'].items() if what == 'ratio' or x == name or c['samples'].get(x) == name}
             marked = mark_loops(axis, [l for ls in mine.values() for l in ls], c['chrom'], c['start'], c['end'])
@@ -327,7 +331,10 @@ def draw(jobs, params, plt, read, tracks, features=None):
             axis = fig.add_subplot(grid[r, k], sharex=first_axis)
             plotted.append(axis)
             series, missing = per_column[k].get(label, ([], []))
-            for sample, condition, xs, ys, note in series:
+            sources = {}
+            for sample, condition, xs, ys, note, call in series:
+                if call is not None:
+                    sources.setdefault(call, []).append(sample)
                 if sample not in styles:     # one style a sample in every track: its condition's colour, a dash per replicate
                     n = sum(1 for s in styles.values() if s[0] == condition)
                     styles[sample] = (condition, DASHES[n % len(DASHES)])
@@ -336,6 +343,11 @@ def draw(jobs, params, plt, read, tracks, features=None):
                 if note:
                     axis.annotate(f'{sample}: {note}', (xs[-1], ys[-1]), fontsize=5, color=line.get_color(),
                                   xytext=(2, 0), textcoords='offset points')
+            if sources:
+                calls.update(sources)
+                caption = ', '.join(f'call {call}' + (f' ({", ".join(names)})' if len(sources) > 1 else '')
+                                    for call, names in sources.items())
+                axis.set_title(caption, loc='right', fontsize=6)
             axis.axhline(0, color='0.6', lw=0.4)
             if k == 0:
                 axis.set_ylabel(label, fontsize=6)
@@ -371,4 +383,10 @@ def draw(jobs, params, plt, read, tracks, features=None):
     if loops_drawn:
         title += '; rings: registered loop calls of the maps\' samples, ticks: their anchors'
     fig.suptitle(title, fontsize=8)
-    return fig, left_out
+    # The standalone report shows the saved PNG, including where its tracks came from.
+    caption = ['Calls ' + ', '.join(map(str, sorted(calls)))] if len(calls) > 1 else []
+    if len(loci) == 1 and first.call is not None:
+        caption.append(f'To include tracks computed later, run hic figure render region_tracks {first.call}')
+    if caption:
+        fig.supxlabel('  ·  '.join(caption), fontsize=7)
+    return fig, {'left_out': left_out, 'calls': sorted(calls)}

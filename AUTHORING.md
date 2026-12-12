@@ -111,6 +111,17 @@ inputs: {map: ..., <other>: ...}
 references: [gc, arms]            # assembly tables the recipe reads (optional)
 outputs: {<table>: {file: ..., columns: {...}, id_columns: [...], side_by_side: {key: <id>, sample_labels: <field>}, label_column: <col>, united_by: <text>}}   # id_columns optional: the columns that name a row (other text columns are facts of it); label_column, united_by: Recipe protocol
 input_tables: {<input>: <output table> | {<producing measure>: <output table>}}   # optional: the table of a given result an input reads (default its first)
+companion_tables: {<optional input>: {from: <input>, table: <output table>}}
+beside_input:                    # optional: a second reading on another input (below)
+  input: <input>
+  params: [<own parameters>]
+  inherit: [<source parameters>]
+  inputs: [<shared file inputs>]  # optional
+  when: {<param>: <value>}        # optional
+  sources:
+    <source measure>: {measure: <companion measure>, column: <new column>, given_answers: <question>, answers: <other question>}
+compare: {reference_spread: <text>, row_keys: <text>}  # optional explanations
+resolution_scope: per_bin        # per_bin (default) or aggregate
 summary: {table: <table>, columns: [...]}   # per-sample values merged into values.tsv (or null)
 pools: <summary column>           # optional: the count of windows (loops, sites) each value averages (Readings, below)
 pooled_by: <parameter>            # optional: the parameter that pools each condition's maps into one job (not pools:)
@@ -123,6 +134,7 @@ parameters:
   <name>:
     default: <value>
     type: int | float | str | list | bool
+    layers: {min: <bp>, max: <bp>}  # optional shared layers for a list used by made_by.*.each
     choices: [...]                # optional
     level: locked | convention | question    # locked = part of what is measured; convention = has an outside source,
                                               # changeable with a reason; question = the caller chooses for the question
@@ -135,6 +147,7 @@ limits: [<what the number does not measure, known biases; not a repeat of read_f
 depth_sensitive:                  # optional: the numbers follow sequencing depth (counts or sets of called features)
   draws: 1                        # equal-depth draws by default when the compared depths differ (0 = on request only)
   source: <why: tool docs or method paper>
+  reading: <what depth changes in this reading>  # optional on undrawn pile-ups
   why_off: <when draws is 0: why full depth is the default>
   check: {ratio: <x>, facts: {<fact>: <value>}, source: <the calibration>}   # when draws is 0: from which depth ratio of the compared maps a full-depth reading moves with depth; at or over it the Choices line says the data decide
 p_counts: {<p or q column>: <what it counts: units, bins, genes, regions, circular shifts>}   # when not units
@@ -166,6 +179,15 @@ samples and depth draws. Compare reads a measure result from the selected readin
 main and beside values on their shared row keys, carrying the caller's filter to columns the reading can use.
 An `also` reading can be selected with `value=` or named by a beside reading's `of:`. Its table and row keys govern
 that comparison just as they do for a main reading.
+
+The page groups condition ranges by those identifiers, including numeric ones (for example, a varying
+`set` or `site_set`). Without them it uses text columns that distinguish rows within a sample.
+`readings.across[].value_notes` maps choice values to short explanations. Compare also reads a group table
+with one row per `sample` and choice (e.g. loop strength by caller set). The main row says whether direction
+agrees or depends on the choice. `compare.row_keys` explains a multi-key page. `compare.reference_spread`
+explains the baseline spread. Both are text only. The same validity rule applies to every measure when the
+absolute change in every stratum is at most that spread. In `chromosomes.tsv`, `in_block` is 1 for members,
+0 for nonmembers and blank without a block. `block_members.tsv` uses booleans.
 
 `outputs.<table>.side_by_side` can pivot a reading on one of that table's `id_columns`. Set `key` to that column.
 Each value of the key becomes a heading and the remaining keys identify rows. The optional `sample_labels` names a
@@ -200,6 +222,20 @@ Runtime conventions (hicrun, not the recipe):
   with its drawn counterpart on its registry fields and settings and on the text columns the drawn rows share: a text
   summary column that moves with depth (a count in a sentence) does not keep rows apart. A recipe that wants the same
   draw inside one job can call `_maps.equal_depth_maps`.
+  On an undrawn call, `depth_sensitive.reading` explains the printed cis range and ratio beside the
+  `depth_draws=1` option. This needs no cutoff. Use `check` only with a calibration.
+- `companion_tables` fills an omitted optional input of a group measure from a supplied group result when
+  the table exists. For example, `loop_recovery` gets `by_set` from `values`. A path supplies only its own table.
+- `beside_input` pairs a per-sample measure's main summary column with a second full-depth reading on a
+  direct call across conditions. Give a result as `input`. Each entry in the nonempty `sources` mapping names
+  a source measure and an alternative measure, a new column and the questions answered by each input.
+  The outer `when` tests this call's parameters, a source's `when` tests its own. A source with `series: true`
+  requires two distinct registered times in place of two conditions. The companion takes `inherit` settings
+  and shared file `inputs` from the source and `params` from this call. The catalog checks the links and
+  parameter names. For example, `compartment_strength` adds `strength_pooled` beside own E1 in a time
+  series, or `strength_own` beside a supplied baseline. Queries arrange their own steps. The detail page
+  gives historical cost. The card records elapsed minutes for making and reading the companion together
+  only when a companion job ran.
 - `inputs_at` makes hicrun redo a given result whose setting differs from the measure's own (for example insulation
   tracks at another window), as the same jobs of the same measure, so they are cached and shared; the call
   result says what was made again and how to compare at the given setting. The recipe still checks tables given as paths.
@@ -338,9 +374,14 @@ Runtime conventions (hicrun, not the recipe):
 
   When the main reading's value is the call's own choice but that choice is a list (several fit ranges), name its row
   with a word (`fit: range_1`) and use `at:`; leave out a fixed row that would repeat it.
-- `pools: <summary column>`: a measure that averages many windows a row (a pile-up over loops or sites) names the
-  column that counts them. The resolution problem then says how many windows each value pools, so a value averaged
-  over many sparse windows is not read as one noisy window.
+- `resolution_scope: per_bin` (default) checks local features against Rao et al. (2014) map resolution.
+  Finer bins raise a resolution problem. Use `aggregate` for P(s), compartments, class sums or pile-ups.
+  Both keep `depth.tsv` and the card's Depth line. `pools` names the summary column counting windows.
+  An aggregate page prints that count with its column name. A per-bin problem gives the count as context.
+- A list parameter used by `made_by.*.each` can declare `layers: {min: 4000, max: 28000}`. Missing defaults
+  use the nearest shared layers in that range on a log scale (ties to the finer layer, duplicates removed).
+  Choices names the substitution. A single layer fixes the child resolution.
+- In a compartment query, `class_set` orders the applicable strength rows and selects the distance-band reading.
 
 ## Decisions
 
@@ -494,12 +535,16 @@ and, with `--references` (every reference script of `tests/references/` run agai
 
 ## Figures
 
-A figure is drawn for people, after the agent has finished, from the tables a session's jobs wrote: the agent never
-sees it. `figures/<name>.yaml` gives `title`, `measure` (one name, or a list when any of them gives the tables, with
+A figure draws from the tables a call's jobs wrote. `figures/<name>.yaml` gives `title`, `measure` (one name, or a list when any of them gives the tables, with
 `reads: {measure: [files]}`), `look_for` (what to look for in it), `parameters` (each with `level` and `source`, as a
 measure's) and, for a figure that draws other measures' tables under its own, `tracks: {measure: {file, column,
 label}}`. `figures/<name>.py` defines `draw(jobs, params, plt, read)` (and takes `tracks=` when the definition has
-tracks: each entry with that measure's `jobs` from the same session). Colour by the registry's conditions
+tracks). By default `track_scope: call` uses this call's tracks. `track_scope: session` also finds tracks from
+other calls in the same session. Match the dataset and plotted samples. `track_match: [resolution, window]`
+requires equality for each setting present on both jobs (boundary profiles). Region panels allow another
+E1 grid. Explicit track calls take precedence for their measures. Numbered captions name the sources and
+identify samples when lines come from different calls. Standalone folders have only job metadata and paths.
+Colour by the registry's conditions
 (`job.conditions`). While a figure loads, its folder and `recipes/` are on the path: `figures/_figure.py` gives what
 figures share (`number`, `condition_colours`, `DASHES`), and a figure may import a recipe helper (`_mapplot`). `reports/default.yaml` orders the figures a session report draws; the report takes one of each
 before a second of any. `tests/definitions/check_figures.py` checks each definition against its measures' outputs and

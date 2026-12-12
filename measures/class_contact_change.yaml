@@ -32,6 +32,7 @@ readings:
     - {column: mean_log2fc, table: blocks, answers: 'the mean over a block''s pixels of the log2 fold change of the two conditions'' mean O/E maps (the figure''s values): every pixel weighs alike, so the many sparse long-distance pixels and their noise lead it, and its sign can differ from the per-map means; pooled maps, no unit', differs_by: 'statistic: per-pixel log fold change of pooled maps'}
     - {column: fraction_up, table: blocks, answers: 'the share of the block''s pixels with log2FC > 0: whether the mean follows most pixels or a few'}
 cost: {cores: 8, minutes_per_group: 1}
+resolution_scope: aggregate
 retired:
   balance_scope: 'balancing replaced it: balance_scope=cis-only is balancing=cis_ice, balance_scope=stored is balancing=stored (a .hic is now read with its stored SCALE or KR; balancing=genome_ice balances it genome-wide as before)'
 parameters:

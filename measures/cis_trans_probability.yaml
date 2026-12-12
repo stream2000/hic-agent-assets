@@ -13,10 +13,11 @@ read_first:
 readings:
   main: {column: median_last_cis_over_trans, neutral: 1, basis: [n_measurable], answers: 'cis probability at the longest measurable distance over the chromosome''s pooled trans level (summed trans contacts over summed areas), median over measurable focal chromosomes'}
   also:
-    - {column: trans_fraction, answers: 'the share of all contacts in scope that are trans, T/(C+T), with the main diagonal included in cis'}
+    - {column: trans_fraction, answers: 'the share of all contacts in scope that are trans, T/(C+T), with the main diagonal counted as stored in cis'}
+    - {column: length_rho, basis: [length_rho_n], answers: 'within-map Spearman correlation of autosome length with trans share T/(C+T) (same ranks as T/C for positive cis, including the stored main diagonal)'}
     - {column: short_cis_share, answers: 'the share of cis contacts at bin-start distances below 20 kb, including the main diagonal'}
   beside:
-    - {column: trans_over_long_cis, of: trans_fraction, differs_by: 'cis contacts under 20 kb counted or left out', answers: 'trans contacts over cis contacts at bin-start distances of at least 20 kb, T/C_long'}
+    - {column: trans_over_long_cis, of: trans_fraction, differs_by: 'using only cis at bin-start distances of at least 20 kb as the denominator (main diagonal excluded)', answers: 'trans contacts over cis contacts at bin-start distances of at least 20 kb, T/C_long'}
 per: sample
 recipe: cis_trans.py
 image: custardpy-3.6.1
@@ -28,6 +29,7 @@ outputs:
   summary: {file: summary.tsv, columns: {n_cis_reaches_trans: focal chromosomes whose last measurable band is at or below pooled trans, n_measurable/n_not_measurable: focal chromosomes with or without a measurable longest-band ratio, length_rho/length_rho_n: Spearman correlation of trans share with autosome length and its number of usable autosomes}}
 summary: {table: summary, columns: [median_last_cis_over_trans, n_cis_reaches_trans, n_measurable, n_not_measurable, trans_fraction, trans_over_long_cis, short_cis_share, length_rho, length_rho_n]}
 cost: {cores: 1, minutes_per_sample_100kb: 2}
+resolution_scope: aggregate
 parameters:
   resolution:
     default: 1000000

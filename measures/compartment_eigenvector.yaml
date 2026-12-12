@@ -53,6 +53,7 @@ problems:
     table: axes.tsv
 summary: {table: summary, columns: [bins_with_E1, A_fraction, regions_weak, median_gc_rho, regions_opposite_on_check_track, regions_unoriented, regions_with_axis, regions_not_checkerboard, regions_one_sided, regions_two_block, regions_two_block_kept, regions_two_block_replaced, one_sided_share_min, axis_step_r2_max, axis_step_r2_region, axis_anchor_r_median, axis_anchor_r_min, regions_anchor_fallback]}
 cost: {cores: 2, minutes_per_sample_100kb: 0.4, minutes_range_100kb: [0.25, 0.89]}
+resolution_scope: aggregate
 balanced_trans: ['axis == trans and weight != NONE', 'trans_anchor == True and weight != NONE']   # the genome-wide trans eigenvector (axis=trans or trans_anchor) reads balanced trans contacts
 retired:
   balance_scope: 'balancing replaced it: balance_scope=cis-only is balancing=cis_ice, balance_scope=stored is balancing=stored (a .hic is now read with its stored SCALE or KR; balancing=genome_ice balances it genome-wide as before)'
@@ -61,7 +62,8 @@ parameters:
     default: 100000
     type: int
     level: question
-    source: '100 kb as in HiC-bench, the cooltools tutorial and Johnstone et al. 2020. CustardPy and ENCODE provide 25, 50 and 100 kb layers. Of 144 maps checked, one did not give a readable 100 kb held-out result.'
+    source: '100 kb is the modal published compartment bin size (7 of 18 papers in the evidence corpus; 25-50 kb in 5, 250-500 kb in 4; Johnstone et al. 2020; HiC-bench; cooltools tutorial). CustardPy 3.6.1 (custardpy_process_cool / makeEigen_cool.sh and custardpy_process_hic / makeEigen.sh) runs 25, 50 and 100 kb; HOMER 4.11.1 runHiCpca.pl defaults to 50 kb (-window 100 kb); cooltools 0.7.0 and FAN-C 0.9.28 take the input bin size with no Rao 1,000-contacts/bin gate; Lieberman-Aiden et al. 2009 Fig. 3G computed 100 kb eigenvectors on a 1 Mb map-resolution map. Of 144 maps checked, one did not give a readable 100 kb held-out result.'
+    decision: '100 kb by default: eigenvectors pool contacts across whole chromosomes and are not governed by the Rao 2014 per-bin map resolution (which is for local features). Coarsening to 1-2.5 Mb to satisfy that per-bin rule drops the 0-1 Mb distance band and lets >10 Mb contacts dominate all-distance saddle strength. Move to 250-500 kb when split-half held-out H or within-condition E1 correlation shows the 100 kb axis is noisy.'
     alternatives: {250000: 'a coarser layer to inspect explicitly when 100 kb held-out segregation is weak; E1 uses cis contacts', 1000000: Lieberman-Aiden et al. 2009 (1 Mb)}
   chroms:
     default: autosomes

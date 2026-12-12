@@ -52,7 +52,7 @@ def read_domains(path, chroms):
 def spell(table, clr_names):
     """The table with its chromosomes spelled as the map spells them ('1' ~ 'chr1'); rows elsewhere dropped."""
     from _hic import name_map
-    mapping = name_map(table.chrom.astype(str).unique(), clr_names)
+    mapping = name_map(table.chrom.astype(str).unique(), clr_names, join=('intervals', 'map'))
     out = table.assign(chrom=table.chrom.astype(str).map(mapping))
     return out.dropna(subset=['chrom']).reset_index(drop=True), {k: v for k, v in mapping.items() if k != v}
 
@@ -443,8 +443,11 @@ def rescaled_readouts(matrix, flank):
     lo, hi = rescaled_block(n, flank)
     between = np.concatenate([matrix[:lo, lo:hi].ravel(), matrix[lo:hi, hi:].ravel()])
     with np.errstate(invalid='ignore'):
-        return {'domain_oe': float(np.nanmean(matrix[lo:hi, lo:hi])) if np.isfinite(matrix[lo:hi, lo:hi]).any() else np.nan,
-                'flank_oe': float(np.nanmean(between)) if np.isfinite(between).any() else np.nan,
+        inside = matrix[lo:hi, lo:hi]
+        domain_oe = float(np.nanmean(inside)) if np.isfinite(inside).any() else np.nan
+        flank_oe = float(np.nanmean(between)) if np.isfinite(between).any() else np.nan
+        return {'domain_oe': domain_oe, 'flank_oe': flank_oe,
+                'domain_over_flank': domain_oe / flank_oe if np.isfinite(flank_oe) and flank_oe != 0 else np.nan,
                 'block': [lo, hi]}
 
 

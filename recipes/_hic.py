@@ -152,12 +152,45 @@ def _json_default(value):
     raise TypeError(type(value).__name__)
 
 
-def name_map(reference_names, map_names):
-    """{reference name: map name} for the chromosomes both have, matching '1'~'chr1' and 'MT'~'chrM'."""
-    by_bare = {}
-    for name in map_names:
-        by_bare.setdefault(_bare(name), name)
-    return {ref: by_bare[_bare(ref)] for ref in reference_names if _bare(ref) in by_bare}
+def name_map(reference_names, map_names, *, join=None, require_all=False):
+    """Match exact names first, then unique chr/MT aliases. Never collapse phased copies.
+
+    For an interval join, name the two sources in `join` to reject disjoint nonempty chromosome
+    sets. Sparse annotations need not cover every chromosome. Use require_all when every input
+    interval must be interpretable against the second source.
+    """
+    refs, names = dict.fromkeys(reference_names), dict.fromkeys(map_names)
+    aliases = {}
+    for name in names:
+        aliases.setdefault(_bare(name), []).append(name)
+    matched = {}
+    for ref in refs:
+        if ref in names:
+            matched[ref] = ref
+        elif candidates := aliases.get(_bare(ref)):
+            if len(candidates) > 1:
+                raise ValueError(f'ambiguous chromosome {ref!r}: matches {", ".join(map(str, candidates))}')
+            matched[ref] = candidates[0]
+    if join and refs and ((names and not matched) or (require_all and len(matched) != len(refs))):
+        missing = [c for c in refs if c not in matched]
+        raise ValueError(f'{join[0]} chromosome names {_spelling(missing)} do not match {join[1]} '
+                         f'{_spelling(names)}; check the assembly and chromosome names')
+    return matched
+
+
+def align_chroms(frame, names, join, *, columns=('chrom',), require_all=False):
+    """Spell BED or BEDPE columns as in the other input, keeping unmatched rows for scope accounting."""
+    source = {c: frame[c].astype(str) for c in columns}
+    mapping = name_map((n for col in source.values() for n in col.unique()), names,
+                       join=join, require_all=require_all)
+    return frame.assign(**{c: col.map(mapping).fillna(col) for c, col in source.items()})
+
+
+def align_track(frame, names, label):
+    """Use the first spelling seen for each chromosome across a series of input tracks."""
+    frame = align_chroms(frame, names, (label, 'earlier tracks'))
+    names.update(dict.fromkeys(frame.chrom.unique()))
+    return frame
 
 
 def reference_contig(chrom, length, reference_sizes, *, phased=True):
@@ -400,7 +433,7 @@ def read_mask(path, clr):
     if ((table.start < 0) | (table.start % res != 0) | (table.end <= table.start) |
             (table.end - table.start > res)).any():
         raise ValueError(f'mask: its bins are not this map\'s {res} bp bins; call common_mask at resolution={res}')
-    aliases = name_map(table.chrom.unique(), clr.chromnames)
+    aliases = name_map(table.chrom.unique(), clr.chromnames, join=('mask', 'map'))
     for chrom, rows in table.groupby('chrom', sort=False):
         name = chrom if chrom in clr.chromnames else aliases.get(chrom)
         if name is not None:

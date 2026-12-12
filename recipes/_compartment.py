@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
-from _hic import (_bare, arms_view, chromosome_parts, excluding_nonconverged, gc_track, select_chroms, weight_facts,
+from _hic import (align_chroms, arms_view, chromosome_parts, excluding_nonconverged, gc_track, select_chroms, weight_facts,
                   weight_ignore_diags)
 
 SEED = 42    # scipy's iterative eigensolver uses the numpy RNG
@@ -64,9 +64,10 @@ def peak_density(path, bins):
     peaks = pd.read_csv(path, sep='\t', header=0 if has_header else None, comment='#', usecols=[0, 1, 2])
     peaks.columns = ['chrom', 'start', 'end']
     mid = (peaks.start.to_numpy(np.int64) + peaks.end.to_numpy(np.int64)) // 2
-    pchrom = np.array([_bare(c) for c in peaks.chrom.astype(str)])
+    peaks = align_chroms(peaks, bins.chrom.astype(str).unique(), ('peaks', 'bins'))
+    pchrom = peaks.chrom.to_numpy()
     counts = np.zeros(len(bins))
-    bchrom = np.array([_bare(c) for c in bins.chrom.astype(str)])
+    bchrom = bins.chrom.astype(str).to_numpy()
     for c in np.unique(bchrom):
         rows = np.flatnonzero(bchrom == c)
         starts = bins.start.to_numpy(np.int64)[rows]

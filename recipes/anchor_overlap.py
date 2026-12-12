@@ -15,9 +15,10 @@ import numpy as np
 import pandas as pd
 from scipy.stats import fisher_exact
 
-from _hic import Timer, _bare, joined_chroms, joined_left_out, read_job, write_result
+from _hic import Timer, _bare, name_map, joined_chroms, joined_left_out, read_job, write_result
 from _loops import loop_inputs, read_calls
 from _stats import difference_columns
+from _set_overlap import membership
 
 
 def read_bed(path):
@@ -37,12 +38,28 @@ def read_bed(path):
     return out.reset_index(drop=True)
 
 
+def align_set(frame, columns, label, names):
+    """Allow aliases across sets, but require one spelling per chromosome within a BED or both BEDPE ends."""
+    seen = {}
+    for column in columns:
+        for chrom in frame[column].unique():
+            key = _bare(chrom)
+            if key in seen and seen[key] != chrom:
+                raise ValueError(f'{label} has two spellings of one chromosome: {seen[key]!r} and {chrom!r}')
+            seen[key] = chrom
+    matched = name_map(seen.values(), names)
+    spelling = {c: matched.get(c, c) for c in seen.values()}
+    names.update(spelling.values())
+    for column in columns:
+        frame[column] = frame[column].map(spelling)
+
+
 class Union:
     """The union of a set of intervals per chromosome, for 'does an interval touch any of them' (>= 1 bp)."""
 
     def __init__(self, chrom, start, end):
         self.by = {}
-        frame = pd.DataFrame({'chrom': [_bare(c) for c in chrom], 'start': start, 'end': end})
+        frame = pd.DataFrame({'chrom': chrom, 'start': start, 'end': end})
         for c, part in frame.groupby('chrom', sort=False):
             part = part.sort_values('start')
             s, e = part.start.to_numpy(np.int64), part.end.to_numpy(np.int64)
@@ -56,7 +73,8 @@ class Union:
 
     def hits(self, chrom, start, end):
         out = np.zeros(len(start), bool)
-        chrom = np.array([_bare(c) for c in chrom])
+        mapping = name_map(np.unique(chrom), self.by, join=('intervals', 'overlap targets'))
+        chrom = np.array([mapping.get(c, c) for c in chrom])
         start, end = np.asarray(start, np.int64), np.asarray(end, np.int64)
         for c in np.unique(chrom):
             if c not in self.by:
@@ -156,6 +174,12 @@ def main():
     loops = {}
     for label, _, path in loop_inputs(job, 'loops'):
         loops[label] = read_calls(path).reset_index(drop=True)
+    # Align before filtering so a second spelling cannot be hidden by the chromosome scope.
+    names = set()
+    for label, frame in sites.items():
+        align_set(frame, ('chrom',), f'sites {label}', names)
+    for label, frame in loops.items():
+        align_set(frame, ('chrom1', 'chrom2'), f'loops {label}', names)
     # the chromosomes both inputs cover: a site where the loops were not called is not apart from them
     kept, joined = joined_chroms(job, {**{f'sites {k}': v.chrom for k, v in sites.items()},
                                        **{f'loops {k}': (v.chrom1, v.chrom2) for k, v in loops.items()}})
@@ -194,7 +218,8 @@ def main():
             union = Union(sframe.chrom.to_numpy(str), sframe.start.to_numpy(), sframe.end.to_numpy())
             for lname, lframe in loops.items():
                 (c1, s1, e1), (c2, s2, e2) = anchors(lframe, flank)
-                h1, h2 = union.hits(c1, s1, e1), union.hits(c2, s2, e2)
+                hits = union.hits(np.concatenate([c1, c2]), np.concatenate([s1, s2]), np.concatenate([e1, e2]))
+                h1, h2 = np.split(hits, 2)
                 hit = (h1 | h2) if rule == 'either' else (h1 & h2)
                 key = key_of(lframe, ['chrom1', 'start1', 'end1', 'chrom2', 'start2', 'end2'])
                 items[(lname, sname)] = pd.Series(hit, index=key.to_numpy())
@@ -223,6 +248,9 @@ def main():
     facts = dict(direction=direction, anchor_flank_bp=flank, site_sets={k: len(v) for k, v in sites.items()},
                  loop_sets={k: len(v) for k, v in loops.items()}, seconds=timer.seconds(),
                  **joined, tool='interval overlap of >= 1 bp as bedtools intersect -u / pairtobed; scipy.stats.fisher_exact two-sided')
+    if p.get('against') is not None:
+        count_loops = direction == 'loops_at_sites'
+        facts['on_these_data'] = membership(loops if count_loops else sites, [p['against']], loops=count_loops)
     write_result(job, tables=tables, facts=facts, notes=sorted(set(notes)))
 
 

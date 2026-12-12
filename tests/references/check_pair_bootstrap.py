@@ -67,6 +67,9 @@ oe8 = {}
 for x, y, v in zip(gp.chrom1, gp.chrom2, gp.oe):
     oe8[(x, y)] = oe8[(y, x)] = v
 ch = pd.read_csv(g['tables']['chromosomes'], sep='\t').set_index('chrom')
+assert set(ch.index[ch.in_block == 1]) == {'chr1', 'chr2', 'chr3'}
+assert set(ch.index[ch.in_block == 0]) == set(ch.index) - {'chr1', 'chr2', 'chr3'}
+assert ch.loc[ch.in_block == 0, 'oe_with_block'].idxmax() == 'chr4'
 for c in ch.index:
     want = np.mean([oe8[(c, k)] for k in ('chr1', 'chr2', 'chr3') if k != c])
     assert np.isclose(ch.loc[c, 'oe_with_block'], want, rtol=1e-12), c

@@ -22,9 +22,10 @@ readings:
     - {column: mean_abs_drf, table: summary, answers: 'how far the map departs from the reference on either side (magnitude): another question than the signed mean, not a check of it'}
     - {column: sd_drf, table: summary, answers: 'the spread of DRF over bins'}
     - {column: n_segments, table: summary, answers: 'the segments of the map''s treated group against the controls (segments.tsv): a per-bin screen whose count moves with the threshold and the group sizes; 0 with a group of one map'}
+    - {column: pearson, table: pairs, where: {role_a: control, role_b: control}, absent: 'needs two or more control_samples', answers: 'control-control pair correlations (pairs.tsv): Pearson r between control maps under reference_sample; a held-out shared-reference baseline when reference_sample is not built from control_samples, whereas controls used to build a pooled reference also contribute to the reference'}
     - {column: spearman, table: pairs, of: pearson, differs_by: 'ranks or values', answers: 'the same agreement of two maps'' tracks on ranks: a few bins of large DRF carry Pearson r more than the ranks'}
   also:
-    - {column: pearson, table: pairs, answers: 'which maps'' DRF tracks agree, another comparison than each map against the reference: Pearson r of two maps'' tracks over the bins evaluable in both, one row per pair (pair names it), every map against every other; which perturbations agree is read from the whole table, not from each map against one of them (a map can agree most with one outside the group it was expected in). All tracks share the reference map, whose noise raises every pair alike, so a pair of control maps gives the floor. Neighbouring bins share their windows, so there is no p over bins'}
+    - {column: pearson, table: pairs, answers: 'which maps'' DRF tracks agree, another comparison than each map against the reference: Pearson r of two maps'' tracks over the bins evaluable in both, one row per pair (pair names it), every map against every other; which perturbations agree is read from the whole table, not from each map against one of them (a map can agree most with one outside the group it was expected in). All tracks share reference_sample, so reference noise can affect their correlations; compare treated pairs with the observed control pairs under the same reference (when reference_sample is pooled from control_samples, those controls also contribute to the reference). Neighbouring bins share their windows, so there is no p over bins'}
 methods: [replicates_are_the_unit]
 per: group
 recipe: drf.py
@@ -58,7 +59,21 @@ parameters:
     type: int
     level: question
     source: 'custardpy_differential_DRF -r default 25000; the stored layer nearest 25 kb'
-  reference_sample: {default: null, type: str_or_null, level: question, source: 'the map every DRF is relative to (custardpy_differential_DRF: the first input sample); required'}
+  reference_sample:
+    default: null
+    type: str_or_null
+    level: question
+    source: 'the map every DRF is relative to (custardpy_differential_DRF:161-172,208-216 and DirectionalRelativeFreq.py:11-24 take the first input sample; h1d calculateTwoSample.py:3-43 takes one control matrix; Nakato et al. 2023 Nat Commun 14:5647 Fig. 7 used the pooled control); required'
+    decision: >-
+      Pooled control vs a single held-out control library is a choice with a trade-off. Nakato et al. 2023 used a
+      pooled control (the published practice), which can reduce sampling noise in the reference matrix, but any
+      controls used to build that pool also contribute to the reference rather than being independent of it. Holding
+      out a separate control library (excluded from control_samples) avoids that overlap, while leaving a single
+      library's sampling noise in every track. All tracks share reference_sample, so reference noise can affect their
+      correlations; compare treated pairs with the observed control pairs under the same reference (printed under on
+      these data and role_a=control, role_b=control when two or more control_samples are given), noting that control
+      pairs serve as a held-out shared-reference baseline only when reference_sample is not built from
+      control_samples, and check sensitivity when both a pooled control and individual control replicates exist.
   control_samples:
     default: []
     type: list
@@ -111,5 +126,6 @@ limits:
   - 'Depth not matched; the per-chromosome scaling removes total depth, not its distance profile.'
 sources:
   - Nakato R. et al. 2023, Nat Commun 14:5647 (directional relative frequency and differential DRF regions)
+  - HiC1Dmetrics / h1d 0.2.10 (https://github.com/wangjk321/HiC1Dmetrics, calculateTwoSample.py:3-43)
   - CustardPy 3.6.1 (custardpy 0.9.2) DirectionalRelativeFreq.py, custardpy_differential_DRF
 reference: compared with a direct run of custardpy 3.6.1 (image custardpy-3.6.1)

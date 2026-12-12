@@ -10,7 +10,7 @@ labels in their condition's colour)."""
 import numpy as np
 import pandas as pd
 
-from _hic import Timer, read_job, write_result
+from _hic import Timer, align_chroms, name_map, read_job, write_result
 
 
 def main():
@@ -29,26 +29,24 @@ def main():
         raise ValueError('start= and end= cut one chromosome; chrom genome draws every chromosome whole')
     if chrom in (None, 'first'):   # the first chromosome of the first track that has values
         chrom = with_values[0]
-    key = lambda c: str(c).lower().replace('chr', '')
-    wanted = [key(c) for c in with_values] if genome else [key(chrom)]
+    wanted = with_values if genome else list(name_map([str(chrom)], with_values, join=('chrom', 'first track')).values())
     if job['inputs'].get('reference'):
         items = [{'label': 'baseline', 'path': job['inputs']['reference'], 'group': 'baseline'}] + items
     frames = []
     groups = {}
     for item in items:
         t = pd.read_csv(item['path'], sep='\t', usecols=['chrom', 'start', 'end', col])
-        t = t[t.chrom.astype(str).map(key).isin(wanted)].copy()
+        t = align_chroms(t, wanted, (item['label'], 'requested chromosomes'))
+        t = t[t.chrom.isin(wanted)]
         if p.get('start') is not None:
             t = t[t.end > int(p['start'])]
         if p.get('end') is not None:
             t = t[t.start < int(p['end'])]
-        t['chrom'] = t.chrom.astype(str).map(key)
         frames.append(t.set_index(['chrom', 'start'])[col].rename(item['label']))
         groups[item['label']] = item.get('group', '')
     wide = pd.concat(frames, axis=1)
     wide = wide.loc[sorted(wide.index, key=lambda i: (wanted.index(i[0]), i[1]))]
-    names = {key(c): c for c in with_values if key(c) in wanted} | {k: k for k in wanted if k not in map(key, with_values)}
-    wide.rename(index=names, level=0).to_csv(out / 'profiles.tsv', sep='\t', float_format='%.5g')
+    wide.to_csv(out / 'profiles.tsv', sep='\t', float_format='%.5g')
     files = {}
     import matplotlib
     matplotlib.use('Agg')
@@ -84,13 +82,13 @@ def main():
                 ax.axvline((offsets[c] - 0.5e6) / 1e6, color='0.75', lw=0.4)
     if genome:
         axes[-1].set_xticks([(offsets[c] + ends[c] / 2) / 1e6 for c in wanted])
-        axes[-1].set_xticklabels([names[c] for c in wanted], fontsize=6, rotation=90)
+        axes[-1].set_xticklabels(wanted, fontsize=6, rotation=90)
         axes[-1].set_xlabel('chromosome')
     else:
-        axes[-1].set_xlabel(f'{names[wanted[0]]} (Mb)')
+        axes[-1].set_xlabel(f'{wanted[0]} (Mb)')
     fig.savefig(out / 'profiles.png', dpi=110, bbox_inches='tight')
     files['plot'] = out / 'profiles.png'
-    facts = {'chrom': 'genome' if genome else chrom, 'chroms': [names[c] for c in wanted], 'samples': order,
+    facts = {'chrom': 'genome' if genome else chrom, 'chroms': wanted, 'samples': order,
              'bins': int(len(wide)), 'seconds': timer.seconds()}
     write_result(job, tables={'profiles': out / 'profiles.tsv'}, files=files, facts=facts)
 

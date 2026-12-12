@@ -132,7 +132,7 @@
     "",
     ""
    ],
-   "differs_by": "normalization (each map's own distance expected, or one total for every map)",
+   "differs_by": "normalization (each map's own distance expected, or one total for every map). The cis share moves with the map's overall reach. A rise alone does not show a gain specific to the sites",
    "name": "scaled_contacts",
    "other_sign": [],
    "role": "beside",

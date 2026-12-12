@@ -1,0 +1,9 @@
+name: oci_change
+title: OCI change against each feature by condition
+measure: oci_feature_association
+reads: [paired.tsv, associations.tsv]
+look_for: >-
+  Each point is a window with both values. Above zero the comparison condition has a higher mean OCI than the
+  reference. Compare corrected and raw changes to see what survives removal of chromosome and neighbourhood trends.
+  Each panel gives Spearman rho across windows. Read the circular-shift p in null.tsv for spatial dependence.
+  The separate by_sample.tsv correlations describe OCI levels within individual samples.

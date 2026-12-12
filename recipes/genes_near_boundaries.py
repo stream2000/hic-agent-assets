@@ -49,7 +49,7 @@ import pandas as pd
 from scipy import sparse, stats
 
 from _genes import match_ids, read_genes
-from _hic import Timer, read_job, write_result
+from _hic import Timer, align_chroms, name_map, read_job, write_result
 from _spatial import arm_blocks
 
 QUANTILES = [('null_q25', 0.25), ('null_q75', 0.75), ('null_q05', 0.05), ('null_q95', 0.95), ('null_q025', 0.025),
@@ -113,8 +113,10 @@ def test_members(path, genes, id_column):
         pool = {}
         for j, key in enumerate(keys(genes[['chrom', 'start', 'end']])):
             pool.setdefault(key, []).append(j)
-        for i, key in zip(np.flatnonzero(~named), keys(t[~named.to_numpy()])):
-            hits[i] = pool.get(key, [])
+        entries = keys(t[~named.to_numpy()])
+        mapping = name_map((c for c, _, _ in entries), genes.chrom.unique(), join=('test_genes', 'genes'))
+        for i, (chrom, start, end) in zip(np.flatnonzero(~named), entries):
+            hits[i] = pool.get((mapping.get(chrom, chrom), start, end), [])
     one = [h[0] for h in hits if len(h) == 1]
     rows = np.unique(np.array(one, dtype=int))
     return rows, {'given': len(t), 'by_id': int(named.sum()), 'by_coordinates': int((~named).sum()),
@@ -296,6 +298,7 @@ def main():
              if isinstance(given, dict) else dict.fromkeys(sets, read_intervals(given, 'background_boundaries')))
     genes = read_genes(ins['genes']).reset_index(drop=True)
     genes['chrom'] = genes.chrom.astype(str)
+    chroms = genes.chrom.unique()
     rows, entries = test_members(ins['test_genes'], genes, p['id_column'])
     matched = (f'{entries["given"]} test entries ({entries["by_id"]} named by {p["id_column"]}, '
                f'{entries["by_coordinates"]} by chrom, start, end): {entries["genes"]} genes of the {len(genes)} matched, '
@@ -314,8 +317,15 @@ def main():
     profiles, said_lines, per_set, notes = {}, [], {}, []
     for name, path in sets.items():
         test = read_intervals(path, f'boundary set {name}' if len(sets) > 1 else 'boundaries')
+        test = align_chroms(test, chroms, (f'boundaries {name}', 'genes'))
+        back = align_chroms(backs[name], chroms, (f'background_boundaries {name}', 'genes'))
         own = []
-        profs, draws, counts = profile(test, backs[name], pts, members, p, arms, own)
+        for label, frame in [('test', test), ('background', back)]:
+            missing = (~frame.chrom.isin(chroms)).sum()
+            if missing:
+                own.append(f'{missing} of {len(frame)} {label} boundaries are on chromosomes absent from the gene '
+                           'table. They stay in the set and have no gene hits.')
+        profs, draws, counts = profile(test, back, pts, members, p, arms, own)
         notes += [f'{name}: {x}' for x in own] if len(sets) > 1 else own
         profiles[name] = profs
         per_set[name] = dict(counts, n_background_boundaries=int(len(backs[name])))

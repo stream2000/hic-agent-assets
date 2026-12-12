@@ -31,7 +31,7 @@ import os
 import numpy as np
 import pandas as pd
 
-from _hic import Timer, read_job, write_result
+from _hic import Timer, align_chroms, read_job, write_result
 from _loops import (BEDPE, feature_ids, loop_inputs, loop_length, match_choice, match_options, match_text, matched_mask,
                     read_calls)
 
@@ -108,6 +108,8 @@ def main():
     if not len(fixed):
         raise ValueError('the fixed loop set has no intrachromosomal loop')
     sets = [(label, group, read_calls(path)) for label, group, path in loop_inputs(job, 'calls')]
+    sets = [(label, group, align_chroms(calls, fixed.chrom1.unique(), (label, 'fixed loops'),
+                                        columns=('chrom1', 'chrom2'))) for label, group, calls in sets]
     widths = sorted({int(w) for f in [fixed] + [f for _, _, f in sets]
                      for w in pd.concat([f.end1 - f.start1, f.end2 - f.start2]).unique()})
     tol = match_options(p.get('match_tolerance_bp'))

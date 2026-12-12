@@ -128,7 +128,7 @@ def load_sites(path, clr, chroms, p, what, raw=None):
     strand = column_of(raw.columns, p.get('strand_column'))
     if strand is not None:
         sites['strand'] = raw[strand].astype(str).to_numpy()
-    mapping = name_map(sites.chrom.astype(str).unique(), clr.chromnames)
+    mapping = name_map(sites.chrom.astype(str).unique(), clr.chromnames, join=('sites', 'map'))
     sites['chrom'] = sites.chrom.astype(str).map(mapping)
     sites = sites.dropna(subset=['chrom'])
     sites = sites.loc[sites.chrom.isin(chroms)].drop_duplicates(['chrom', 'start', 'end']).reset_index(drop=True)

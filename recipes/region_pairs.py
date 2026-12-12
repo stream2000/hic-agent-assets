@@ -13,7 +13,7 @@ import cooltools
 import numpy as np
 import pandas as pd
 
-from _hic import (Timer, _bare, balanced_total, masked_cooler, read_job, read_mask, read_weights, scope_of,
+from _hic import (Timer, align_chroms, balanced_total, masked_cooler, read_job, read_mask, read_weights, scope_of,
                   select_chroms, weight_attrs, weight_factors, weight_ignore_diags, write_result)
 from common_mask import empty_rows
 from _loops import local_ring, masked_oe_sums
@@ -57,13 +57,6 @@ def read_pairs(path):
                                                     'start2': np.int64, 'end2': np.int64})
 
 
-def chrom_of(name, names):
-    if name in names:
-        return name
-    by_bare = {_bare(n): n for n in names}
-    return by_bare.get(_bare(name))
-
-
 def build_pairs(job, p, clr, chroms, notes):
     """Rows: class, name, the two windows, and for flanked intervals the role (core, left_flank, ...)."""
     names = list(clr.chromnames)
@@ -93,9 +86,10 @@ def flank_pairs(flanked, fixed, multiple, names, chroms, sizes, notes):
                 rows.append({'class': f'{cls}:{role}', 'name': name, 'interval': interval,
                              **dict(zip(BEDPE, (*a, *b)))})
 
-        for iv in read_bed(path).itertuples(index=False):
-            c = chrom_of(iv.chrom, names)
-            if c is None or c not in chroms:
+        intervals = align_chroms(read_bed(path), names, (cls, 'map'))
+        for iv in intervals.itertuples(index=False):
+            c = iv.chrom
+            if c not in chroms:
                 continue
             w = max(1, round((fixed if fixed is not None else iv.end - iv.start) * multiple))
             core = (c, int(iv.start), int(iv.end))
@@ -236,8 +230,7 @@ def end_widths(e, res):
 
 def on_chroms(frame, names, chroms, notes):
     """The pairs with both windows on the chosen chromosomes (map names), the others counted in a note."""
-    frame['chrom1'] = [chrom_of(c, names) for c in frame.chrom1]
-    frame['chrom2'] = [chrom_of(c, names) for c in frame.chrom2]
+    frame = align_chroms(frame, names, ('pairs', 'map'), columns=('chrom1', 'chrom2'))
     off = frame.chrom1.isin(chroms) & frame.chrom2.isin(chroms)
     if (~off).any():
         notes.append(f'{int((~off).sum())} pairs are off the chosen chromosomes and are left out')

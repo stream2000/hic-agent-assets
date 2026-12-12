@@ -23,6 +23,7 @@ outputs:
   draws: {file: draws.tsv}
 summary: null
 cost: {cores: 2, minutes_per_sample_100kb: 2}
+resolution_scope: per_bin
 parameters:
   region: {default: null, type: str, level: question, source: 'as contact_map; required (a whole chromosome gives the whole correlation map)'}
   region2: {default: null, type: str, level: question, source: 'a second region on the same chromosome; null = the region against itself'}

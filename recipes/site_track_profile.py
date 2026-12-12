@@ -63,7 +63,8 @@ import pandas as pd
 
 from _boundary_calls import window_on_grid
 from _chroms import homolog_groups, part_of, split_parts
-from _hic import Timer, _bare, read_job, write_result
+from _set_overlap import membership
+from _hic import Timer, _bare, name_map, read_job, write_result
 from _spatial import arm_blocks, bp_offsets, interval, shift_floor
 
 MAIN_COLUMNS = ('chrom', 'start', 'end')
@@ -111,11 +112,13 @@ def read_sites(path):
     how = 'every row'
     if has_header:
         frame = frame.rename(columns={c: c.lower() for c in frame.columns})
+        boundary_rule = None
         for flag, what in (('is_boundary', 'the is_boundary rows (a boundary track)'),
                            ('evaluable', 'the evaluable rows (a boundary table)')):
             if flag in frame.columns:
                 frame = frame[frame[flag].astype(str).str.lower().isin(['true', '1'])].reset_index(drop=True)
                 how = what
+                boundary_rule = frame.get('threshold_rule')
                 break
         names = {'chr': 'chrom', 'chromosome': 'chrom', 'chromstart': 'start', 'chromend': 'end'}
         frame = frame.rename(columns=names)
@@ -125,6 +128,8 @@ def read_sites(path):
         out['name'] = frame['name'].astype(str) if 'name' in frame.columns else ''
         out['strand'] = frame['strand'].astype(str) if 'strand' in frame.columns else '.'
         out['summit'] = frame['peak'].astype(int) if 'peak' in frame.columns else -1
+        if boundary_rule is not None:
+            out['threshold_rule'] = boundary_rule
         return out, how
     out = pd.DataFrame({'chrom': frame[0].astype(str), 'start': frame[1].astype(int), 'end': frame[2].astype(int)})
     out['name'] = frame[3].astype(str) if frame.shape[1] > 3 else ''
@@ -149,10 +154,17 @@ def expand_homolog_sites(sites, track_names):
 class Track:
     """One chromosome-indexed per-bin track; window means as deepTools computes them from bigWig bases."""
 
-    def __init__(self, frame, column, missing):
+    def __init__(self, frame, column, missing, label, track_names):
         self.missing = missing
         self.chroms = {}
-        for chrom, part in frame.groupby(frame.chrom.astype(str), sort=False):
+        names = frame.chrom.astype(str)
+        keys = name_map(names.unique(), track_names)
+        seen = {}
+        for chrom, part in frame.groupby(names, sort=False):
+            key = keys[chrom]
+            if key in seen:
+                raise ValueError(f'track {label} has two spellings of one chromosome: {seen[key]!r} and {chrom!r}')
+            seen[key] = chrom
             part = part.sort_values('start')
             s, e = part.start.to_numpy(np.int64), part.end.to_numpy(np.int64)
             if np.any(s[1:] < e[:-1]):
@@ -162,11 +174,11 @@ class Track:
             length = (e - s).astype(float)
             cv = np.concatenate([[0.0], np.cumsum(np.where(ok, v * length, 0.0))])
             cl = np.concatenate([[0.0], np.cumsum(np.where(ok, length, 0.0))])
-            self.chroms[_bare(chrom)] = (s, e, v, ok, cv, cl)
+            self.chroms[key] = (s, e, v, ok, cv, cl)
         self.bin_size = int(np.median(np.concatenate([c[1] - c[0] for c in self.chroms.values()])))
 
     def has(self, chrom):
-        return _bare(chrom) in self.chroms
+        return chrom in self.chroms
 
     def flat(self):
         """All chromosomes end to end (each at its own offset, its length = its last bin end): (offset and length per
@@ -209,12 +221,12 @@ class Track:
 
     def means(self, chrom, a, b):
         """Mean of the track over [a, b) for arrays of windows on one chromosome."""
-        s, e, v, ok, cv, cl = self.chroms[_bare(chrom)]
+        s, e, v, ok, cv, cl = self.chroms[chrom]
         return self._means(s, e, v, ok, cv, cl, a, b)
 
     def sums(self, chrom, a, b):
         """(sum of value x bases, bases with a value) over [a, b) for arrays of windows on one chromosome."""
-        s, e, v, ok, cv, cl = self.chroms[_bare(chrom)]
+        s, e, v, ok, cv, cl = self.chroms[chrom]
         return self._sums(s, e, v, ok, cv, cl, a, b)
 
     def _means(self, s, e, v, ok, cv, cl, a, b):
@@ -727,7 +739,7 @@ def spatial_contrast(kept, built, p, step, ref, others, references, notes, pool_
                     boot[key].append(v)
     # circular shift of every set (one offset per chromosome and draw, shared by the sets)
     first = built[0][2]
-    chroms = sorted({_bare(c) for n in sets for c in kept[n][0].chrom})
+    chroms = sorted({c for n in sets for c in kept[n][0].chrom}, key=_bare)
     lengths = [int(first.chroms[c][1].max()) for c in chroms]
     offsets = bp_offsets(lengths, draws, seed)
     code = {c: i for i, c in enumerate(chroms)}
@@ -737,7 +749,7 @@ def spatial_contrast(kept, built, p, step, ref, others, references, notes, pool_
     track_bins = p.get('grid', 'site') == 'track_bins' and p['mode'] == 'reference_point'
     for name in sets:                       # per set, once: windows at the observed sites (a shift translates them)
         sites, mats, centre_cols, k, short = kept[name]
-        names = np.array([_bare(c) for c in sites.chrom.astype(str)])
+        names = sites.chrom.to_numpy(str)
         ci_ = np.array([code[c] for c in names], int) if len(names) else np.zeros(0, int)
         a0, b0, _, _, sh = windows(sites, p, step)
         cols, ci, fi = needed_columns(centre_cols, k, a0.shape[1])
@@ -832,6 +844,35 @@ def site_means(matrix, centre_cols, flank_bins):
     return mean, n_finite, centre, centre_mean, flank
 
 
+def _flank_label(bp):
+    bp = int(bp)
+    if bp >= 1_000_000 and bp % 1_000_000 == 0:
+        return f'{bp // 1_000_000} Mb'
+    if bp >= 1000 and bp % 1000 == 0:
+        return f'{bp // 1000} kb'
+    return f'{bp} bp'
+
+
+def insulation_lines(kept, flank_bp, mode):
+    """The profile has point estimates only. Explain the scale without assigning a direction to each value."""
+    where = 'body mean' if mode == 'scale_regions' else 'offset 0'
+    scale = (f'center ({where}) is relative to the chromosome baseline. Higher scores mean more contacts '
+             'across the locus. A score alone does not establish a domain.')
+    if flank_bp:
+        scale += f' center_minus_flank subtracts the mean at +/-{_flank_label(flank_bp)} from center.'
+    lines = [scale + ' These are point estimates without intervals.']
+    # The sites determine which boundaries were selected. The score tracks may use other callers.
+    rules = {str(rule) for sites, *_ in kept.values() if 'threshold_rule' in sites
+             for rule in sites.threshold_rule.dropna().unique()}
+    if 'crane_delta' in rules:
+        lines.append('crane_delta calls boundaries at delta zero crossings where the delta strength '
+                     '(boundary_strength) meets the cutoff.')
+    if rules & {'Li', 'Otsu'} or np.isfinite(pd.to_numeric(list(rules), errors='coerce')).any():
+        lines.append('With Li, Otsu or a numeric cutoff, boundaries are local minima whose prominence '
+                     '(boundary_strength) passes the cutoff.')
+    return lines
+
+
 def main():
     job, out = read_job()
     p = job['params']
@@ -854,8 +895,13 @@ def main():
     missing = p['missing']
     if missing not in ('skip', 'zero'):
         raise ValueError(f"missing is 'skip' or 'zero', got {missing!r}")
-    built = [(label, cond, Track(frame, column, missing)) for label, cond, frame in tracks]
-    track_names = list(dict.fromkeys(tracks[0][2].chrom.astype(str)))
+    # Use actual track spellings for sites, arrays and spatial blocks. Only the alias index strips chr.
+    spelling = {}
+    for _, _, frame in tracks:
+        for chrom in frame.chrom.astype(str).unique():
+            spelling.setdefault(_bare(chrom), chrom)
+    track_names = list(spelling.values())
+    built = [(label, cond, Track(frame, column, missing, label, track_names)) for label, cond, frame in tracks]
     copies = [c for members in homolog_groups(track_names).values() if len(members) > 1 for c in members]
     pool = p.get('pool')
     pooled = {}
@@ -871,7 +917,7 @@ def main():
             fin = np.isfinite(pd.to_numeric(both[pool[0]], errors='coerce')) & \
                 np.isfinite(pd.to_numeric(both[pool[1]], errors='coerce'))
             both.loc[~fin, list(pool)] = np.nan          # a bin counts where both counts have a value
-            pooled[label] = tuple(Track(both, c, 'skip') for c in pool)
+            pooled[label] = tuple(Track(both, c, 'skip', label, track_names) for c in pool)
     sizes = {t.bin_size for _, _, t in built}
     step = int(p['bin_size']) if p['bin_size'] else min(sizes)
     grid, support = p.get('grid', 'site'), p.get('support', 'own')
@@ -897,16 +943,23 @@ def main():
     pool_parts = {}             # {set: (bodies, flanks) and per sample the sums of each piece}
     for set_name, path in sets.items():
         sites, rows_read[set_name] = read_sites(path)
-        first = built[0][2]
         sites = expand_homolog_sites(sites, track_names)
         n_all = len(sites)
-        known = sites.chrom.map(first.has)
+        matched = name_map(sites.chrom.unique(), track_names, join=(f'set {set_name}', 'tracks ' + ', '.join(
+            str(label) for label, _, _ in built)))
+        known = sites.chrom.isin(matched)
         sites = sites.loc[known].reset_index(drop=True)
         if n_all - len(sites):
             notes.append(f'{set_name}: {n_all - len(sites)} of {n_all} sites are on chromosomes the track does not have '
                          f'and are left out (deepTools skips them too)')
         if not len(sites):
-            raise ValueError(f'{set_name}: no site is on a chromosome of the track ({sorted(first.chroms)[:8]})')
+            raise ValueError(f'{set_name}: no site is on a chromosome of the track ({track_names[:8]})')
+        sites['chrom'] = sites.chrom.map(matched)
+        for chrom in sites.chrom.unique():
+            for label, _, track in built:
+                if chrom not in track.chroms:
+                    raise ValueError(f'track {label} lacks chromosome {chrom} used by set {set_name} '
+                                     'and present in another track')
         a, b, labels, k, short = windows(sites, p, step)
         if short.any():
             notes.append(f'{set_name}: {int(short.sum())} of {len(sites)} intervals are shorter than the {step} bp window '
@@ -928,7 +981,7 @@ def main():
         if pool is not None and p['mode'] == 'scale_regions':
             pieces = pool_pieces(sites, a, b, centre_cols, k, short)
             pool_parts[set_name] = [tuple(pool_sums(x, *pooled[label]) for x in pieces) for label, _, _ in built]
-        chrom_parts = split_parts(sites.chrom.unique(), map_names=[*first.chroms, *sites.chrom.unique()])
+        chrom_parts = split_parts(sites.chrom.unique(), map_names=track_names)
         site_parts = np.asarray(part_of(sites.chrom, chrom_parts))
         by_chrom = sites.chrom.map(_bare).to_numpy() if copies else None
         for (label, cond, track), m, own in zip(built, mats, own_mats):
@@ -1005,8 +1058,10 @@ def main():
         frame.to_csv(path, sep='\t', index=False, float_format='%.17g')
         tables[name] = path
     sfacts_all = {}
+    membership_lines = []
     if ref is not None and ref in conds:
         others = compare_to(p, sets)
+        membership_lines = membership({name: entry[0] for name, entry in kept.items()}, others)
         contrast, pairing = contrasts(summ, job['inputs']['tracks'], ref, others)
         if len(contrast) and p.get('permutation', 'none') != 'none':   # a measure that declares it (not insulation_profile)
             srows, sfacts = spatial_contrast(kept, built, p, step, ref, others, job.get('references') or {}, notes,
@@ -1065,12 +1120,15 @@ def main():
     if flank_bp != int(p['flank']):
         notes.append(f'flank {int(p["flank"]):,} bp is not whole windows of {step:,} bp: read at {flank_bp:,} bp '
                      '(the nearest whole number of windows, half a window rounded up, as the insulation window is)')
+    lines = insulation_lines(kept, flank_bp, p['mode']) if column == 'log2_insulation_score' else []
+    lines.extend(membership_lines)
     facts = dict(mode=p['mode'], column=column, bin_size=step, flank=int(p['flank']), flank_bp=flank_bp, missing=missing,
                  grid=('the track bin holding the reference point and whole bins beside it' if grid == 'track_bins'
                        else 'windows centred on the reference point (deepTools)'),
                  support=('at each position the sites with a value in every sample' if support == 'every_sample'
                           else 'each sample\'s own sites with a value'),
                  sites_read=rows_read, track_bin_sizes=sorted(sizes), sets=list(sets), seconds=timer.seconds(),
+                 **({'on_these_data': lines} if lines else {}),
                  **sfacts_all, **({'not_read': unread} if (unread := not_read({n: v[0] for n, v in kept.items()}, p)) else {}),
                  tool='deepTools computeMatrix window definition (3.5.5 heatmapper: base-weighted mean of covered bases; '
                       'profile = nan-mean over sites), numpy')

@@ -102,6 +102,15 @@
    ]
   },
   {
+   "base": "",
+   "basis": [],
+   "differs_by": "",
+   "name": "pearson rows role_a=control, role_b=control",
+   "other_sign": [],
+   "role": "beside",
+   "rows": []
+  },
+  {
    "base": "pearson",
    "basis": [
     ""

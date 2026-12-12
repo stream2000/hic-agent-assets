@@ -105,7 +105,7 @@ from scipy.spatial.distance import squareform
 from scipy.stats import spearmanr
 
 from _corner import GENOME_SUMS, heldout_strength, interval_holds_one
-from _hic import Timer, _bare, chromosome_parts, read_job, write_result
+from _hic import Timer, align_chroms, align_track, chromosome_parts, name_map, read_job, write_result
 from _stats import BLOCK_FEWEST, block_interval, interval_columns
 
 QUINTILES = 5
@@ -423,7 +423,7 @@ def unit_libraries(pairs):
                   'units): ' + '; '.join(said) + '.'] if said else [])
 
 
-def read_halves(items):
+def read_halves(items, chroms):
     """{label: DataFrame chrom/start/end/E1_half1/E1_half2 indexed by bin} of compartment_split_half results: each item's
     bound halves table."""
     if isinstance(items, dict):
@@ -431,7 +431,7 @@ def read_halves(items):
     out = {}
     for it in items or []:
         t = pd.read_csv(it['path'], sep='\t', usecols=['chrom', 'start', 'end', 'E1_half1', 'E1_half2'])
-        t['chrom'] = t.chrom.astype(str)
+        t = align_chroms(t, chroms, (it['label'], 'tracks'))
         out[it['label']] = t.set_index(['chrom', 'start', 'end'])
     return out
 
@@ -610,11 +610,11 @@ def interval_mask(index, intervals):
     chrom = index.get_level_values('chrom').to_numpy(str)
     start = index.get_level_values('start').to_numpy(np.int64)
     end = index.get_level_values('end').to_numpy(np.int64)
-    by_bare = {_bare(c): c for c in np.unique(chrom)}
+    names = name_map(intervals.chrom.unique(), np.unique(chrom), join=('regions', 'tracks'))
     inside = np.zeros(len(chrom), bool)
     members = []
     for r in intervals.itertuples(index=False):
-        c = by_bare.get(_bare(r.chrom))
+        c = names.get(r.chrom)
         hit = (chrom == c) & (start < r.end) & (end > r.start) if c is not None else np.zeros(len(chrom), bool)
         inside |= hit
         members.append(hit)
@@ -915,7 +915,7 @@ def split_switching(job, groups, units, strata, labels, members, rows, out, tabl
                    split_same_way_share=np.nan, split_chance_share=np.nan, split_over_chance=np.nan)
     if not job['inputs'].get('halves'):
         return []
-    halves = read_halves(job['inputs']['halves'])
+    halves = read_halves(job['inputs']['halves'], index.get_level_values('chrom').unique())
     if primary_mask is not None and not primary_mask.all():
         keep = index[primary_mask]
         halves = {sample: half.loc[half.index.isin(keep)] for sample, half in halves.items()}
@@ -982,7 +982,7 @@ def main():
     if len({v for v in strata.values() if v}) < 2:
         strata = {}
     controls = {it['label']: it.get('pair_with') or '' for it in items}
-    frames, raw_frames, region_frames = [], {}, {}
+    frames, raw_frames, region_frames, names = [], {}, {}, {}
     for item in items:
         # the leading vectors beside the axis, when the track carries them: which vector the axis is per region; and
         # the view region each bin was decomposed in (compartment_eigenvector e1.tsv region)
@@ -992,7 +992,7 @@ def main():
         t = pd.read_csv(item['path'], sep='\t',
                         usecols=list(dict.fromkeys(['chrom', 'start', 'end', col, *raw_cols, *extra])),
                         dtype={'chrom': str, **({'region': str} if extra else {})})
-        t = t.set_index(['chrom', 'start', 'end'])
+        t = align_track(t, names, item['label']).set_index(['chrom', 'start', 'end'])
         frames.append(t[col].rename(item['label']))
         raw_frames[item['label']] = t[raw_cols]
         if extra:
@@ -1282,7 +1282,7 @@ def main():
 
     if job['inputs'].get('reference'):
         ref = pd.read_csv(job['inputs']['reference'], sep='\t')
-        ref['chrom'] = ref.chrom.astype(str)
+        ref = align_chroms(ref, chroms, ('reference', 'tracks'))
         ref = ref.set_index(['chrom', 'start', 'end'])['E1'].reindex(wide.index).to_numpy(float)
         rows = []
         for label in labels:

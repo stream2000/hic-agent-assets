@@ -6,7 +6,7 @@ This averages per-sample E1 tracks; it is not the E1 of a pooled (summed) map. B
 fixed baseline; this one needs no extra map and keeps each sample's own phasing."""
 import pandas as pd
 
-from _hic import Timer, read_job, write_result
+from _hic import Timer, align_track, read_job, write_result
 
 
 def main():
@@ -14,10 +14,10 @@ def main():
     p = job['params']
     timer = Timer()
     col = p['column']
-    frames = []
+    frames, names = [], {}
     for item in job['inputs']['tracks']:
         t = pd.read_csv(item['path'], sep='\t', usecols=['chrom', 'start', 'end', col])
-        t['chrom'] = t.chrom.astype(str)
+        t = align_track(t, names, item['label'])
         frames.append(t.set_index(['chrom', 'start', 'end'])[col].rename(item['label']))
     wide = pd.concat(frames, axis=1)
     n = wide.notna().sum(axis=1)

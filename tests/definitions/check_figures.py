@@ -41,6 +41,8 @@ for name, figure in catalog.items():
         for read in figures.reads_of(figure, measure_name):
             if read not in files:
                 bad.append(f'figure {name}: {measure_name} writes no {read} (it writes {", ".join(sorted(files))})')
+    if figure.get('tracks') and figure.get('track_scope') not in ('call', 'session'):
+        bad.append(f'figure {name}: track_scope must be call or session')
     for measure_name, spec in (figure.get('tracks') or {}).items():
         out = {o.get('file'): o for o in (measures.get(measure_name, {}).get('outputs') or {}).values()}
         if measure_name not in measures or spec.get('file') not in out:
@@ -122,13 +124,16 @@ def region_tracks():
                              chrom2='chr1', start2=1000 + 100 * k, end2=1100 + 100 * k, value=1.0, value_a=2 * b,
                              value_b=b))
     j = job('region', params={'region': 'chr1:1000-1300', 'region2': None, 'ratio_limit': 1.0, 'equal_depth': True})
+    j.call, j.dataset = 12, 'maps'
+    j.params['resolution'] = 100
     write(j.out / 'ratios.tsv', rows)
     pixels = list(rows)
     write(j.out / 'maps.tsv', [dict(map='merged_C', condition='Control', members='C1, C2'),
                                dict(map='merged_TNF', condition='TNF', members='T1')])
     e1 = []
     for sample, cond in (('C1', 'Control'), ('T1', 'TNF'), ('X1', 'Other')):
-        t = job(sample + '-e1', cond)
+        t = job(sample + '-e1', cond, {'resolution': 400})
+        t.call, t.dataset = (9 if sample == 'X1' else 4), 'maps'   # call 9 has no sample on the map
         t.label = sample
         write(t.out / 'e1.tsv', [dict(chrom=c, start=s, end=s + 100, E1=0.5 if cond == 'TNF' else -0.5)
                                  for c in ('chr1', 'chr2') for s in range(1000, 1300, 100)])
@@ -139,15 +144,17 @@ def region_tracks():
                                                       ('C2-ins', 'C2', 'Control', 500, -2, '/data/C2.mcool'),
                                                       ('T1-ins', 'T1', 'TNF', 300, -3, '/data/T1.mcool')):
         t = job(name, cond, {'window': window})
+        t.call, t.dataset = (6 if window == 500 else 5), 'maps'
         t.label, t.inputs = sample, {'map': source}
         write(t.out / 'track.tsv', [dict(chrom='chr1', start=s, end=s + 100, log2_insulation_score=value)
                                     for s in range(1000, 1300, 100)])
         ins.append(t)
-    tracks = figures.track_jobs(catalog['region_tracks'], {'compartment_eigenvector': e1, 'insulation_track': ins}.get)
-    tracks = {m: dict(spec, jobs=spec['jobs'] or []) for m, spec in tracks.items()}
+    tracks = figures._tracks_for(catalog['region_tracks'], [j], {'compartment_eigenvector': e1, 'insulation_track': ins})
     module = load('region_tracks')
     exact = {'ratio_layer': '1', 'ratio_smooth': 1, 'ratio_mask': 'none', 'loops': 'none'}     # the call's own ratio
-    fig, left = module.draw([j], figures.parameters(catalog['region_tracks'], exact), plt, figures._read, tracks)
+    fig, meta = module.draw([j], figures.parameters(catalog['region_tracks'], exact), plt, figures._read, tracks)
+    assert meta == {'calls': [4, 5, 6, 12], 'left_out': 0}, meta
+    assert fig._supxlabel.get_text().startswith('Calls 4, 5, 6, 12  ·')
     t = titles(fig)
     assert t == ['Control', 'TNF', 'log2 TNF / Control (median +1.000)'], t
     meshes = [a.collections[0] for a in fig.axes if title(a) in ('Control', 'TNF')]
@@ -160,6 +167,8 @@ def region_tracks():
     # every sample of the maps once a track, one style a sample in every track (its condition's colour, a dash a replicate)
     assert [y for y, _, _ in data['log2 insulation']] == [[-1.0] * 3, [-2.0] * 3, [-3.0] * 3], data
     assert [y for y, _, _ in data['E1']] == [[-0.5] * 3, [0.5] * 3], data          # chr1 only; X1's condition left out
+    assert rows['E1'].get_title(loc='right') == 'call 4'
+    assert rows['log2 insulation'].get_title(loc='right') == 'call 5 (C1, T1), call 6 (C2)'
     (_, s1, c1), (_, s2, c2), (_, s3, c3) = data['log2 insulation']
     assert c1 == c2 != c3 and s1 != s2 and data['E1'][1][1:] == (s3, c3)
     notes = [t.get_text() for t in rows['log2 insulation'].texts]
@@ -168,6 +177,12 @@ def region_tracks():
     legend = [t.get_text() for a in fig.axes if a.get_legend() for t in a.get_legend().get_texts()]
     assert legend == ['Control', 'C1', 'C2', 'TNF', 'T1', ''], legend
     assert fig.axes[0].get_xlim() == (1000.0, 1300.0)
+    plt.close('all')
+    # A call eliminated by the line cap does not enter the page caption either.
+    entry = figures.render(catalog['region_tracks'], [j], tmp / 'map.png', dict(exact, max_samples=1), tracks)
+    assert entry['calls'] == [4, 5, 12] and entry['left_out'] == 0, entry
+    fig, meta = module.draw([j], figures.parameters(catalog['region_tracks'], exact), plt, figures._read, {})
+    assert meta['calls'] == [12] and 'hic figure render region_tracks 12' in fig._supxlabel.get_text()
     plt.close('all')
     # the defaults draw the ratio readable: empty pixels blank, merged to at most ratio_bins bins, a 3x3 median; the
     # registered loops of the maps' samples ring their pixel on the map of their condition and every loop on the ratio
@@ -205,17 +220,18 @@ def region_tracks():
     plt.close('all')
     # several regions of one setup are one figure: a column each, the same conditions in the same rows
     k = job('region-b', params={'region': 'chr2:1000-1300', 'region2': None, 'ratio_limit': 1.0, 'equal_depth': True})
-    k.reading = 'GENE'
+    k.call, k.dataset, k.reading = 13, 'maps', 'GENE'
     write(k.out / 'ratios.tsv', [dict(r, chrom1='chr2', chrom2='chr2') for r in pixels])
     write(k.out / 'maps.tsv', [dict(map='merged_C', condition='Control', members='C1'),
                                dict(map='merged_TNF', condition='TNF', members='T1')])
-    fig, left = module.draw([j, k], figures.parameters(catalog['region_tracks']), plt, figures._read, tracks)
+    fig, meta = module.draw([j, k], figures.parameters(catalog['region_tracks']), plt, figures._read, tracks)
     heads = [x for x in titles(fig) if '\n' in x and not x.startswith('log2')]     # the ratio titles wrap too
     assert heads == ['chr1:1000-1300\nControl', 'GENE: chr2:1000-1300\nControl'], heads
-    assert [a.get_xlabel() for a in fig.axes if a.get_xlabel()] == ['chr1 (Mb)', 'chr2 (Mb)'] and left == 0
-    fig, left = module.draw([j, k], figures.parameters(catalog['region_tracks'], {'max_loci': 1}), plt, figures._read,
+    assert [a.get_xlabel() for a in fig.axes if a.get_xlabel()] == ['chr1 (Mb)', 'chr2 (Mb)']
+    assert meta == {'left_out': 0, 'calls': [4, 5, 6, 12, 13]}
+    fig, meta = module.draw([j, k], figures.parameters(catalog['region_tracks'], {'max_loci': 1}), plt, figures._read,
                             tracks)
-    assert left == 1
+    assert meta == {'left_out': 1, 'calls': [4, 5, 6, 12]}
     # the grouping hicrun makes: two calls that differ only in region are one figure; another resolution is not
     groups = figures._groups([figures.Job('group', '/a', {'region': 'chr1:1-2', 'resolution': 1}),
                               figures.Job('group', '/b', {'region': 'chr2:1-2', 'resolution': 1}),
@@ -357,6 +373,18 @@ def compartment_saddle():
     assert titles(fig)[:4] == ['KO\nAA×BB/AB² 8', 'WT (2 maps)\nAA×BB/AB² 16, 32', 'KO\nAA×BB/AB² 0.8',
                                'WT (2 maps)\nAA×BB/AB² 1.6, 3.2'] and left == 3, titles(fig)
     assert 'baseline-without-1' in fig._supxlabel.get_text()
+    # A second class set does not use up the sample cap. A class set only on a later map has no row.
+    later = job('extra', 'KO')
+    later.reading = 'baseline'
+    for mode in ('map', 'condition'):
+        params = figures.parameters(catalog['compartment_saddle'], {'max_samples': 2, 'panels': mode})
+        fig, left = module.draw(steps + [later], params, plt, figures._read)
+        assert heads(fig) == ["Each map's own E1 classes (main reading)", 'Classes of the map pooled over KO and WT (sensitivity reading)']
+        assert left == 6 and len([a for a in fig.axes if a.images]) == (4 if mode == 'map' else 2)
+        assert 'baseline' in fig._supxlabel.get_text().split(', ')
+    params = figures.parameters(catalog['compartment_saddle'], {'max_samples': 0})
+    fig, left = module.draw(jobs, params, plt, figures._read)
+    assert not fig.axes and left == len(jobs)
     # with by_chrom.tsv, each chromosome's strength of each map under the saddles, weakest first
     for j, values in zip(jobs, ({'chr10': 5.0, 'chr2': 1.0, 'chrX': 2.0, 'chr1': 3.0},
                                 {'chr1': 4.0, 'chr2': 2.0}, {'chr1': 1.0, 'chr2': 0.5})):
@@ -393,10 +421,23 @@ def boundary_profile():
         tracks.append(t)
         c = job(sample + '-count', cond)
         c.label = sample
+        c.inputs['track'] = str(t.out / 'track.tsv')
         write(c.out / 'counts.tsv', [dict(n_boundaries_shared_cutoff=n)])
         counts.append(c)
-    spec = figures.track_jobs(catalog['boundary_profile'], {'insulation_track': tracks,
-                                                            'boundary_count_change': counts}.get)
+    other = job('other-layer', 'WT')
+    other.label = 'W1'
+    other.inputs['track'] = '/other/layer/out/track.tsv'
+    write(other.out / 'counts.tsv', [dict(n_boundaries_shared_cutoff=999)])
+    counts.insert(0, other)
+    for item in [ref, *tracks, *counts]:
+        item.call, item.dataset = 3, 'maps'
+        item.params.update(resolution=100, window=500)
+    wrong = [figures.Job('W1', tmp / f'wrong-{i}', params, call=n, dataset='maps')
+             for i, (n, params) in enumerate([(2, ref.params), (3, dict(ref.params, resolution=25)),
+                                             (3, dict(ref.params, window=200))])]
+    spec = figures._tracks_for(catalog['boundary_profile'], [ref], {'insulation_track': wrong + tracks,
+                                                                    'boundary_count_change': counts})
+    assert spec['insulation_track']['jobs'] == tracks
     fig, _ = load('boundary_profile').draw([ref], figures.parameters(catalog['boundary_profile']), plt, figures._read,
                                            spec)
     left, right = fig.axes[:2]
@@ -499,13 +540,28 @@ def compartment_transitions():
     assert widths[:3] == [1.0, 0.75, 0.5] and widths[3:6] == [0.0, 0.25, 0.5], widths
 
 
+def oci_change():
+    j = job('oci')
+    panels = [dict(condition=c, reference_condition='control', x=x, y='signal', spearman=rho)
+              for c, rho in [('A', 1), ('B', -1)] for x in ('corrected_oci_change', 'raw_oci_change')]
+    write(j.out / 'associations.tsv', panels)
+    write(j.out / 'paired.tsv', [dict(condition=r['condition'], reference_condition='control', x=r['x'],
+                                     feature='signal', feature_value=k, delta=r['spearman'] * k * scale)
+                                 for r, scale in zip(panels, [1, 2, 1, 2]) for k in [1, 2, 3]])
+    fig, left = load('oci_change').draw([j], {}, plt, figures._read)
+    assert not left and len(fig.axes) == 4
+    for ax, slope in zip(fig.axes, [1, 2, -1, -2]):
+        np.testing.assert_allclose(ax.collections[0].get_offsets(), [(k, k * slope) for k in [1, 2, 3]])
+        assert ('A − control' if slope > 0 else 'B − control') in title(ax)
+
+
 def load(name):
     return figures.load(catalog[name])                 # as hicrun renders it: its helpers on the path
 
 
 FIXTURES = {f.__name__: f for f in (loop_pileup, region_tracks, scc_heatmap, domain_pileup, decay_curve,
                                     compartment_saddle, insulation_profile, library_qc, boundary_profile,
-                                    differential_overview, compartment_transitions)}
+                                    differential_overview, compartment_transitions, oci_change)}
 for name in catalog:
     if name not in FIXTURES:
         bad.append(f'figure {name}: no fixture in {Path(__file__).name} (every figure is drawn here once)')

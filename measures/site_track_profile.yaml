@@ -102,6 +102,9 @@ readings:
 p_counts:
   p_perm: 'circular shifts of the site sets along each chromosome (permutations), not biological units'
 cost: {cores: 1, minutes_per_sample_100kb: 0.54, minutes_range_100kb: [0.14, 3.3], note: 'with reference_condition and permutation=circular_shift each 1,000 shifts add about 1.5 s per 1,000 sites per sample on a loaded host (one window lookup per site, centre and flank columns); 90,000 sites in four samples took 2.7 min more than permutation=none (37 s). permutations=200 is a fifth of that, p floor 0.01.'}
+refuse:
+  - when: 'mode == scale_regions and grid == track_bins'
+    say: 'grid=track_bins reads bins around a reference point. Use mode=reference_point or set grid=site for scale_regions.'
 parameters:
   mode: {default: reference_point, level: question, source: 'deepTools computeMatrix''s two modes (reference-point for sites, scale-regions for intervals with a body)',
     alternatives: {scale_regions: 'intervals with a body (genes, domains, read-through regions): flank windows plus body_bins pieces of each body'}}
@@ -129,7 +132,7 @@ parameters:
     default: null
     type: str_or_list
     level: question
-    source: 'a site set (or sets) of this call whose centre change is subtracted from each other set''s (a named comparison set, as a question that asks for set A against set B). Leave it unset when the question names no comparison set.'
+    source: 'a site set (or sets) of this call whose centre change is subtracted from each other set''s (a named comparison set, as a question that asks for set A against set B). For sites on track chromosomes, the page counts exact coordinate matches and overlaps of at least 1 bp with each comparison set before filtering by signal. Leave it unset when the question names no comparison set.'
   permutation:
     default: circular_shift
     choices: [circular_shift, none]

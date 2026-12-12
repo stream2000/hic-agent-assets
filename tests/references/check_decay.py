@@ -271,7 +271,8 @@ for measure, opts, columns, ignore in (
         assert 'parts' not in just['tables']
         np.testing.assert_allclose(parts.loc[name, columns].to_numpy(float),
                                    result_table(just, 'summary').iloc[0][columns].to_numpy(float), rtol=1e-9)
-        np.testing.assert_allclose(parts.loc[name, 'cis_per_mb_vs_autosomes'],
+        coverage = 'cis_per_mb_after_diag_filter_vs_autosomes' if ignore else 'cis_per_mb_all_diags_vs_autosomes'
+        np.testing.assert_allclose(parts.loc[name, coverage],
                                    raw_cis_per_mb(chrom, ignore) / raw_cis_per_mb('chr1', ignore), rtol=1e-9)
     if measure == 'decay_slope':
         trans = bump.matrix(balance=True).fetch('chr1', 'chrX')
@@ -297,6 +298,12 @@ assert np.isfinite(parts.at['autosomes', 'slope_1'])
 np.testing.assert_allclose(parts.at['autosomes', 'slope_1'], result_table(autosomal, 'summary').iloc[0].slope_1)
 assert pd.isna(parts.at['chrX', 'slope_1']) and parts.at['chrX', 'n_points_1'] == 0
 assert '30000 bp' in parts.at['chrX', 'slope_1_why_empty']
+
+# A user range beyond both tails stays intact only for the combined fit.
+past = job(root / 'past-tail', 'decay_slope.py', {'map': short_x.uri}, dict(opts, slope_ranges=[[40000, 240000]]))
+assert result_table(past, 'summary').iloc[0].range_1 == '40000-240000'
+assert result_table(past, 'parts').set_index('part').at['autosomes', 'range_1'] == '40000-200000'
+assert 'range_1 40000-200000 vs 40000-240000' in str(past['facts']['on_these_data'])
 
 # A cis-only weight has no common trans scale, even with positive stored trans counts.
 cis_only = cooler.Cooler(str(SET / 'tests/data/region_pairs/cisonly.cool'))

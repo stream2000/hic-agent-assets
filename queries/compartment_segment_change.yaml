@@ -16,14 +16,19 @@ says: >-
   run when requested with pieces_across or min_bins_across.
 read_first:
   - 'The segments come from the reads of one half and the values from the other, so a value is not far from 0 just because the segment was drawn where it has one sign. A reading on the full map, with segments drawn on the data read, is another question and needs compartment_segments with site_track_profile on the same track.'
-  - 'Two readings are main, because which one the question means is a fork the data do not settle: E1 (each half''s own axis) and the contact preference (contacts to A over B on the other half''s classes); and two weightings, per segment (the many short segments) and per base (the few long ones). The answer shows per-segment E1 and contact preference. The tables also give per-base values and both contact terms. A problem names opposite directions when both sample-difference ranges exclude zero.'
+  - >-
+    Read each class per segment (each segment counts once) and per base (long parts count more).
+    Raw E1 includes changes in compartment amplitude. Unit-RMS E1 reads changes in shape alone.
+    Contact preference reads contacts to the two classes defined on the other half. Both E1 scales appear
+    together even when they agree. The unit_rms row flags an opposite direction only when the two ranges
+    of sample differences lie on opposite sides of zero. With one map per side each difference is a single value.
 readings_by_section:             # per section of the query's page (the section its readings are rows of); step = the query step whose table holds the column (values = the query's per-sample values.tsv)
   whole_class:
     main: {step: ratios, table: summary, column: segregation, also: [A_mean, B_mean], answers: 'the change of the whole classes'' contact preference on the held-out half (ab_contact_ratio on the discovery half''s classes, both folds averaged, whole_class.tsv): whether A and B keep more or less to themselves, before where in the segments it sits'}
   segments:
     main: {step: segments, table: classes, column: segments, answers: 'the segments drawn per class (one call per fold), and how many are read (centre and both edges with a value in every sample)'}
   centre_edge:
-    main: {step: values, column: A_centre_minus_edge, also: [B_centre_minus_edge], answers: 'per class, the change of centre minus edge (condition minus reference) per segment and per base, on E1 and on the contact preference: above 0 the centre moves further into its class than the edges do'}
+    main: {step: values, column: A_centre_minus_edge, also: [B_centre_minus_edge], answers: 'per class, the change of centre minus edge (condition minus reference) per segment and per base, on raw E1 (with amplitude), unit_rms E1 (shape only) and contact preference: above 0 the centre moves further into its class than the edges do'}
     also:
       - {step: values, column: A_centre, also: [A_edge, B_centre, B_edge], answers: 'the parts the difference comes from: the change at the centres and at the edges of each class'}
 answers:
@@ -36,7 +41,7 @@ steps:
   - compartment_split_half of every sample of the two conditions (reads halved at random with `seed`; each half ICE-balanced per chromosome; its E1 per bin)
   - for each half in turn (discovery half, then the other way round) compartment_baseline of the discovery halves of every sample pooled (cis-only balancing), and ab_contact_ratio of each sample's other half on those classes
   - compartment_segments on the discovery baseline (`pieces`, `min_bins`); the segments kept where every bin of the centre and both edges has E1 and a contact preference in every sample's other half
-  - site_track_profile (scale_regions, one body piece, flank 0, every_sample support) of each sample's other half over the centres and edges, for E1 and both log2 contact terms on the same bins with a finite upstream score
+  - site_track_profile (scale_regions, one body piece, flank 0, every_sample support) of each sample's other half over the centres and edges, for raw E1, per-chromosome unit-RMS E1 and both log2 contact terms on the same bins with a finite upstream score
   - per sample, its two folds averaged; per class the centre, the edge (a segment's two edges as one, by width) and centre minus edge, per segment and per base, B with E1 turned and the contact terms exchanged; each sex chromosome apart from the autosomes
   - the same segments, sites and profiles at every other cut of pieces_across and min_bins_across (the split, the baselines and the held-out contact preference are reused), their two folds averaged
   - the whole classes of each held-out half (ab_contact_ratio summary A_mean, B_mean, segregation), both folds averaged per sample
@@ -69,6 +74,33 @@ parameters:
     alternatives: {3: 'more and shorter segments', 10: 'long segments only'}
   pieces_across: {default: [], type: list, level: question, source: 'requested alternate cuts, for example [3] for thirds'}
   min_bins_across: {default: [], type: list, level: question, source: 'requested alternate minimum lengths, for example [10] for longer segments; a minimum below pieces uses as many pieces as bins'}
+  e1_scale:
+    default: raw
+    choices: [raw, unit_rms]
+    level: convention
+    source: >-
+      cooltools 0.7.0 scales the unit eigenvector by sqrt(|eigenvalue|) (eigdecomp.py:141-143).
+      CustardPy 3.6.1 uses this scale for cooler maps (cooltools_eigs.py:208-284) and compares classes
+      by quantiles or quartiles (classifyCompartment.py:13). HOMER 4.11.1 divides each chromosome's PC1
+      by its root mean square before subtraction (runHiCpca.pl:319-377, findHiCCompartments.pl:62-215).
+      Heinz et al. 2018 compared scaled HOMER PC1 across replicates. Dalcher et al. 2020 Fig. 6C used Juicer.
+      Juicer 1.22.01 takes a unit-length vector (RMS 1/sqrt(N) for N valid bins) and then subtracts its
+      mean (MatrixZoomData.java:586-627, Eigenvector.java:132-152). This gives longer chromosomes smaller
+      amplitudes before centring. Here unit_rms sets RMS to one without subtracting the mean.
+      dcHiC uses quantile normalization across samples (Chakraborty et al. 2022, doi:10.1038/s41467-022-34626-6,
+      dchicf.r:947-1128). PMC12350610 is an application to infection.
+      In a separate seven-comparison calibration, RMS used only bins shared across samples with finite E1 and
+      contact scores. Of 28 centre-minus-edge comparisons, 27 had the same point-estimate sign and 27 agreed
+      on whether the sample-difference range excluded zero. None had ranges on opposite sides of zero.
+      In one 100 kb pair from the same condition (6.6 vs 117.5 million cis contacts), the shallower map's
+      mean A centre per segment was 10% lower on raw E1 and 20% lower on that shared-bin RMS scale.
+    alternatives:
+      unit_rms: 'use shape alone for comparisons with contact preference, weighting and alternative cuts'
+    decision: >-
+      Both scales appear for each weighting, raw first. Read raw for changes including compartment amplitude
+      and unit_rms for redistribution after dividing by the RMS of all finite E1 bins on each chromosome
+      of each sample and half, before restricting to shared contact bins. Set e1_scale=unit_rms when shape
+      should anchor the comparisons with contact preference, weighting and alternative cuts.
   seed: {default: 0, type: int, level: convention, source: 'compartment_split_half seed: which reads go to which half; another seed gives other halves of the same reads'}
 limits:
   - 'Each value is read on half of a sample''s reads, so it is noisier than one on the full map; the two folds averaged use every read once for drawing and once for reading.'

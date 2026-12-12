@@ -1,7 +1,7 @@
 name: reference_boundaries
 title: Fixed boundaries and domains of one condition's pooled map
 keywords: [domains_and_boundaries]
-question: 'One fixed set of boundaries and domains (one condition''s pooled map) on which every sample is read, so all are measured at the same positions.'
+question: 'One fixed set of boundaries and domains on a pooled map, including which reference domains contain a given position or interval (locus).'
 not_for: 'Whether those boundaries are shared or how they changed: boundary_consensus_retention, tadcompare_boundary_classes.'
 says: >-
   One fixed set of boundaries: the calls of one condition's pooled map (raw counts summed and rebalanced; one
@@ -15,6 +15,8 @@ says: >-
   condition; the shares themselves follow each library's contacts and can be far from equal with as many maps
   per condition), and the call says each condition's share of the contacts beside the number of calls: a reading at
   the set leans toward the boundaries and domains of the condition with the larger share.
+  For successive loci, use mode=lookup with the same samples and settings or give reference= an earlier
+  reference_boundaries result. Each lookup reads its domains and leaves the full tables intact.
 readings:
   main: {column: n_called, basis: [n_evaluable, n_domains, n_members, contact_share_largest, contact_share_smallest], answers: 'how many boundaries the pooled map calls (n_evaluable of them evaluable; n_domains between them), the set every sample is then read at. With members of two or more conditions, the largest and smallest condition''s share of the pooled cis contacts (each condition''s share in summary.tsv contact_shares and in the line under it): the set leans toward the boundaries and domains of the condition with the larger share'}
   beside:
@@ -26,16 +28,53 @@ methods: [selected_on_the_same_data]
 per: group
 recipe: reference_boundaries.py
 image: custardpy-3.6.1
-inputs: {maps: the reference condition's maps (samples=...)}
+inputs:
+  maps: "the reference condition's maps (samples=...) in mode=call"
+  reference: 'optional in mode=lookup. Give a completed reference_boundaries result to search its domains without reading the maps.'
+  ref_track: 'optional, supplied by reference for the searched chromosomes and their lengths'
+  ref_boundaries: 'optional, supplied by reference for the full set of calls'
+  ref_summary: 'optional, supplied by reference for the pooled counts'
+  ref_parts: 'optional, supplied by reference where it has chromosome parts'
+inputs_when:
+  maps: {mode: call}
+  reference: &lookup {mode: lookup}
+  ref_track: *lookup
+  ref_boundaries: *lookup
+  ref_summary: *lookup
+  ref_parts: *lookup
+input_tables: {reference: domains}
+companion_tables:
+  ref_track: {from: reference, table: track}
+  ref_boundaries: {from: reference, table: boundaries}
+  ref_summary: {from: reference, table: summary}
+  ref_parts: {from: reference, table: parts}
+# The inner call uses mode=call and locus=null. Its key is shared by all lookups of the same reference.
+made_by:
+  reference:
+    measure: reference_boundaries
+    when: *lookup
+    params: [resolution, window, chroms, weight, balance_scope, ignore_diags, threshold, support_fraction, crane_flank_bp, crane_min_strength, max_iters]
+refuse:
+  - {when: 'mode == lookup and locus == None', say: 'mode=lookup needs locus=chrom:position or chrom:start-end.'}
 outputs:
   boundaries: {file: boundaries.tsv, columns: {strength: boundary strength, evaluable: as insulation_track, selected_on: 'the pooled member maps, ;-joined (_selection)'}}
   domains: {file: domains.tsv, columns: {start: a boundary start, end: the next boundary start, selected_on: 'the maps that chose its two ends'}}
+  containing: {file: containing.tsv, columns: {start: 'with locus, start of each domain containing the whole locus (header only if none)', end: exclusive end, selected_on: as domains}}
   track: {file: track.tsv, columns: {log2_insulation_score: the pooled map's track}}
   summary: {file: summary.tsv, columns: {n_called: boundaries called on the pooled map, n_evaluable: of them evaluable, n_domains: domains between adjacent calls, n_members: maps pooled, contact_share_largest: 'the largest condition''s share of the pooled cis contacts on the chosen chromosomes (members of two or more conditions)', contact_share_smallest: the smallest condition's share, contact_shares: 'each condition''s share, as text'}}
   parts: {file: parts.tsv, id_columns: [part], columns: {part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, n_called: 'the part''s called boundaries', n_evaluable: the same, n_domains: the same}}
 summary: {table: summary, columns: [n_called, n_evaluable, n_domains, n_members, contact_share_largest, contact_share_smallest]}
 cost: {cores: 8, max_cores_genome_wide: 16, minutes_per_sample_100kb: 2.5, minutes_range_100kb: [0.32, 5.5]}
 parameters:
+  mode:
+    default: call
+    type: str
+    choices: [call, lookup]
+    level: question
+    source: 'call makes the full reference on the selected maps and can answer one locus in that job.'
+    alternatives:
+      lookup: 'Search a completed reference with locus=. Give reference= the earlier result, or repeat the same samples and settings to make the reference once and reuse it across loci.'
+  locus: {default: null, type: str_or_null, level: question, source: 'optional chrom:position or chrom:start-end in 0-based bp (half-open, commas allowed). A position denotes one base. Return every domain containing the whole interval in containing.tsv. A position at a shared boundary maps to the domain starting there. An interval across a boundary or beyond the outermost calls has no match. The full boundary and domain sets are unchanged.'}
   resolution:
     default: nearest
     nearest: {target: 40000}

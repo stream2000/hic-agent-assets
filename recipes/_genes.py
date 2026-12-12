@@ -53,7 +53,7 @@ def read_genes(path, feature='gene', attributes=('gene_id', 'gene_name', 'gene_b
 def place_in_bins(genes, bins):
     """genes with columns chrom (renamed to the map's names), bin_start; genes on chromosomes the map lacks are dropped.
     bins: the map's bin table (chrom, start, end)."""
-    mapping = name_map(genes.chrom.unique(), bins.chrom.astype(str).unique())
+    mapping = name_map(genes.chrom.unique(), bins.chrom.astype(str).unique(), join=('genes', 'bins'))
     g = genes.copy()
     g['chrom'] = g.chrom.map(mapping)
     g = g.dropna(subset=['chrom'])

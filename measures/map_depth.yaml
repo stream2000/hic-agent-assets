@@ -1,16 +1,20 @@
 name: map_depth
-title: Contacts per sample and the finest bin size the map supports
+title: Contacts per sample and per-bin map resolution (Rao et al. 2014)
 keywords: [map_quality]
-question: 'How many contacts each map holds (total, cis, trans), and the finest bin size it supports.'
+question: 'How many contacts each map holds (total, cis, trans), and the finest bin size passing the Rao et al. 2014 per-bin criterion for local features.'
 not_for: 'How the library is composed by distance (library_batches) or how alike replicates are (replicate_scc).'
 says: >-
-  One row per sample: total, cis and trans raw contacts of its map, and its map resolution as Rao et al. 2014 define
-  it: the smallest bin size at which at least 80 % of the bins hold at least 1,000 contacts (each contact counted in the
-  bin of each of its two ends, cis and trans, as Juicer's calculate_map_resolution.sh counts read ends), searched over
-  the bin sizes the file stores, coarse to fine. hicrun runs it by itself for every measure that reads maps and puts
-  the depth ratio in its run log entry, the Depth line on its measure card and cis_contacts into values.tsv; call it directly for the full
-  search and the per-size table. The depth table also gives the trans share of stored contacts in all_nuclear. It reports contacts between
-  registered homologs separately when both copies are present.
+  One row per sample: total, cis and trans raw contacts of its map, and its per-bin map resolution as Rao et al. 2014
+  define it: the smallest bin size at which at least 80 % of the bins hold at least 1,000 contacts (each contact counted
+  in the bin of each of its two ends, cis and trans, as Juicer's calculate_map_resolution.sh counts read ends), searched
+  over the bin sizes the file stores, coarse to fine. Rao et al. 2014 defined this metric for discerning local per-bin
+  features (individual loops, domains/boundaries at bin precision, local contact maps); aggregate readings that pool
+  across chromosomes, classes or many windows (P(s), eigenvectors, saddles, class sums, multi-window pile-ups) are not
+  governed by it and are routinely computed at finer bin sizes. hicrun runs map_depth by itself for every measure that
+  reads maps and puts the depth ratio in its run log entry, the Depth line on its measure card and cis_contacts into
+  values.tsv; call it directly for the full search and the per-size table. The depth table also gives the trans share of
+  stored contacts in all_nuclear. It reports contacts between registered homologs separately when both copies are
+  present.
 per: sample
 recipe: map_depth.py
 image: custardpy-3.6.1
@@ -28,7 +32,7 @@ parameters:
     type: int
     level: convention
     source: 'the layer whose contacts are counted: the coarsest layer every sample stores (counting is fastest there, and the layers of one mcool hold the same contacts); the search for the map resolution reads the finer stored layers of the same file'
-  min_contacts: {default: 1000, type: int, level: locked, source: 'Rao et al. 2014, Cell 159:1665, Results "In situ Hi-C methodology and maps" (a locus needs at least 1,000 contacts); Juicer calculate_map_resolution.sh'}
+  min_contacts: {default: 1000, type: int, level: locked, source: 'Rao et al. 2014, Cell 159:1665, Results "In situ Hi-C methodology and maps" ("the smallest locus size such that 80% of loci have at least 1000 contacts. The map resolution is meant to reflect the finest scale at which one can reliably discern local features when visually examining the data"); Juicer misc/calculate_map_resolution.sh. Applies to per-bin local features, not aggregate readings: Rao et al. 2014 Fig. 3D ran 10 kb APA on 1 Mb maps; Lieberman-Aiden et al. 2009 Fig. 3G ran 100 kb compartments on a 1 Mb map; Abdennur et al. 2024 (cooltools), CustardPy 3.6.1 (25/50/100 kb eigenvectors), HOMER 4.11.1 (50 kb), FAN-C and published P(s)/compartment analyses do not gate aggregate readings on this per-bin cutoff'}
   min_fraction: {default: 0.8, type: float, level: locked, source: 'Rao et al. 2014 (80 % of loci)'}
   search_to_bp:
     default: 0
@@ -41,7 +45,9 @@ limits:
   - 'Every bin of the chromosomes in the map (mitochondria excepted) is in the denominator, unmappable ones too (centromeres, acrocentric p arms, Y in a female sample), as Juicer counts genome size / bin size; read fraction_enough and median_contacts beside the value.'
   - 'Contacts are the matrix''s own, after the pipeline''s filters (duplicates, MAPQ); Juicer''s script also drops pairs within one restriction fragment.'
   - 'The numbers are given, not judged: no layer is refused for failing the 80 % rule.'
+  - 'Per-bin scope: Rao et al. 2014 defined map resolution as the finest scale at which local features can be reliably discerned per bin (individual loops, contact domains/boundaries, single-bin tracks or heatmaps). Genome-wide and multi-window aggregate readings (P(s), eigenvectors, saddles, class or chromosome contact sums, pile-ups) pool many bins and are routinely read at finer layers; judge their stability at a layer from their own diagnostics (such as compartment_split_half and replicate spread) rather than this per-bin cutoff.'
 sources:
-  - Rao S.S.P. et al. 2014, Cell 159:1665-1680 (map resolution)
+  - Rao S.S.P. et al. 2014, Cell 159:1665-1680 (map resolution for local features; Fig. 3D APA at 10 kb on 1 Mb maps)
+  - Lieberman-Aiden E. et al. 2009, Science 326:289-293 (100 kb A/B eigenvectors on a 1 Mb map-resolution map)
   - Durand N.C. et al. 2016, Cell Syst 3:95-98 (Juicer; misc/calculate_map_resolution.sh)
-  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools coverage)
+  - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools coverage, expected, eigs_cis, saddle, pileup)

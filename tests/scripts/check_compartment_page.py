@@ -93,7 +93,9 @@ def concordance(name, ab, ba, n=1000, regions='', left=0, pairs=None, problems=(
               'consensus_switches': write(root / f'{name}_cs.tsv', [{
                   'condition': COND, 'reference_condition': REF, 'bins_left_out': left, 'regions_left_out': regions,
                   'n_mean_A': n, 'n_mean_B': n, 'threshold_large': '', 'switched_consistent': (ab + ba) / (2 * n),
-                  'consistent_bins': 2 * n, **direction_fields(bins)}])}
+                  'n_start_A': n, 'n_start_B': n, 'A_retained': 1 - ab / n, 'B_retained': 1 - ba / n,
+                  'A_to_mixed': 0, 'B_to_mixed': 0,
+                  'consistent_bins': 2 * n, 'n_switched_consistent': ab + ba, **direction_fields(bins)}])}
     if pairs:
         tables['pairs'] = write(root / f'{name}_pairs.tsv', pairs)
     return Result(tables, rows, problems)
@@ -172,6 +174,29 @@ assert {'A stay A / B stay B', 'switched, all bins'} <= set(labels), labels
 ruler = next(r for r in R if r['label'].startswith('libraries of one unit'))
 assert 'c0 vs c1' in ruler['value'], ruler
 
+# A mixed outcome counts against unanimous retention even if the condition mean keeps its sign.
+tables = s['conc'].jobs['group'].tables
+cs = cc._read(tables['consensus_switches'])[0]
+cs.update(n_start_A=800, n_start_B=900, A_retained=0.75, B_retained=0.9, A_to_mixed=0.22, B_to_mixed=0.1,
+          consistent_bins=1434, n_switched_consistent=24)
+tables['consensus_switches'] = write(root / 'unanimous.tsv', [cs])
+tables['pairs'] = write(root / 'lines.tsv', pairs + [
+    dict(pairs[1], sample_b='c2', condition_b=REF, median_chrom_pearson=0.95),
+    dict(pairs[1], sample_b='o0', condition_b='line', median_chrom_pearson=0.72),
+    dict(pairs[1], sample_b='o1', condition_b='line', median_chrom_pearson=0.77)])
+tables['by_chrom'] = write(root / 'pair_chrom.tsv', [
+    dict(sample_a='c0', sample_b=b, chrom=c, pearson=v)
+    for b, c, v in [('ko0', 'chr1', 0.9), ('ko0', 'chr2', -0.15), ('ko0', 'chr3', ''),
+                    ('o0', 'chr2', -0.4), ('c2', 'chr1', -0.8)]])
+R, _ = cc.switching_records(dict(s, others=['line']), [], {})
+assert '94.0% of 1,000' in R[0]['value'] and 'mean E1' in R[0]['basis'], R[:2]
+assert '75.0% of 800 (22.0% mixed)' in R[1]['value'] and '90.0% of 900' in R[1]['value'], R[:2]
+assert any('24 of 1,434 bins' in r['value'] and 'excluding mixed' in r['basis'] for r in R)
+line = next(r for r in R if r['label'].startswith('line E1'))
+assert '0.720 to 0.770' in line['value'] and '0.950' in line['basis'] and '0.800' in line['basis'], line
+chrom = next(r for r in R if 'lowest' in r['basis'])
+assert 'lowest chr2 -0.150' in chrom['basis'] and chrom['value'] == 'chr2 -0.150, chr1 0.900', chrom
+
 # 7. other conditions: one row each against the reference, no order, no arrow
 main = concordance('m9', 60, 20)
 main._rows += [{'sample': 'o0', 'condition': 'other', 'mean_r_to_reference': 0.7, 'kappa_to_reference': 0.5,
@@ -186,7 +211,9 @@ both.rows += [{**both.rows[0], 'contrast': f'other vs {REF}', 'effect': -0.25, '
 held = Compared(0.3)
 held.rows += [{**held.rows[0], 'contrast': f'other vs {REF}', 'effect': -0.1, 'p': 0.5}]
 R, _ = cc.others_records(state(main, others=['other']), {'strength_own': both, 'strength_heldout': held})
-assert R[0]['value'].endswith('; saddle strength, own E1 classes -0.25 log2, p 0.2; held out -0.1 log2, p 0.5'), R
+assert R[0]['value'].endswith('; saddle strength, own E1 classes -0.25 log2, p 0.2; own E1 held out -0.1 log2, p 0.5'), R
+R, _ = cc.others_records(state(main, others=['other']), {'strength_own': both, 'strength_baseline': held})
+assert 'own E1 classes -0.25' in R[0]['value'] and f'fixed {REF} classes -0.1' in R[0]['value'], R
 R, _ = cc.others_records(state(main, others=['other'], collapsed=[f'ko{i}' for i in range(3)]),
                          {'strength_baseline': both})
 assert R[0]['value'].endswith(f'; saddle strength, fixed {REF} classes -0.25 log2, p 0.2'), R
@@ -230,11 +257,21 @@ strength = {r['key']: r for r in R if r['label'].startswith('saddle strength')}
 assert set(strength) == {'segregation:own', 'segregation:pooled', 'segregation:reference', 'segregation:heldout'}
 assert strength['segregation:reference']['basis'].endswith('opposite direction to own E1 classes'), strength
 assert 'opposite' not in strength['segregation:pooled']['basis'] and not strength['segregation:reference']['note']
+assert [r['key'] for r in R[:3]] == ['segregation:own', 'segregation:reference', 'segregation:pooled'], R
+assert all('main:' not in r['label'] for r in R[:3])
 page_of(R, F)
 # 9. Explicit depth matching adds a reading beside full depth and keeps the comparison's cis ratio visible.
 R, F, sec, cols = cc.segregation_records(s, rows, {**seg, 'strength_own_equal_depth': Compared(-0.02)},
                                          {}, draws=1, ratio=8.0)
 assert any('equal depth' in r['label'] for r in R) and any('8×' in r['value'] for r in R), R
+paired = [dict(sample='c0', condition=REF, strength_heldout=2, strength_heldout_equal_depth=1.8),
+          dict(sample='ko0', condition=COND, strength_heldout=4, strength_heldout_equal_depth=1.2)]
+R, *_ = cc.segregation_records(state(main, n_cond=1), paired,
+                               {**seg, 'strength_heldout': Compared(1),
+                                'strength_heldout_equal_depth': Compared(math.log2(1.2 / 1.8))}, {}, draws=1)
+held = [r for r in R if (r.get('key') or '').startswith('segregation:heldout')]
+assert len(held) == 2 and '2 → 4' in held[0]['value'] and '1.8 → 1.2' in held[1]['value'], held
+assert held[0]['value'].startswith('+') and held[1]['value'].startswith('-'), held
 ref_depths, cond_depths = [50, 100, 185], [110, 126, 260]
 by_depth = {f'{c}{i}': {'cis_contacts': value} for c, depths in ((REF, ref_depths), (COND, cond_depths))
             for i, value in enumerate(depths)}
@@ -295,7 +332,12 @@ own.order = {'field': 'stage_order', 'levels': [REF, COND, 'late'], 'strata_fiel
                        {'step': f'{COND} to late', 'effect': 1.5, 'by_stratum': {'b1': 1.7, 'b2': 1.3}}],
              'largest': {'step': f'{COND} to late', 'strata': 2, 'of': 2}}
 own.folder = root
-R, *_ = cc.segregation_records(sb, rows, {'strength_own': own}, {})
+baseline = batched(-0.3, {'b1': -0.4, 'b2': -0.2})
+baseline.folder = root
+baseline.order = dict(own.order, steps=[dict(own.order['steps'][0], effect=-0.3), own.order['steps'][1]])
+R, *_ = cc.segregation_records(sb, rows, {'strength_own': own, 'strength_baseline': baseline}, {})
+assert '-0.4' in R[1]['value'] and '-0.2' in R[1]['value'], R
+assert '-0.3' in next(r for r in R if r['key'] == 'segregation:order_reference')['value'], R
 order = next(r for r in R if r['key'] == 'segregation:order')
 assert all(x in order['value'] for x in ('+0.4', '+1.5', '-0.2', '+1.7', '+0.9', '+1.3')), order
 assert f'{COND} to late' in order['basis'] and '2 of 2' in order['basis'] and '0.15' in order['basis'], order
@@ -706,4 +748,139 @@ assert '; same quartile class as the ctrl pooled map 80.0%' in R[0]['value'], R
 #    without the step (a query that did not run it): no row
 s.pop('transitions')
 assert not any(r['label'].startswith('same quartile class') for r in cc.switching_records(s, [], {})[0])
+
+# 15. equal-depth draw uses the compared pair (reference + condition) for both own-E1 and held-out,
+#     sharing one target; prints the all-selected-maps target beside it and puts the scope sentence on RESULT.md.
+c0_ch = write(root / 'c0_chroms.tsv', [{'chrom': 'chr1', 'cis_contacts': 1000}, {'chrom': 'chr2', 'cis_contacts': 2000}])
+ko0_ch = write(root / 'ko0_chroms.tsv', [{'chrom': 'chr1', 'cis_contacts': 1500}, {'chrom': 'chr2', 'cis_contacts': 1200}])
+o0_ch = write(root / 'o0_chroms.tsv', [{'chrom': 'chr1', 'cis_contacts': 400}, {'chrom': 'chr2', 'cis_contacts': 500}])
+e1_depth = SimpleNamespace(depth={
+    'c0': {'cis_contacts': 3000, 'chroms_table': c0_ch},
+    'ko0': {'cis_contacts': 2700, 'chroms_table': ko0_ch},
+    'o0': {'cis_contacts': 900, 'chroms_table': o0_ch},
+})
+s_pair = [S('c0', REF), S('ko0', COND)]
+s_other = S('o0', 'other')
+dt = cc.draw_targets_summary(e1_depth, s_pair, s_pair + [s_other])
+assert dt == {'pair_cis': 2200, 'pair_chroms': 2, 'n_pair': 2, 'n_all': 3, 'all_cis': 900, 'all_chroms': 2}, dt
+assert cc.draw_targets_summary(e1_depth, s_pair, s_pair) == {'pair_cis': 2200, 'pair_chroms': 2, 'n_pair': 2, 'n_all': 2}
+
+# verify setup() and segregation_steps() pass only the compared pair to both equal-depth draws (and E1 input) when others is non-empty
+calls_seen = []
+
+
+def spy_measure(name, ds, **options):
+    sample_names = [x.name for x in options.get('samples', ())]
+    calls_seen.append((name, options.get('label'), sample_names, options.get('depth_draws'), options.get('track')))
+    if name == 'compartment_eigenvector':
+        return SimpleNamespace(
+            sample_names=sample_names,
+            tables=lambda: {x.name: '' for x in options['samples']}, params={}, depth=e1_depth.depth,
+            values=lambda: [{'sample': x.name, 'regions_unoriented': 0, 'regions_with_axis': 2} for x in options['samples']])
+    if name == 'compartment_split_half':
+        return SimpleNamespace(name=name, jobs={}, tables=lambda *a: {}, record={'outputs': {}},
+                               values=lambda: [{'sample': x.name, 'heldout_strength': 2.0, 'insample_strength': 2.5,
+                                                **({'heldout_strength_equal_depth': 1.9} if options.get('depth_draws') else {})}
+                                               for x in options['samples']])
+    return Result({}, [{'sample': x.name, 'strength_product': 2.0,
+                        **({'strength_product_equal_depth': 1.8} if options.get('depth_draws') else {})}
+                       for x in options.get('samples', ())])
+
+
+with patch.object(cc, 'conditions', return_value=(REF, COND, ['other'], dict(common, resolution=250000), s_pair + [s_other])):
+    s_eq = cc.setup(SimpleNamespace(measure=spy_measure), None, {'depth_draws': 1}, 'compartment_comparison')
+    cc.segregation_steps(SimpleNamespace(measure=spy_measure), None, s_eq, {}, 'compartment_comparison')
+split_calls = [c for c in calls_seen if c[0] == 'compartment_split_half']
+assert len(split_calls) == 2, split_calls
+assert (split_calls[0][2], split_calls[0][3]) == (['c0', 'ko0', 'o0'], None), split_calls
+assert (split_calls[1][1], split_calls[1][2], split_calls[1][3]) == ('split-compared', ['c0', 'ko0'], 1), split_calls
+e1_calls = [c for c in calls_seen if c[0] == 'compartment_eigenvector']
+assert len(e1_calls) == 2, e1_calls
+assert e1_calls[0][2] == ['c0', 'ko0', 'o0'] and (e1_calls[1][1], e1_calls[1][2]) == ('e1-compared', ['c0', 'ko0']), e1_calls
+own_eq_calls = [c for c in calls_seen if c[0] == 'compartment_strength' and c[1] == 'own-compared']
+assert len(own_eq_calls) == 1 and own_eq_calls[0][2] == ['c0', 'ko0'] and own_eq_calls[0][3] == 1, own_eq_calls
+# D3 item 8: equal-depth strength receives the pair-scoped E1 input (not all-sample s_eq['e1']) so _redo_inputs does not draw others
+assert own_eq_calls[0][4] is not s_eq['e1'] and own_eq_calls[0][4].sample_names == ['c0', 'ko0'], own_eq_calls
+assert s_eq['draw_targets'] == dt and 'split_equal_depth' in cc.steps_of(s_eq), s_eq
+
+# with others=[] a single split_half call with depth_draws=1 runs for both full and equal depth, and no extra e1-compared call is made
+calls_seen.clear()
+with patch.object(cc, 'conditions', return_value=(REF, COND, [], dict(common, resolution=250000), s_pair)):
+    s_no_other = cc.setup(SimpleNamespace(measure=spy_measure), None, {'depth_draws': 1}, 'compartment_comparison')
+    cc.segregation_steps(SimpleNamespace(measure=spy_measure), None, s_no_other, {}, 'compartment_comparison')
+split_calls_2 = [c for c in calls_seen if c[0] == 'compartment_split_half']
+assert len(split_calls_2) == 1 and split_calls_2[0][2] == ['c0', 'ko0'] and split_calls_2[0][3] == 1, split_calls_2
+e1_calls_2 = [c for c in calls_seen if c[0] == 'compartment_eigenvector']
+assert len(e1_calls_2) == 1 and e1_calls_2[0][2] == ['c0', 'ko0'], e1_calls_2
+own_eq_calls_2 = [c for c in calls_seen if c[0] == 'compartment_strength' and c[1] == 'own-compared']
+assert len(own_eq_calls_2) == 1 and own_eq_calls_2[0][4] is s_no_other['e1'], own_eq_calls_2
+assert s_no_other['split_equal_depth'] is s_no_other['split'] and 'split_equal_depth' not in cc.steps_of(s_no_other)
+
+# RESULT.md carries the pair scope on both equal-depth rows and prints pair + all-selected-maps targets beside each other
+s_rec = dict(state(main, n_cond=1, others=['other']), ok=s_pair + [s_other], draw_targets=dt, split_equal_depth=Result({}))
+R_eq, F_eq, *_ = cc.segregation_records(
+    s_rec, paired,
+    {**seg, 'strength_own_equal_depth': Compared(0.233), 'strength_heldout_equal_depth': Compared(-0.05)},
+    {}, draws=1, ratio=1.42)
+page_of(R_eq, F_eq)
+eq_labels = [r['label'] for r in R_eq if 'equal depth' in r['label']]
+assert len(eq_labels) == 2 and all('ctrl + ko pair, 2 maps' in lbl for lbl in eq_labels), eq_labels
+tgt_row = next(r for r in R_eq if r.get('key') == 'segregation:equal_depth_target')
+assert '2,200 cis contacts across 2 chromosomes' in tgt_row['value'], tgt_row
+assert 'all 3 selected maps (including other) would target 900 cis contacts' in tgt_row['value'], tgt_row
+assert 'shared by own-E1 and held-out draws' in tgt_row['basis'] and 'other conditions stay at full depth' in tgt_row['basis'], tgt_row
+assert tgt_row['table'] == 'values.tsv strength_own_equal_depth, strength_heldout_equal_depth', tgt_row
+own_row = next(r for r in R_eq if r.get('key') == 'segregation:own_equal_depth')
+assert 'E1 and split halves are recomputed' in own_row['note'], own_row
+
+# D3 item 9a: split_half='none' (split halves off) -> target row still printed, describes own-E1 draw only, no split-half claim
+s_nosplit = dict(state(main, n_cond=1, others=['other']), ok=s_pair + [s_other], draw_targets=dt, split=None, split_equal_depth=None)
+R_ns, F_ns, *_ = cc.segregation_records(
+    s_nosplit, paired, {**seg, 'strength_own_equal_depth': Compared(0.233)}, {'split_half': 'none'}, draws=1, ratio=1.42)
+page_of(R_ns, F_ns)
+tgt_ns = next(r for r in R_ns if r.get('key') == 'segregation:equal_depth_target')
+assert '2,200 cis contacts across 2 chromosomes' in tgt_ns['value'], tgt_ns
+assert 'for the own-E1 draw (split halves off)' in tgt_ns['basis'] and 'shared by' not in tgt_ns['basis'], tgt_ns
+assert tgt_ns['table'] == 'values.tsv strength_own_equal_depth', tgt_ns
+own_ns = next(r for r in R_ns if r.get('key') == 'segregation:own_equal_depth')
+assert 'E1 is recomputed on the drawn maps.' in own_ns['note'] and 'split halves' not in own_ns['note'], own_ns
+
+# D3 item 9b: one effect missing (held-out NaN while split halves ran) -> target row describes only the finite own-E1 branch
+R_miss1, F_miss1, *_ = cc.segregation_records(
+    s_rec, paired,
+    {**seg, 'strength_own_equal_depth': Compared(0.233), 'strength_heldout_equal_depth': Compared(float('nan'))},
+    {}, draws=1)
+page_of(R_miss1, F_miss1)
+tgt_m1 = next(r for r in R_miss1 if r.get('key') == 'segregation:equal_depth_target')
+assert 'for the own-E1 draw (held-out equal-depth effect unavailable)' in tgt_m1['basis'], tgt_m1
+assert tgt_m1['table'] == 'values.tsv strength_own_equal_depth', tgt_m1
+
+# D3 item 9c: own-E1 omitted (collapsed) while held-out is finite -> target row describes held-out branch only
+s_col = dict(state(main, n_cond=1, collapsed=['ko0'], others=['other']), ok=s_pair + [s_other], draw_targets=dt,
+             split_equal_depth=Result({}))
+R_col, F_col, *_ = cc.segregation_records(
+    s_col, paired,
+    {**seg, 'strength_own_equal_depth': Compared(0.233), 'strength_heldout_equal_depth': Compared(-0.05)},
+    {}, draws=1)
+page_of(R_col, F_col)
+tgt_col = next(r for r in R_col if r.get('key') == 'segregation:equal_depth_target')
+assert 'for the held-out draw (own-E1 omitted: E1 collapsed)' in tgt_col['basis'], tgt_col
+assert tgt_col['table'] == 'values.tsv strength_heldout_equal_depth', tgt_col
+
+# D3 item 9d: neither equal-depth effect finite, targets known -> target row is STILL printed
+R_none, F_none, *_ = cc.segregation_records(
+    s_rec, paired,
+    {**seg, 'strength_own_equal_depth': Compared(float('nan')), 'strength_heldout_equal_depth': Compared(float('nan'))},
+    {}, draws=1)
+page_of(R_none, F_none)
+tgt_none = next(r for r in R_none if r.get('key') == 'segregation:equal_depth_target')
+assert '2,200 cis contacts across 2 chromosomes' in tgt_none['value'], tgt_none
+assert 'equal-depth effects unavailable' in tgt_none['basis'], tgt_none
+assert tgt_none['table'] == 'values.tsv', tgt_none
+
+R_none_ns, F_none_ns, *_ = cc.segregation_records(
+    s_nosplit, paired, {**seg, 'strength_own_equal_depth': Compared(float('nan'))}, {'split_half': 'none'}, draws=1)
+page_of(R_none_ns, F_none_ns)
+tgt_nns = next(r for r in R_none_ns if r.get('key') == 'segregation:equal_depth_target')
+assert 'split halves off; own-E1 equal-depth effect unavailable' in tgt_nns['basis'], tgt_nns
 print('ok')

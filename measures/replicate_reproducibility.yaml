@@ -40,6 +40,7 @@ outputs:
       quasar_qc_all_chromosomes_a/quasar_qc_all_chromosomes_b: 'hifive''s all-chromosome QuASAR-QC', depth_ratio: 'total contacts of the deeper map over the shallower'}
 summary: {table: summary, columns: [sample_a, sample_b, genomedisco, hic_spector, quasar_rep, quasar_rep_all_chromosomes, quasar_qc_a, quasar_qc_b, depth_ratio]}
 cost: {cores: 4, max_cores: 16, minutes_per_sample_100kb: 10, note: 'Measured on two maps of 3.1e8 and 3.7e8 contacts at 50 kb: 128 min on one core (each map about 19 min for its QuASAR transform and 11 for its edges by chromosome; the pair about 60 min of GenomeDISCO and HiC-Spector over the chromosomes), 29 min with 16 cores (maps, their two parts and each pair''s chromosomes side by side). Every further pair adds about an hour of one core; QuASAR-Rep pairs run one after another. replicate_scc gives the HiCRep SCC of ten such maps in about 9 min.'}
+resolution_scope: per_bin
 parameters:
   resolution:
     default: nearest

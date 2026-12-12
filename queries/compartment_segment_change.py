@@ -12,9 +12,12 @@ from hicrun.result import compared_row as _prim   # p only from a primary row
 
 PARTS = ('A_centre', 'A_edge', 'B_centre', 'B_edge')
 VALUES = PARTS + ('A_centre_minus_edge', 'B_centre_minus_edge')
-TRACKS = ('E1', 'contact')
-PROFILE_COLUMNS = ('E1', 'log2_to_A', 'log2_to_B')
-TRACK_LABELS = {'E1': 'E1', 'contact': 'contact preference'}
+PROFILE_COLUMNS = ('E1', 'E1_unit_rms', 'log2_to_A', 'log2_to_B')
+CONTACT_COLUMNS = ('log2_to_A', 'log2_to_B')
+E1_TRACK_FOR_SCALE = {'raw': 'E1', 'unit_rms': 'E1_unit_rms'}
+TRACK_LABELS = {'E1': 'raw E1 (change with compartment amplitude, cooltools)',
+                'E1_unit_rms': 'unit_rms E1 (shape only, HOMER scale)',
+                'contact': 'contact preference'}
 WHOLE = (('A_mean', 'A', 1), ('B_mean', 'B (sign turned)', -1), ('segregation', 'segregation (A minus B)', 1))
 KEY = ('track', 'scope', 'sample', 'condition', 'weighting', 'pieces', 'min_bins')
 
@@ -69,15 +72,27 @@ def _half_samples(split, samples, half, res):
 
 
 def tracks_table(halves, ratios, samples, half, path):
-    """One long table of the held-out half: per bin and sample its E1 (halves.tsv E1_half<half>) and its contact
-    components, on the bins where every sample has E1 and a finite upstream contact score. Returns (path, {(chrom, start)} of those bins)."""
+    """One long table of the held-out half: per bin and sample its E1 (halves.tsv E1_half<half>, cooltools
+    sqrt(|eigenvalue|)-scaled), its per-chromosome unit-RMS E1 (E1 / RMS_chrom over that sample's finite bins on the
+    chromosome, RMS = 1), and its contact components, on the bins where every sample has E1 and a finite upstream
+    contact score. Returns (path, {(chrom, start)} of those bins)."""
     per = {}
     for s in samples:
-        e1 = {(r['chrom'], int(r['start']), int(r['end'])): _f(r.get(f'E1_half{half}')) for r in _read(halves[s.name])}
+        e1 = {}
+        sq_by_chrom = {}
+        for r in _read(halves[s.name]):
+            v = _f(r.get(f'E1_half{half}'))
+            if v is None:
+                continue
+            k = (r['chrom'], int(r['start']), int(r['end']))
+            e1[k] = v
+            sq_by_chrom.setdefault(k[0], []).append(v * v)
+        rms = {chrom: math.sqrt(sum(sq) / len(sq)) for chrom, sq in sq_by_chrom.items() if sq}
         contacts = {(r['chrom'], int(r['start']), int(r['end'])):
                     (math.log2(float(r['to_A'])), math.log2(float(r['to_B'])))
                     for r in _read(ratios[s.name]) if _f(r['score']) is not None}
-        per[s.name] = {k: (e1[k], *contacts[k]) for k in e1.keys() & contacts.keys() if e1[k] is not None}
+        per[s.name] = {k: (e1[k], e1[k] / rms[k[0]], *contacts[k])
+                       for k in e1.keys() & contacts.keys() if rms.get(k[0], 0.0) > 0.0}
     shared = sorted(set.intersection(*(set(v) for v in per.values())))
     rows = [{'chrom': k[0], 'start': k[1], 'end': k[2], 'sample': s.name, 'condition': s.condition,
              **dict(zip(PROFILE_COLUMNS, per[s.name][k]))} for s in samples for k in shared]
@@ -146,9 +161,11 @@ def per_sample(per_site, scopes, *, orient=True):
 def profile_values(profiles, scopes):
     """Put both contact terms on the same class orientation and subtract within each library and weighting."""
     yield from ({'track': 'E1', **r} for r in per_sample(profiles['E1'], scopes))
+    if 'E1_unit_rms' in profiles:
+        yield from ({'track': 'E1_unit_rms', **r} for r in per_sample(profiles['E1_unit_rms'], scopes))
     key_fields = ('scope', 'sample', 'condition', 'weighting')
     by_a, by_b = ({tuple(r[k] for k in key_fields): r for r in per_sample(profiles[c], scopes, orient=False)}
-                  for c in PROFILE_COLUMNS[1:])
+                  for c in CONTACT_COLUMNS)
     for k, a in by_a.items():
         if k not in by_b:
             continue
@@ -305,8 +322,11 @@ def run(hic, ds, params, folder):
                   'main']
         _write(folder / 'across.tsv', list(effects.values()) or [{}], fields)
     results['comparisons'] = comparisons
+    e1_scale = params.get('e1_scale') or 'raw'
+    if e1_scale not in E1_TRACK_FOR_SCALE:
+        raise hic.MeasureError(f'compartment_segment_change: unknown e1_scale={e1_scale!r} (expected raw or unit_rms)')
     readings, forks, columns = _records(rows, [c for c in cover if (c['pieces'], c['min_bins']) == main_cut],
-                                        comparisons, ref, cond, settings, effects)
+                                        comparisons, ref, cond, settings, effects, e1_scale=e1_scale)
     by_condition = {c: len({r['sample'] for r in rows if r['condition'] == c}) for c in (ref, cond)}
     return hic.QueryResult('compartment_segment_change', folder, results, gates=[], readings=readings, forks=forks,
                            design=f'{ref} {by_condition[ref]} and {cond} {by_condition[cond]} libraries with both '
@@ -346,21 +366,18 @@ CHOOSE_BY = {
 
 
 def _alternatives(key, settings):
-    """[(key of the other reading, choice, label suffix)] of a main reading (per segment, the main cut): per base, the
-    contact preference (from E1), and each other cut."""
+    """Other ways to read the selected per-segment track. The E1 scales answer separate questions."""
     pieces, min_bins, track, scope, weight, value = key
-    out = [((pieces, min_bins, track, scope, 'bp', value), 'weighting', 'per base')] if weight == 'segment' else []
-    if track == 'E1' and weight == 'segment':
-        out.append(((pieces, min_bins, 'contact', scope, weight, value), 'track', None))
-    out += [((*cut, track, scope, weight, value), 'cut', f'pieces {cut[0]}, min_bins {cut[1]}') for cut in settings[1:]]
-    return out
+    yield (pieces, min_bins, track, scope, 'bp', value), 'weighting'
+    if track != 'contact':
+        yield (pieces, min_bins, 'contact', scope, weight, value), 'track'
+    for cut in settings[1:]:
+        yield (*cut, track, scope, weight, value), 'cut'
 
 
-def _records(rows, cover, comparisons, ref, cond, settings, effects):
-    """(readings, forks, columns): the held-out whole classes, the segments read, and per scope the centre-edge change of
-    each part on E1 and on the contact preference (per segment, the main cut), each with the range of its sample
-    differences and its direction where that range leaves out 0. A reading under another rule (per base, the contact
-    preference, another cut) whose direction is the opposite one stands beside it, declared as a fork."""
+def _records(rows, cover, comparisons, ref, cond, settings, effects, *, e1_scale='raw'):
+    """Show both E1 scales together for each part and weighting. The selected scale still anchors comparisons
+    against contact preference, other cuts and the other weighting."""
     main = settings[0]
     R, F, columns = [], [], {}
     sec = f'whole_class (held-out whole classes, {cond} minus {ref})'
@@ -377,36 +394,56 @@ def _records(rows, cover, comparisons, ref, cond, settings, effects):
                                  table='segments_read.tsv'))
     keys = {}
 
-    def add(key, label, section):
-        row = effects.get(key) or {}
+    def add(key, section):
+        row = effects.get(key)
         if not row or key in keys:
-            return keys.get(key)
+            return
+        pieces, min_bins, track, scope, weight, value = key
         d = _direction(row)
         k = 'centre_edge:' + ':'.join(map(str, key))
+        label = f'{value.replace("_", " ")} · {TRACK_LABELS[track]}'
+        if weight == 'bp':
+            label += ', per base'
+        if key[:2] != main:
+            label += f', pieces {pieces}, min_bins {min_bins}'
         lo, hi = (_signed(row.get(f'sample_difference_{end}')) for end in ('low', 'high'))
-        R.append(hicpage.reading(label, _signed(row.get('effect')) or 'unavailable', f'[{lo}, {hi}]' if lo and hi else '',
+        basis = f'[{lo}, {hi}]' if lo and hi else ''
+        if lo and hi and row.get('reference_libraries') == row.get('condition_libraries') == 1:
+            basis = 'single value (one map per side)'
+        if track == 'E1_unit_rms' and d:
+            raw = effects.get((pieces, min_bins, 'E1', scope, weight, value))
+            if raw and _direction(raw) == -d:
+                basis += ', opposite direction to raw E1'
+        R.append(hicpage.reading(label, _signed(row.get('effect')) or 'unavailable', basis,
                                  section=section, key=k, conclusion={1: 'up', -1: 'down'}.get(d, ''),
-                                 table='across.tsv' if key[:2] != main or key[4] != 'segment' else 'values.tsv'))
+                                 table='across.tsv' if key[:2] != main else 'values.tsv'))
         keys[key] = k
-        return k
+
     for scope in sorted({r['scope'] for r in rows}):
-        sec = f'centre_edge, {scope} ({cond} minus {ref}, per segment)'
-        columns[sec] = (f'{cond} minus {ref}', 'range of the sample differences (each condition library minus each '
-                                               'reference library)')
-        for track, v in product(TRACKS, VALUES):
+        sections = {}
+        for weight, name in (('segment', 'per segment'), ('bp', 'per base')):
+            sec = f'centre_edge, {scope} ({cond} minus {ref}, {name})'
+            sections[weight] = sec
+            columns[sec] = (f'{cond} minus {ref}', 'sample differences (each condition library minus each reference library)')
+            for v, track in product(VALUES, TRACK_LABELS):
+                add((*main, track, scope, weight, v), sec)
+
+        for track, v in product((E1_TRACK_FOR_SCALE[e1_scale], 'contact'), VALUES):
             key = (*main, track, scope, 'segment', v)
-            k = add(key, f'{TRACK_LABELS[track]}: {v.replace("_", " ")}', sec)
-            if k is None or not _direction(effects[key]):
+            direction = _direction(effects.get(key) or {})
+            if not direction:
                 continue
-            beside = {}     # per choice, the readings under it whose direction is the opposite one: one fork each
-            for other, choice, suffix in _alternatives(key, settings):
-                if _direction(effects.get(other) or {}) != -_direction(effects[key]):
+            beside = {}
+            for other, choice in _alternatives(key, settings):
+                if _direction(effects.get(other) or {}) != -direction:
                     continue
-                label = (f'{TRACK_LABELS[other[2]]}: {v.replace("_", " ")}' + (f', {suffix}' if suffix else ''))
-                beside.setdefault(choice, []).append(add(other, label, sec))
+                if choice == 'cut':
+                    for t in (E1_TRACK_FOR_SCALE.values() if track != 'contact' else ('contact',)):
+                        add((*other[:2], t, scope, 'segment', v), sections['segment'])
+                beside.setdefault(choice, []).append(keys[other])
             for choice, others in beside.items():
                 F.append(hicpage.fork(f'{TRACK_LABELS[track]}: {v.replace("_", " ")}, {scope}, by {choice}',
-                                      [k, *others], choose_by=CHOOSE_BY[choice]))
+                                      [keys[key], *others], choose_by=CHOOSE_BY[choice]))
     return R, F, columns
 
 

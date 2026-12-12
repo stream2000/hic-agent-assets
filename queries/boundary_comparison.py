@@ -26,7 +26,7 @@ TARGET_BP = 40000          # resolution auto: the shared layer nearest 40 kb (Di
 CLASSES = ['Non-Differential', 'Shifted', 'Merge', 'Split', 'Strength Change', 'Complex']
 # measured cost per branch (cold, every step run for the first time): 14 maps at 50 kb, 2 conditions, 32 cores
 # (a measured cost run); a second call reuses every finished step (0.5 min on the same maps)
-COST = {'insulation': 'insulation tracks 3 min, readings at the fixed set and genome-wide 8 min',
+COST = {'insulation': 'insulation tracks 3 min, readings at the fixed set (boundaries and domains) and genome-wide 8 min',
         'draws': 'the equal-depth map draws are made once, by the first step that needs them, and reused',
         'tadcompare': 'TADCompare 12 min per compared condition, full and equal depth',
         'units': ('TADCompare per map pair (pooled+units): every registered pair across the conditions (else up to three '
@@ -62,6 +62,18 @@ def _fmt(x, digits=3):
 def _pct(x):
     v = _f(x)
     return '' if v is None else f'{100 * v:.1f}%'
+
+
+def _band_weight(share):
+    """Keep a nonzero band or its complement visible even near the rounding limits."""
+    text = _pct(share)
+    if text in ('0.0%', '100.0%') and 0 < share < 1:
+        text = f'{share:.3%}'
+        if text == '0.000%':
+            return '<0.001%'
+        if text == '100.000%':
+            return '>99.999%'
+    return text
 
 
 def _md_table(rows, cols, names=None):
@@ -190,6 +202,8 @@ def run(hic, ds, params, folder):
             'depth': partial(measure, 'boundary_insulation_change', samples=samples + base_s, split_at=params['split_at'],
                              **fixed, **({'baseline_condition': base} if base else {})),
             'per_boundary': partial(measure, 'boundary_per_boundary_change', samples=samples, **fixed),
+            'domain_strength': partial(measure, 'domain_strength', samples=samples, domains=reference,
+                                       resolution=res, chroms=params['chroms']),
         }
         return {'reference_set': reference, **dict(zip(steps, parallel(*steps.values())))}
 
@@ -218,7 +232,8 @@ def run(hic, ds, params, folder):
 
     def dihmm():
         if params['callers'] == 'insulation+dihmm':
-            return measure('dihmm_domains', samples=samples, resolution=res, chroms=chroms, depth_draws=draws)
+            dihmm = partial(measure, 'dihmm_domains', samples=samples, resolution=res, chroms=chroms, depth_draws=draws)
+            return dihmm()
 
     (tad, comparisons), calls = parallel(insulation, dihmm)
     if calls is not None:
@@ -236,6 +251,7 @@ def run(hic, ds, params, folder):
         tad[(kind, key, a.condition, b.unit)] = results[f'tadcompare {key}'] = value
     rows, metrics, comparisons = _values(hic, ds, params, folder, results, samples, ref, cond, others, calls,
                                          comparisons)
+    results['comparisons'] = comparisons
     seconds['total'] = time.time() - t0
     _write_cost(folder, seconds)
     detail = _report(ds, params, folder, results, rows, metrics, comparisons, ref, cond, others, samples, res, shared,
@@ -309,38 +325,52 @@ def _skipped(params):
     return '; '.join(out)
 
 
-def _domains(count, cond, ref, eq_on):
-    """'; median domain size ...' from the count step's per-sample values (spans between consecutive calls)."""
-    col = 'median_domain_kb' + (EQUAL if eq_on else '')
-    try:
-        rows = count.values()
-    except Exception:
-        return ''
-    by = {}
-    for r in rows:
-        v = _f(r.get(col)) if col in r else _f(r.get('median_domain_kb'))
-        if v is not None and r.get('condition') in (cond, ref):
-            by.setdefault(r['condition'], []).append(v)
-    if len(by) < 2:
-        return ''
-    return (f'; median domain (span between consecutive calls) {ref} {sum(by[ref]) / len(by[ref]):.0f} kb, '
-            f'{cond} {sum(by[cond]) / len(by[cond]):.0f} kb')
+def _dihmm_domain_kb(calls):
+    """{'' or EQUAL: {sample: median domain size in kb}} from dihmm_domains domains.tsv, at full depth and on the
+    equal-depth branch when drawn."""
+    out = {}
+    if calls is None:
+        return out
+    branches = [('', calls)] + ([(EQUAL, calls.equal_depth[0])] if getattr(calls, 'equal_depth', None) else [])
+    for suffix, res in branches:
+        for label, job in res.jobs.items():
+            path = job.tables.get('domains')
+            if not path:
+                continue
+            sizes = []
+            for r in _read(path):
+                s, e = _f(r.get('start')), _f(r.get('end'))
+                if s is not None and e is not None and e > s:
+                    sizes.append((e - s) / 1000.0)
+            m = _median(sizes)
+            if m is not None:
+                out.setdefault(suffix, {})[label] = m
+    return out
 
 
 def _values(hic, ds, params, folder, results, samples, ref, cond, others, calls, comparisons=None):
-    """values.tsv (one row per sample) and the comparisons over units. The comparisons read only the depth, variance
-    and count steps, so a second pass (after DI-HMM, which adds a column) reuses them."""
+    """values.tsv (one row per sample) and the comparisons over units. A second pass (after DI-HMM) reuses every
+    comparison already computed and adds comparisons for newly populated DI-HMM domain columns."""
     table = {s.name: {'sample': s.name, 'condition': s.condition, 'unit': s.unit, 'pair_with': s.pair_with or ''}
              for s in samples}
     for key, cols in (('depth', ('median_depth', 'held_out_median_depth', 'n_positions', 'held_out_n_selected_on_read')),
                       ('variance', ('residual_iqr', 'iqr', 'variance')),
-                      ('count', ('n_boundaries_shared_cutoff', 'n_boundaries', 'evaluable_mb', 'n_minima_evaluable'))):
+                      ('count', ('n_boundaries_shared_cutoff', 'n_boundaries', 'evaluable_mb', 'n_minima_evaluable',
+                                 'n_domains', 'median_domain_kb', 'mean_domain_kb'))):
         for row in results[key].values():
             if row.get('sample') in table:
                 for c in cols:
                     table[row['sample']][c] = row.get(c, '')
                     if c + EQUAL in row:
                         table[row['sample']][c + EQUAL] = row[c + EQUAL]
+    if 'domain_strength' in results:
+        for row in results['domain_strength'].values():
+            if row.get('sample') in table:
+                for src, dst in (('inside_over_between', 'inside_over_between'),
+                                 ('domain_score', 'domain_score'),
+                                 ('n_domains', 'fixed_n_domains'),
+                                 ('n_selected_on_read', 'fixed_n_selected_on_read')):
+                    table[row['sample']][dst] = row.get(src, '')
     # the count at half and double the shared cutoff (by_cutoff.tsv), at each depth: each depth checks its own three
     for suffix, by in _by_cutoff(results['count']).items():
         for sample, cuts in by.items():
@@ -352,6 +382,13 @@ def _values(hic, ds, params, folder, results, samples, ref, cond, others, calls,
         for row in calls.values():
             if row.get('sample') in table:
                 table[row['sample']]['dihmm_gap_boundaries'] = row.get('n_gap_boundaries', '')
+                table[row['sample']]['dihmm_n_domains'] = row.get('n_domains', '')
+                if 'n_domains' + EQUAL in row:
+                    table[row['sample']]['dihmm_n_domains' + EQUAL] = row['n_domains' + EQUAL]
+        for suffix, by in _dihmm_domain_kb(calls).items():
+            for sample, med in by.items():
+                if sample in table:
+                    table[sample]['dihmm_median_domain_kb' + suffix] = med
     for sample, d in _dosage(results['tracks']).items():       # each map's X (Z, phased copy) dosage, a fact
         if sample in table:
             for part, (v, why) in d.items():
@@ -367,11 +404,11 @@ def _values(hic, ds, params, folder, results, samples, ref, cond, others, calls,
         w.writeheader()
         w.writerows(rows)
     metrics = [m for m in METRICS if any(_f(r.get(m[0])) is not None for r in rows)]
-    if comparisons is not None:
-        return rows, metrics, comparisons
+    comparisons = dict(comparisons or {})
     strata = None if params['strata'] in (None, 'none') else params['strata']
-    comparisons = {}
     for metric, _ in metrics:
+        if metric in comparisons:
+            continue
         vals = {r['sample']: _f(r.get(metric)) for r in rows if _f(r.get(metric)) is not None}
         conds = [c for c in [cond] + list(others) if any(s.condition == c and s.name in vals for s in samples)]
         try:
@@ -465,6 +502,19 @@ METRICS = [
     ('n_boundaries_double_cutoff', 'the same count at double the shared cutoff, full depth (by_cutoff.tsv)'),
     ('n_boundaries_half_cutoff' + EQUAL, 'the count at half the shared cutoff on maps drawn to equal depth'),
     ('n_boundaries_double_cutoff' + EQUAL, 'the count at double the shared cutoff on maps drawn to equal depth'),
+    ('inside_over_between', 'contacts inside fixed domains against neighbouring domains at matched distance (O/E, '
+                            'reference pooled set, full depth): did contacts within the same domains change'),
+    ('domain_score', 'Krijger domain score (share of each domain\'s balanced cis contacts kept inside it, no expected, '
+                     'reference pooled set, full depth)'),
+    ('n_domains', 're-called insulation domains per map (spans between consecutive boundaries at the shared cutoff, '
+                  'full depth): did the calls change'),
+    ('n_domains' + EQUAL, 'the same on maps drawn to equal depth'),
+    ('median_domain_kb', 'median size (kb) of re-called insulation domains at the shared cutoff, full depth'),
+    ('median_domain_kb' + EQUAL, 'the same on maps drawn to equal depth'),
+    ('dihmm_n_domains', 're-called DI-HMM domains per map (Dixon et al. 2012, full depth): did the calls change'),
+    ('dihmm_n_domains' + EQUAL, 'the same on maps drawn to equal depth'),
+    ('dihmm_median_domain_kb', 'median size (kb) of re-called DI-HMM domains per map, full depth'),
+    ('dihmm_median_domain_kb' + EQUAL, 'the same on maps drawn to equal depth'),
 ]
 
 
@@ -650,7 +700,7 @@ def _recall_floor(x, ref, cond):
             continue
         m.append((f'{other} replicates do not call {_pct(across)} of {own}\'s consensus' if across is not None
                   else f'{own}\'s consensus') + f' vs {own} among themselves {_pct(floor)}')
-    return 'per replicate: ' + '; '.join(m) if m else ''
+    return 'Single-replicate miss vs same-condition floor: ' + '; '.join(m) if m else ''
 
 
 def _lost_value(x, ref, cond, cuts):
@@ -695,7 +745,9 @@ def _lost_floor(x, ref, cond, low):
 
 
 def _counts_value(x, ref, cond):
-    return (f'{ref} {_fmt(x["n_ref"])}, {cond} {_fmt(x["n_cond"])}; shared {_fmt(x["shared"])} '
+    floor = _recall_floor(x, ref, cond)
+    return ((floor + '. ' if floor else '') + 'Consensus overlap (all replicates, no consensus floor): '
+            f'{ref} {_fmt(x["n_ref"])}, {cond} {_fmt(x["n_cond"])}; shared {_fmt(x["shared"])} '
             f'({_pct(x["share_ref"])} of {ref}, {_pct(x["share_cond"])} of {cond}); {ref}-only {_fmt(x["only_ref"])}, '
             f'{cond}-only {_fmt(x["only_cond"])}')
 
@@ -968,7 +1020,7 @@ def _records(results, comparisons, rows, ref, cond, tad, params, partial=False):
         ne = f'; not evaluable in the other: {ne}' if main.get('ne_ref') or main.get('ne_cond') else ''
         basis, said = _share_basis(ins, ref, cond, suffix)
         k_main = add(sec, f'shared and specific, insulation{tag}',
-                     '; '.join(t for t in (_counts_value(main, ref, cond), _recall_floor(main, ref, cond)) if t),
+                     _counts_value(main, ref, cond),
                      basis + ne,
                      key='sharing:insulation', conclusion=said, table='pairs.tsv of boundary_consensus_retention')
         k_lost = None
@@ -987,7 +1039,7 @@ def _records(results, comparisons, rows, ref, cond, tad, params, partial=False):
             full = _cons_line(ins)
             basis, said = _share_basis(ins, ref, cond)
             k_full = add(sec, 'shared and specific, insulation, full depth',
-                         '; '.join(t for t in (_counts_value(full, ref, cond), _recall_floor(full, ref, cond)) if t),
+                         _counts_value(full, ref, cond),
                          basis,
                          key='sharing:insulation full', conclusion=said)
             F.append(hicpage.fork('which condition has more specific boundaries, by depth', [k_main, k_full],
@@ -1013,7 +1065,7 @@ def _records(results, comparisons, rows, ref, cond, tad, params, partial=False):
                    if x.get(k) is not None and main.get(k)]
             few = f'{name} consensus boundaries over the insulation ones: ' + ', '.join(few) if few else ''
             by_caller.append(add(sec, f'shared and specific, {name}{tag}',
-                                 '; '.join(t for t in (_counts_value(x, ref, cond), _recall_floor(x, ref, cond)) if t),
+                                 _counts_value(x, ref, cond),
                                  '; '.join(t for t in (basis, few) if t),
                                  key=f'sharing:{caller}', conclusion=said))
             per_part = _sharing_parts(results, ref, cond, eq_on, x, caller)
@@ -1114,6 +1166,9 @@ def _records(results, comparisons, rows, ref, cond, tad, params, partial=False):
 
     # count
     _count_section(add, F, results, comparisons, rows, ref, cond, eq_on)
+
+    # domains: fixed-domain contacts (domain_strength on reference_boundaries) beside re-called domain counts and sizes
+    _domains_section(add, results, comparisons, rows, ref, cond, eq_on, params, partial)
     return R, F, G
 
 
@@ -1162,10 +1217,20 @@ def _change_type(add, G, tad, ref, cond, shared_share, params, partial=False, ta
     units = params['tadcompare'] == 'pooled+units'
     pending = units and partial
     label = 'non-differential against two maps of one condition'
+    descriptive = (f'Report the class shares as a comparison of the pooled {cond} and {ref} maps. '
+                   'Without the control they cannot establish a condition effect.')
+    def uncalibrated(reason, action):
+        G.append(hicpage.gate('validity', 'TADCompare change classes', reason, descriptive, action,
+                              measure='tadcompare_boundary_classes'))
+
     if params['tadcompare'] == 'pooled':
-        _not_run(add, sec, label, 'the classes are uncalibrated (tadcompare=pooled): how much classing two maps of one '
-                                  'condition give, so whether the classes exceed it (tadcompare=pooled+units adds it)')
+        uncalibrated('No same-condition range for the non-differential share (tadcompare=pooled)',
+                     'Run with tadcompare=pooled+units to compare pairs within and across conditions.')
+        _not_run(add, sec, label, f'{descriptive} The shares are uncalibrated. '
+                                  'tadcompare=pooled+units adds comparisons within and across conditions.')
     elif pending:
+        uncalibrated('No same-condition range yet for the non-differential share. The map pairs have not finished',
+                     'Wait for the pairs or rerun with tadcompare=pooled+units if stopped.')
         add(sec, label, 'still to run', 'the map pairs run after the consensus counts')
     elif units:
         cross = [v for v in (_nondiff(t) for _, t in across) if v is not None]
@@ -1174,8 +1239,12 @@ def _change_type(add, G, tad, ref, cond, shared_share, params, partial=False, ta
         missing = [f'no pair of two {c} maps of different units' for c in (ref, cond) if not same[c]]
         missing += [] if cross else ['no single map pair across the conditions']
         if missing:
+            reason = 'Incomplete same-condition range' if not all(same.values()) else 'No across-condition comparison'
+            uncalibrated(reason + ' for the non-differential share: ' + '; '.join(missing),
+                         'Use tadcompare=pooled+units with different units in each condition or report pooled shares only.')
             add(sec, label, 'uncalibrated', '; '.join(missing + ([ranges] if ranges else [])
-                                                      + ([f'map pairs across {_range(cross)}'] if cross else [])))
+                                                      + ([f'map pairs across {_range(cross)}'] if cross else []))
+                + '. ' + descriptive)
         else:
             m = _median(cross)
             add(sec, label, f'median of {len(cross)} map pairs across the conditions {_pct(m)} ({_range(cross)})',
@@ -1287,6 +1356,256 @@ def _count_section(add, F, results, comparisons, rows, ref, cond, eq_on):
     if len(keys) == 2:
         F.append(hicpage.fork('boundary count, by depth', keys,
                               choose_by='counts rise with depth: the equal-depth count is the one free of it'))
+
+
+def _domain_band_rows(ds_res, ref, cond):
+    """Descriptive per-map means by band, with coverage relative to the maps in the whole-domain means."""
+    if ds_res is None:
+        return []
+    of = {r['sample']: r['condition'] for r in ds_res.values()
+          if r.get('condition') in (ref, cond) and _f(r.get('inside_over_between')) is not None}
+    order, by, weights = [], {}, {}
+    for label, job in ds_res.jobs.items():
+        c = of.get(label)
+        path = job.tables.get('by_distance') if c in (ref, cond) else None
+        if not path:
+            continue
+        for r in _read(path):
+            band = r.get('band')
+            if not band or band == 'all':
+                continue
+            if band not in order:
+                order.append(band)
+            v, w = _f(r.get('inside_over_between')), _f(r.get('weight_share'))
+            if v is not None:
+                by.setdefault(band, {}).setdefault(c, []).append(v)
+                if w is not None:
+                    weights.setdefault(band, []).append(w)
+    out = []
+    for band in order:
+        r_vals, c_vals = by.get(band, {}).get(ref, []), by.get(band, {}).get(cond, [])
+        if r_vals and c_vals:
+            rm, cm = _mean(r_vals), _mean(c_vals)
+            diff = cm - rm
+            out.append({'band': band, 'weight_share': _mean(weights.get(band, [])),
+                        'ref_mean': rm, 'cond_mean': cm, 'diff': diff, 'sign': _sign(diff),
+                        'maps': len(r_vals) + len(c_vals), 'total': len(of)})
+    return out
+
+
+def _domain_bands_text(ds_res, ref, cond, map_sign):
+    """Compare signs only on the maps contributing to the overall per-map difference."""
+    if map_sign is None:
+        return ''
+    rows = _domain_band_rows(ds_res, ref, cond)
+    bands = [b for b in rows if b['maps'] == b['total']]
+    same = [b for b in bands if b['sign'] == map_sign]
+    flipped = [b for b in bands if b['sign'] == -map_sign]
+    parts = []
+    if bands and len(same) == len(bands) == len(rows):
+        parts.append(f'same sign in all {len(bands)} distance bands ({bands[0]["band"]} to {bands[-1]["band"]})')
+    elif bands:
+        share = (f' ({_band_weight(sum(b["weight_share"] for b in same))} of weight)'
+                 if same and all(b['weight_share'] is not None for b in same) else '')
+        parts.append(f'same sign in {len(same)} of {len(bands)} distance bands{share}')
+        if flipped:
+            parts.append('opposite in ' + ', '.join(
+                f'{b["band"]} ({_signed(b["diff"])}, weight {_band_weight(b["weight_share"])})' for b in flipped))
+    if len(rows) > len(bands):
+        skipped = ', '.join(b['band'] for b in rows if b['maps'] < b['total'])
+        parts.append(f'excluded from sign comparison because fewer maps cover the band: {skipped}')
+    return '; '.join(parts)
+
+
+def _domain_strength_parts(results, ref, cond, main_sign):
+    """(value, basis) of fixed-domain inside_over_between per chromosome part (domain_strength parts.tsv, full depth),
+    or None where the chromosomes read are one part."""
+    ds_res = results.get('domain_strength')
+    if ds_res is None:
+        return None
+    of = {r.get('sample'): r.get('condition') for r in ds_res.values()}
+    whole = {r.get('sample'): _f(r.get('inside_over_between')) for r in ds_res.values()}
+    by = {}
+    for label, job in ds_res.jobs.items():
+        c = of.get(label)
+        if c not in (ref, cond):
+            continue
+        if job.tables.get('parts'):
+            prows = [(r['part'], _f(r.get('inside_over_between'))) for r in _read(job.tables['parts'])]
+        elif job.tables.get('by_chrom'):
+            one = list(_chroms.chromosome_parts([r['chrom'] for r in _read(job.tables['by_chrom'])]))
+            prows = [(one[0], whole.get(label))] if len(one) == 1 else []
+        else:
+            prows = []
+        for part, v in prows:
+            if v is not None:
+                by.setdefault(part, {}).setdefault(c, []).append(v)
+    diff = {p: _mean(d.get(cond, [])) - _mean(d.get(ref, [])) for p, d in by.items()
+            if d.get(cond) and d.get(ref)}
+    if len(diff) < 2:
+        return None
+    value = '; '.join(f'{p}: {ref} {_fmt(_mean(by[p][ref]))}, {cond} {_fmt(_mean(by[p][cond]))} per map ({_signed(d)})'
+                      for p, d in diff.items())
+    facts = [_dosage_text(results['tracks'], ref, cond)]
+    n = {p: f'{len(by[p][ref])} and {len(by[p][cond])}' for p in diff}
+    if len(set(n.values())) > 1:
+        facts.append('maps per condition by part: ' + ', '.join(f'{p} {x}' for p, x in n.items()))
+    auto_sign = _sign(diff.get('autosomes'))
+    if main_sign is not None and auto_sign is not None and auto_sign != main_sign:
+        facts.append('the autosome row moves the other way from all chromosomes read')
+    facts.append('mean per map, no test per part')
+    return value, '; '.join(f for f in facts if f)
+
+
+def _domains_section(add, results, comparisons, rows, ref, cond, eq_on, params, partial=False):
+    """The domains section: fixed-domain contact strength (domain_strength on reference_boundaries: did contacts within
+    the same domains change) beside re-called domain counts and sizes (boundary_count_change and dihmm_domains: did the
+    calls change), each named by the question it answers."""
+    sec = f'domains (fixed domains: did contacts within the same domains change; re-called domains: did the calls change; {cond} minus {ref})'
+    mean_of = lambda col, c: _mean([_f(r.get(col)) for r in rows if r.get('condition') == c])
+    ds_res = results.get('domain_strength')
+    c_io = comparisons.get('inside_over_between')
+    main_sign = None
+    if ds_res is not None:
+        n_doms = sorted({int(v) for v in (_f(r.get('fixed_n_domains')) for r in rows) if v is not None})
+        dom_n = (_int(n_doms[0]) if len(n_doms) == 1 else f'{_int(n_doms[0])}-{_int(n_doms[-1])}') if n_doms else ''
+        note = (f'fixed domains are the intervals between adjacent boundaries of {ref}\'s pooled map (selected on '
+                f'{ref}\'s maps, so it asks how much of {ref}\'s domains is left in {cond} and can favour {ref}; '
+                'per-distance bands in by_distance.tsv, per-domain values in domains.tsv)')
+        m_ref, m_cond = mean_of('inside_over_between', ref), mean_of('inside_over_between', cond)
+        map_diff = m_cond - m_ref if m_ref is not None and m_cond is not None else None
+        if c_io is not None and not isinstance(c_io, str):
+            main_sign = _sign(_prim(c_io, cond).get('effect'))
+            basis = '; '.join(x for x in (
+                _p_text(c_io, cond),
+                f"{dom_n} fixed domains from {ref}'s pooled map (selected on {ref})" if dom_n else '') if x)
+            add(sec, f'fixed domains (did contacts within the same domains change): inside over between (O/E at '
+                     f'matched distance, {ref} pooled set, full depth)',
+                _effect(c_io, cond), basis, key='domains:inside_over_between',
+                conclusion=_direction(c_io, cond), note=note, table='summary.tsv of domain_strength')
+        else:
+            why = next((str(r.get('inside_over_between_why_empty') or '') for r in ds_res.values()
+                        if r.get('inside_over_between_why_empty')), '')
+            add(sec, f'fixed domains (did contacts within the same domains change): inside over between (O/E at '
+                     f'matched distance, {ref} pooled set, full depth)',
+                'not read', why or (c_io if isinstance(c_io, str) else 'no finite inside_over_between values'),
+                key='domains:inside_over_between', note=note, table='summary.tsv of domain_strength')
+        if map_diff is not None:
+            relative = f' ({_signed(100 * map_diff / m_ref)}%)' if m_ref else ''
+            basis = [f'{ref} {_fmt(m_ref)}, {cond} {_fmt(m_cond)}', 'equal weight per map, no unit or stratum adjustment']
+            map_sign = _sign(map_diff)
+            if main_sign is not None and map_sign == -main_sign:
+                basis.append('opposite sign to the design effect for inside over between')
+            bands = _domain_bands_text(ds_res, ref, cond, map_sign)
+            if bands:
+                basis.append(bands)
+            add(sec, 'fixed domains, inside over between (descriptive change in per-map means, full depth)',
+                _signed(map_diff) + relative, '; '.join(basis), key='domains:per_map',
+                table='summary.tsv and by_distance.tsv of domain_strength')
+        c_ds = comparisons.get('domain_score')
+        if c_ds is not None and not isinstance(c_ds, str):
+            s_ds = _sign(_prim(c_ds, cond).get('effect'))
+            m_ref, m_cond = mean_of('domain_score', ref), mean_of('domain_score', cond)
+            means = (f'mean per map: {ref} {_fmt(m_ref)}, {cond} {_fmt(m_cond)}'
+                     if m_ref is not None and m_cond is not None else '')
+            opp = ('opposite sign to inside over between'
+                   if main_sign is not None and s_ds is not None and s_ds != main_sign else '')
+            basis = '; '.join(x for x in (
+                _p_text(c_ds, cond), means, opp,
+                'share of each domain\'s balanced cis contacts kept inside it (no expected; moves with a change of '
+                'the whole distance decay)') if x)
+            add(sec, f'fixed domains (did contacts within the same domains change): domain score (Krijger, no '
+                     f'expected, {ref} pooled set, full depth)',
+                _effect(c_ds, cond), basis, key='domains:domain_score',
+                conclusion=_direction(c_ds, cond), table='summary.tsv of domain_strength')
+        per_part = _domain_strength_parts(results, ref, cond, _sign(map_diff))
+        if per_part:
+            add(sec, 'fixed domains per chromosome part (inside over between, full depth)', *per_part,
+                key='domains:strength parts', table='parts.tsv of domain_strength')
+
+    # re-called domains: insulation at the shared cutoff (already computed by boundary_count_change)
+    sfx = EQUAL if eq_on else ''
+    tag = ', equal depth' if eq_on else ''
+    c_nd = comparisons.get('n_domains' + sfx) or comparisons.get('n_domains')
+    c_sz = comparisons.get('median_domain_kb' + sfx) or comparisons.get('median_domain_kb')
+    nd_col = 'n_domains' + sfx if any(_f(r.get('n_domains' + sfx)) is not None for r in rows) else 'n_domains'
+    sz_col = ('median_domain_kb' + sfx if any(_f(r.get('median_domain_kb' + sfx)) is not None for r in rows)
+              else 'median_domain_kb')
+    mn_col = ('mean_domain_kb' + sfx if any(_f(r.get('mean_domain_kb' + sfx)) is not None for r in rows)
+              else 'mean_domain_kb')
+    if (c_nd is not None and not isinstance(c_nd, str)) or (c_sz is not None and not isinstance(c_sz, str)):
+        val_parts, basis_parts = [], []
+        if c_nd is not None and not isinstance(c_nd, str):
+            mr, mc = mean_of(nd_col, ref), mean_of(nd_col, cond)
+            val_parts.append(f'count {_effect(c_nd, cond)}'
+                             + (f' ({ref} {_int(mr)}, {cond} {_int(mc)} per map)' if mr is not None and mc is not None else ''))
+            basis_parts.append(f'count {_p_text(c_nd, cond)}')
+        if c_sz is not None and not isinstance(c_sz, str):
+            mr, mc = mean_of(sz_col, ref), mean_of(sz_col, cond)
+            val_parts.append(f'median size {_effect(c_sz, cond)} kb'
+                             + (f' ({ref} {_fmt(mr)} kb, {cond} {_fmt(mc)} kb)' if mr is not None and mc is not None else ''))
+            basis_parts.append(f'median size {_p_text(c_sz, cond)}')
+        mr_m, mc_m = mean_of(mn_col, ref), mean_of(mn_col, cond)
+        if mr_m is not None and mc_m is not None:
+            basis_parts.append(f'mean size: {ref} {_fmt(mr_m)} kb, {cond} {_fmt(mc_m)} kb')
+        if eq_on:
+            full_bits = []
+            if comparisons.get('n_domains') and not isinstance(comparisons['n_domains'], str):
+                full_bits.append(f'count {_effect(comparisons["n_domains"], cond)}')
+            if comparisons.get('median_domain_kb') and not isinstance(comparisons['median_domain_kb'], str):
+                full_bits.append(f'median size {_effect(comparisons["median_domain_kb"], cond)} kb')
+            if full_bits:
+                basis_parts.append('full depth: ' + ', '.join(full_bits))
+        basis_parts.append('spans between consecutive boundaries at one strength cutoff: re-called per map, so counts '
+                           'and sizes move together with boundary calling')
+        add(sec, f're-called domains (did the calls change): insulation count and median size at the shared cutoff{tag}',
+            '; '.join(val_parts), '; '.join(x for x in basis_parts if x),
+            key='domains:recalled insulation', table='counts.tsv of boundary_count_change')
+
+    # re-called domains: DI-HMM (already computed by dihmm_domains when callers=insulation+dihmm)
+    if params['callers'] == 'insulation':
+        _not_run(add, sec, 're-called domains (did the calls change): DI-HMM (Dixon et al. 2012) count and median size',
+                 'callers=insulation: whether DI-HMM domain counts and sizes changed (callers=insulation+dihmm adds it)')
+    elif partial:
+        add(sec, f're-called domains (did the calls change): DI-HMM (Dixon et al. 2012) count and median size{tag}',
+            'still to run', 'DI-HMM runs alongside the insulation readings')
+    else:
+        dn_col = ('dihmm_n_domains' + sfx if any(_f(r.get('dihmm_n_domains' + sfx)) is not None for r in rows)
+                  else 'dihmm_n_domains')
+        dsz_col = ('dihmm_median_domain_kb' + sfx
+                   if any(_f(r.get('dihmm_median_domain_kb' + sfx)) is not None for r in rows)
+                   else 'dihmm_median_domain_kb')
+        c_dn = comparisons.get(dn_col)
+        c_dsz = comparisons.get(dsz_col)
+        if (c_dn is not None and not isinstance(c_dn, str)) or (c_dsz is not None and not isinstance(c_dsz, str)):
+            val_parts, basis_parts = [], []
+            if c_dn is not None and not isinstance(c_dn, str):
+                mr, mc = mean_of(dn_col, ref), mean_of(dn_col, cond)
+                val_parts.append(f'count {_effect(c_dn, cond)}'
+                                 + (f' ({ref} {_int(mr)}, {cond} {_int(mc)} per map)'
+                                    if mr is not None and mc is not None else ''))
+                basis_parts.append(f'count {_p_text(c_dn, cond)}')
+            has_sz = c_dsz is not None and not isinstance(c_dsz, str)
+            if has_sz:
+                mr, mc = mean_of(dsz_col, ref), mean_of(dsz_col, cond)
+                val_parts.append(f'median size {_effect(c_dsz, cond)} kb'
+                                 + (f' ({ref} {_fmt(mr)} kb, {cond} {_fmt(mc)} kb)'
+                                    if mr is not None and mc is not None else ''))
+                basis_parts.append(f'median size {_p_text(c_dsz, cond)}')
+            if eq_on:
+                full_bits = []
+                if dn_col.endswith(EQUAL) and comparisons.get('dihmm_n_domains') and not isinstance(comparisons['dihmm_n_domains'], str):
+                    full_bits.append(f'count {_effect(comparisons["dihmm_n_domains"], cond)}')
+                if dsz_col.endswith(EQUAL) and comparisons.get('dihmm_median_domain_kb') and not isinstance(comparisons['dihmm_median_domain_kb'], str):
+                    full_bits.append(f'median size {_effect(comparisons["dihmm_median_domain_kb"], cond)} kb')
+                if full_bits:
+                    basis_parts.append('full depth: ' + ', '.join(full_bits))
+            basis_parts.append('completed domains called independently on each map: re-called domain counts follow '
+                               'depth and caller')
+            add(sec, f're-called domains (did the calls change): DI-HMM (Dixon et al. 2012) count'
+                     + (' and median size' if has_sz else '') + tag,
+                '; '.join(val_parts), '; '.join(x for x in basis_parts if x),
+                key='domains:recalled dihmm', table='summary.tsv of dihmm_domains')
 
 
 def _mean(vals):
@@ -1420,12 +1739,14 @@ def _report(ds, params, folder, results, rows, metrics, comparisons, ref, cond, 
     units = {c: sorted({s.unit for s in samples if s.condition == c}) for c in [ref, cond] + list(others)}
     L = []
     if partial:
-        R, _, _ = _records(results, comparisons, rows, ref, cond, tad, params, partial=True)
+        R, _, gates = _records(results, comparisons, rows, ref, cond, tad, params, partial=True)
         L += [f'# TAD boundaries: {cond} vs {ref} ({ds.name})', '',
               f'**Partial query report, written {time.strftime("%H:%M")} while the call ran.** Still to run: '
               f'{", ".join(partial)}; sharing comes with them. The full query report replaces this one when the call '
               'ends; if the call was stopped, run it again (finished steps are reused).', '',
               _design_line(comparisons, rows, ref, cond) + '.', '']
+        if gates:
+            L += ['## Problems', '', *hicpage.gate_lines(gates, []), '']
         for sec in dict.fromkeys(r['section'] for r in R):
             L += [f'### {sec}'] + [f'- {r["label"]}: {r["value"]}' + (f' ({r["basis"]})' if r['basis'] else '')
                                    for r in R if r['section'] == sec] + ['']
@@ -1513,10 +1834,28 @@ def _report(ds, params, folder, results, rows, metrics, comparisons, ref, cond, 
     pjob = next(iter(results['per_boundary'].jobs.values()))
     L += ['', f'Per boundary: {pjob.tables.get("boundaries")}', '']
 
+    band_rows = _domain_band_rows(results.get('domain_strength'), ref, cond)
+    if band_rows:
+        L += ['## Fixed-domain strength by distance band', '',
+              f'Distance-matched inside/between O/E on the {ref} pooled domain set (domain_strength by_distance.tsv, '
+              'full depth). Means and differences give each map equal weight without unit or stratum adjustment. '
+              'The maps column gives the number available out of those in the overall per-map means. '
+              'Weight share is the mean share of the overall reading weight across those available maps.', '']
+        L += _md_table(
+            [{'band': b['band'], 'maps': f'{b["maps"]}/{b["total"]}', 'weight_share': _band_weight(b['weight_share']),
+              'ref_mean': b['ref_mean'],
+              'cond_mean': b['cond_mean'], 'diff': _signed(b['diff'])} for b in band_rows],
+            ['band', 'maps', 'weight_share', 'ref_mean', 'cond_mean', 'diff'],
+            ['band', 'maps', 'weight_share', f'{ref} mean', f'{cond} mean', f'{cond} - {ref}']) + ['']
+
     L += ['## Per sample', '', f'Per-sample values table: {folder}/values.tsv', '']
     vcols = [c for c in ['sample', 'condition', 'unit', 'held_out_median_depth',
                          'median_depth', 'residual_iqr', 'residual_iqr' + EQUAL, 'iqr', 'variance',
                          'n_boundaries_shared_cutoff', 'n_boundaries_shared_cutoff' + EQUAL, 'n_boundaries',
+                         'inside_over_between', 'domain_score', 'n_domains', 'n_domains' + EQUAL,
+                         'median_domain_kb', 'median_domain_kb' + EQUAL,
+                         'dihmm_n_domains', 'dihmm_n_domains' + EQUAL,
+                         'dihmm_median_domain_kb', 'dihmm_median_domain_kb' + EQUAL,
                          'dihmm_gap_boundaries'] if any(c in r for r in rows)]
     L += _md_table(rows, vcols) + ['']
 
@@ -1542,10 +1881,11 @@ def _report(ds, params, folder, results, rows, metrics, comparisons, ref, cond, 
     for metric, c in comparisons.items():
         if not isinstance(c, str):
             L.append(f'- compare {metric}: comparison card {c.folder}/CARD.md')
-    L += ['', 'Limits: the fixed set is the reference\'s pooled map (its members read high there; the held-out depth '
-              'reads each reference map\'s calls on the other maps); the pooled TADCompare classes sum raw contacts, '
-              'so the deeper side weighs more, and the single map pairs beside them are few; the readings at fixed '
-              'positions are at full depth, the counts, consensus, callers, classes and variance have one '
+    L += ['', 'Limits: the fixed boundary and domain set is the reference\'s pooled map (its members read high there; '
+              'the held-out boundary depth reads each reference map\'s calls on the other maps, while fixed-domain '
+              'strength reads every map on the reference\'s pooled domains); the pooled TADCompare classes sum raw '
+              'contacts, so the deeper side weighs more, and the single map pairs beside them are few; the readings at '
+              'fixed positions are at full depth, the counts, consensus, callers, classes and variance have one '
               'equal-depth draw; copy-number changes are not corrected.']
     skipped = _skipped(params)
     L += ['', f'Not run: {skipped}. Steps already run are reused when you add one.' if skipped else 'Not run: nothing.']

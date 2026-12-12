@@ -41,7 +41,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from _hic import Timer, read_job, select_chroms, write_result
+from _hic import Timer, name_map, read_job, select_chroms, write_result
 from _selection import UNKNOWN, describe, join, parse, same_map, selection_read
 from _stats import block_interval
 
@@ -316,9 +316,8 @@ def boxes_of(objects, key, clr):
     else:
         c1, s1, e1 = objects.chrom1.astype(str), objects.start1.to_numpy(), objects.end1.to_numpy()
         c2, s2, e2 = objects.chrom2.astype(str), objects.start2.to_numpy(), objects.end2.to_numpy()
-    prefix = lambda c: c if c in chroms else (c[3:] if c.startswith('chr') and c[3:] in chroms else
-                                               ('chr' + c if 'chr' + c in chroms else None))
-    n1, n2 = [prefix(c) for c in c1], [prefix(c) for c in c2]
+    mapping = name_map(set(c1) | set(c2), chroms, join=('objects', 'map'))
+    n1, n2 = [mapping.get(c) for c in c1], [mapping.get(c) for c in c2]
     off = {c: clr.offset(c) for c in clr.chromnames}
     rows = []
     for k in range(len(objects)):

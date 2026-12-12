@@ -52,7 +52,7 @@
   {
    "base": "",
    "basis": [
-    "cis_per_mb_vs_autosomes 0.915"
+    "cis_per_mb_all_diags_vs_autosomes 0.915"
    ],
    "differs_by": "",
    "name": "share_1 rows part=chrX",
@@ -68,7 +68,7 @@
   {
    "base": "",
    "basis": [
-    "cis_per_mb_vs_autosomes 0.915"
+    "cis_per_mb_all_diags_vs_autosomes 0.915"
    ],
    "differs_by": "",
    "name": "share_2 rows part=chrX",
@@ -84,7 +84,7 @@
   {
    "base": "",
    "basis": [
-    "quantiles_from_bp 1e+03; cis_per_mb_vs_autosomes 0.915"
+    "quantiles_from_bp 1e+03; cis_per_mb_all_diags_vs_autosomes 0.915"
    ],
    "differs_by": "",
    "name": "distance_q50 rows part=chrX",

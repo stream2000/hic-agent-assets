@@ -7,8 +7,8 @@ across: [region]
 # the registered loop calls of the maps' samples (hic register records a CustardPy sample folder's HiCCUPS and Mustache
 # lists as features hiccups_<norm> and mustache_<scale>): drawn on the map of their condition (parameter loops)
 registered: [hiccups, mustache]
-# the tracks drawn under the map, one row each, from the runs of these measures in the same session (any map of the
-# map's conditions; one line a sample, coloured by condition)
+# Tracks of the maps' samples can use a different bin size from the region.
+track_scope: session
 tracks:
   insulation_track: {file: track.tsv, column: log2_insulation_score, label: 'log2 insulation'}
   multiscale_insulation: {file: track.tsv, column: insulation_score, label: 'insulation (CustardPy)'}

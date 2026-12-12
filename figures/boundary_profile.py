@@ -3,14 +3,20 @@ boundaries (reference_boundaries, its pooled map's calls), the replicates' range
 boundary count at the shared cutoff (boundary_count_change), a bar a condition with a dot a map. Each map is read once:
 its first run in the call (boundary_comparison runs the full-depth one first)."""
 import math
+from pathlib import Path
 
 from _figure import condition_colours, number
 
 
-def first_runs(spec):
+def first_runs(spec, maps=None):
     """{sample: (condition, job)}: the first job of each map among a track measure's jobs."""
     found = {}
     for job in (spec or {}).get('jobs') or []:
+        # A count's layer is implicit in the track it read. Compare job folder names so that
+        # this also works after a session has moved.
+        if maps is not None and (source := job.inputs.get('track')):
+            if job.label not in maps or Path(source).parent.parent.name != maps[job.label][1].out.parent.name:
+                continue
         if (job.out / spec['file']).is_file():
             found.setdefault(job.label, (job.condition or job.label, job))
     return found
@@ -47,15 +53,18 @@ def draw(jobs, params, plt, read, tracks):
                   if not params['evaluable_only'] or str(r.get('evaluable', '1')).lower() in ('1', 'true')]
     fig, (left, right) = plt.subplots(1, 2, figsize=(10, 3.8), width_ratios=[3, 2], layout='constrained')
     maps = first_runs(tracks.get('insulation_track'))
-    counts = first_runs(tracks.get('boundary_count_change'))
+    counts = first_runs(tracks.get('boundary_count_change'), maps)
     conditions = list(dict.fromkeys([c for c, _ in maps.values()] + [c for c, _ in counts.values()]))
     colours = condition_colours(plt, conditions)
-    size = None
+    size = jobs[0].params.get('resolution')
     for condition in conditions:
         curves = []
         for sample, (c, job) in maps.items():
             if c == condition:
-                curve, size = profile(read(job, 'track.tsv'), boundaries, k)
+                curve, step = profile(read(job, 'track.tsv'), boundaries, k)
+                if size and step and step != size:
+                    raise ValueError(f'{sample}: {step} bp insulation bins do not match the {size} bp boundary layer')
+                size = size or step
                 curves.append(curve)
         if curves:
             stack = np.array(curves, dtype=float)
@@ -69,7 +78,7 @@ def draw(jobs, params, plt, read, tracks):
         left.axvline(0, color='0.6', lw=0.5, ls=':')
         left.legend(fontsize=7, frameon=False)
     else:
-        left.text(0.5, 0.5, 'no insulation track in the call or session', transform=left.transAxes, ha='center',
+        left.text(0.5, 0.5, 'no insulation track in the call', transform=left.transAxes, ha='center',
                   fontsize=7, color='0.35')
     left.set_xlabel(f'bins from the boundary ({size // 1000:g} kb bins)' if size else 'bins from the boundary', fontsize=7)
     left.set_ylabel('mean log2 insulation', fontsize=7)
@@ -85,7 +94,7 @@ def draw(jobs, params, plt, read, tracks):
     right.set_xticklabels(conditions, rotation=30, ha='right', fontsize=7)
     right.set_ylabel('boundaries at the shared cutoff', fontsize=7)
     if not counts:
-        right.text(0.5, 0.5, 'no boundary count in the call or session', transform=right.transAxes, ha='center',
+        right.text(0.5, 0.5, 'no boundary count in the call', transform=right.transAxes, ha='center',
                    fontsize=7, color='0.35')
     for axis in (left, right):
         axis.tick_params(labelsize=6)

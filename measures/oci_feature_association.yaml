@@ -8,7 +8,8 @@ says: >-
   windows (a signal such as accessibility, or GC): per window the condition mean minus the reference mean of the
   corrected OCI, then Spearman's rho (and Pearson's r) of that change with the feature; positive = windows with
   higher feature values gain more distal contacts. Beside it a bootstrap interval and a circular-shift null that
-  rotates the feature along each chromosome. Per sample, rho of the sample's own OCI with the feature goes to
+  rotates the feature along each chromosome. The paired windows and scatter plots give each condition's change
+  against each feature. Per sample, rho of the sample's own OCI with the feature goes to
   compare.
 read_first:
   - 'Neighbouring windows are dependent: the t p and the bootstrap interval treat them as independent and are nominal; the circular-shift p is the reading for an association beyond the tracks'' own structure.'
@@ -19,6 +20,7 @@ image: custardpy-3.6.1
 inputs: {tracks: open_chromatin_index tracks of every sample (the measure's result), features: 'named files {name: path}: bigWig or bedGraph signals (covered-base mean per window) or a FASTA (GC fraction)'}
 outputs:
   associations: {file: associations.tsv, columns: {condition: the comparison condition, x: 'corrected_oci_change (value_column ratio) or raw_oci_change (raw_ratio): both from the same tracks', y: the feature, n: windows with both values, spearman: Spearman rho, spearman_low/spearman_high: percentile bootstrap interval, spearman_p: t p (windows taken as independent), pearson: Pearson r, pearson_low/pearson_high: interval, pearson_p: t p}}
+  paired: {file: paired.tsv, id_columns: [condition, x, feature, chrom, start, end], columns: {condition: comparison condition, reference_condition: subtracted condition, x: change as named in associations, feature: feature name, feature_value: window value, delta: 'condition mean minus reference mean, only windows with both finite values for this association'}}
   delta: {file: delta.tsv, columns: {reference_mean: reference condition mean corrected OCI, comparison_mean: comparison condition mean, n_reference/n_comparison: samples with a value, delta: comparison minus reference (missing without complete support)}}
   'null': {file: null.tsv, columns: {x: as in associations, against: the feature, observed: Spearman rho, null_mean: mean rho of the rotated feature, null_low/null_high: its 2.5-97.5 % range, difference: observed minus null mean, p: empirical p (alternative), p_above/p_below: one-sided, p_floor: the smallest p the draws allow}}
   by_sample: {file: by_sample.tsv, columns: {spearman: Spearman rho of the sample's own corrected OCI with summary_feature, pearson: Pearson r, n: windows with both}}

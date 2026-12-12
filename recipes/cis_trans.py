@@ -118,11 +118,9 @@ def main():
         path = out / f'{name}.tsv'
         frame.to_csv(path, sep='\t', index=False, float_format='%.17g')
         tables[name] = path
-    rho = f'{length_rho:.3g}' if np.isfinite(length_rho) else 'not estimable'
     said = [f'Cis reached the pooled trans level in the longest measurable band on {n_at_trans}/{n_measurable} '
             f'measurable focal chromosomes. {len(focal) - n_measurable} focal chromosomes had no measurable ratio. '
-            'Compare maps at the same distance bands.',
-            f'Autosomes: Spearman rho of trans contact share against chromosome length {rho} (n={len(auto)}).']
+            'Compare maps at the same distance bands.']
     for row in chromosomes.itertuples(index=False):
         if row.chromosome_part == row.chrom:
             share = f'{row.trans_fraction:.1%}' if np.isfinite(row.trans_fraction) else 'not estimable'

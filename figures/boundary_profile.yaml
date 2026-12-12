@@ -2,8 +2,10 @@ name: boundary_profile
 title: Insulation around the reference boundaries per condition, and boundary counts by map
 measure: reference_boundaries
 reads: [boundaries.tsv]
-# the tracks it reads from the same call or session: each map's insulation track (the profile) and its boundary count
+# the tracks it reads from the same call and layer: each map's insulation track (the profile) and its boundary count
 # at the shared cutoff (boundary_comparison runs all three)
+track_scope: call
+track_match: [resolution, window]
 tracks:
   insulation_track: {file: track.tsv, column: log2_insulation_score, label: log2 insulation}
   boundary_count_change: {file: counts.tsv, column: n_boundaries_shared_cutoff, label: boundaries at the shared cutoff}
