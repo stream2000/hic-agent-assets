@@ -4,14 +4,13 @@ condition's colour: HiCRep SCC from replicate_scc, or GenomeDISCO, HiC-Spector a
 replicate_reproducibility (one panel each, in the order the first score clusters)."""
 
 from _figure import condition_colours, number
+from pair_matrix import clustering
 
 SCORES = {'genomedisco': 'GenomeDISCO', 'hic_spector': 'HiC-Spector', 'quasar_rep': 'QuASAR-Rep'}
 
 
-
-
 def scores_of(job, read, branch):
-    """(samples, {score title: {(a, b): value}}, what was read)."""
+    """({score title: {(a, b): value}}, what was read)."""
     if (job.out / 'scc.tsv').is_file():
         rows = [r for r in read(job, 'scc.tsv') if r.get('chrom') == 'ALL']
         branches = {r.get('branch') for r in rows}
@@ -30,9 +29,11 @@ def draw(jobs, params, plt, read):
     job = jobs[0]                 # one group job: every pair of the call in one table
     scores, what = scores_of(job, read, params['branch'])
     samples = list(dict.fromkeys(s for pairs in scores.values() for pair in pairs for s in pair))
-    if len(samples) < 2:
-        raise ValueError('fewer than two maps')
     shown = samples[:params['max_samples']]
+    if len(shown) < 2:
+        raise ValueError('fewer than two maps to display')
+    if len(shown) < len(samples):
+        what += f', clustering the first {len(shown)} of {len(samples)} maps'
     matrices = {}
     for title, pairs in scores.items():
         m = np.full((len(shown), len(shown)), np.nan)
@@ -42,10 +43,13 @@ def draw(jobs, params, plt, read):
                 m[shown.index(a), shown.index(b)] = m[shown.index(b), shown.index(a)] = v
         matrices[title] = m
     first = next(iter(matrices.values()))
-    distance = np.clip(1 - np.where(np.isfinite(first), first, np.nanmin(first)), 0, None)
-    np.fill_diagonal(distance, 0)
-    tree = hierarchy.linkage(distance[np.triu_indices(len(shown), 1)], method=params['linkage'])
-    order = hierarchy.leaves_list(tree)
+    order, joins = clustering(range(len(shown)), lambda i, j: number(first[i, j]), params['linkage'])
+    tree = np.asarray(joins, dtype=float)
+    labels = [shown[i] for i in order]
+    if not np.isfinite(first[np.triu_indices(len(shown), 1)]).any():
+        raise ValueError(f'no valid {next(iter(matrices))} pairs to cluster in the selected maps')
+    if np.isnan(first).any():
+        what += ', blank pairs use the largest distance for clustering'
     condition = {s: job.conditions.get(s, s) for s in shown}
     names = list(dict.fromkeys(condition[s] for s in shown))
     colours = condition_colours(plt, names)
@@ -61,19 +65,15 @@ def draw(jobs, params, plt, read):
         ordered = m[np.ix_(order, order)]
         off = ordered[~np.eye(len(shown), dtype=bool)]
         low = float(np.nanmin(off)) if np.isfinite(off).any() else 0.0
-        image = axis.imshow(ordered, cmap='viridis', vmin=low, vmax=1.0 if title == 'SCC' else float(np.nanmax(off)),
-                            aspect='auto')
-        labels = [shown[i] for i in order]
+        high = 1.0 if title == 'SCC' or not np.isfinite(off).any() else float(np.nanmax(off))
+        image = axis.imshow(ordered, cmap='viridis', vmin=low, vmax=high, aspect='auto')
         axis.set_xticks(range(len(labels))); axis.set_xticklabels(labels, rotation=90, fontsize=6)
         axis.set_yticks(range(len(labels))); axis.set_yticklabels(labels, fontsize=6)
         for tick, label in zip([*axis.get_xticklabels(), *axis.get_yticklabels()], labels * 2):
             tick.set_color(colours[condition[label]])
-        if len(shown) <= params['max_samples']:
-            for i in range(len(labels)):
-                for j in range(len(labels)):
-                    if i != j and np.isfinite(ordered[i, j]):
-                        axis.text(j, i, f'{ordered[i, j]:.3f}', ha='center', va='center', fontsize=5,
-                                  color='white' if ordered[i, j] < (low + 1) / 2 else 'black')
+        for i, j in zip(*np.where(np.isfinite(ordered) & ~np.eye(len(shown), dtype=bool))):
+            axis.text(j, i, f'{ordered[i, j]:.3f}', ha='center', va='center', fontsize=5,
+                      color='white' if ordered[i, j] < (low + high) / 2 else 'black')
         axis.set_title(title, fontsize=8)
         fig.colorbar(image, cax=fig.add_subplot(grid[1, 2 * k + 1]))
     fig.suptitle(f'{what}\nclustered by {next(iter(matrices))} ({params["linkage"]} linkage on 1 - score)', fontsize=8)

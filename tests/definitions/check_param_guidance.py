@@ -4,7 +4,7 @@
   or the shared definition's (parameters.yaml), as describe resolves it (hicrun.describe.param_entry);
 - a parameter entry has only the known fields (an unquoted comma in a flow mapping makes YAML read the rest of a
   source as a new field, and the source is cut short);
-- every name in parameters.yaml is a parameter of some measure or query, with only says / source / alternatives."""
+- every name in parameters.yaml is a parameter of some measure or query, with known guidance or display fields."""
 import glob
 import os
 import sys
@@ -18,7 +18,7 @@ from hicrun import catalog  # noqa: E402
 from hicrun.describe import param_entry  # noqa: E402
 
 FIELDS = {'default', 'type', 'level', 'source', 'says', 'choices', 'alternatives', 'nearest', 'finest', 'layers', 'prefer',
-          'decision', 'auto', 'check'}   # decision, auto, check: shapes checked by check_decision_fields.py
+          'render_only', 'decision', 'auto', 'check'}   # decision, auto, check: shapes checked by check_decision_fields.py
 LEVELS = {'locked', 'convention', 'question'}
 shared = catalog.shared_parameters()
 bad, used = [], set()
@@ -44,7 +44,11 @@ for f in sorted(glob.glob(str(root / 'measures' / '*.yaml')) + glob.glob(str(roo
 for key, entry in shared.items():
     if key not in used:
         bad.append(f'parameters.yaml {key}: no measure or query has this parameter')
-    extra = sorted(set(entry or {}) - {'says', 'source', 'alternatives'})
+    if 'display_only' in entry and not isinstance(entry['display_only'], bool):
+        bad.append(f'parameters.yaml {key}: display_only must be a boolean')
+    if 'unit' in entry and entry['unit'] != 'bp':
+        bad.append(f'parameters.yaml {key}: unknown display unit')
+    extra = sorted(set(entry or {}) - {'says', 'source', 'alternatives', 'unit', 'display_only'})
     if extra:
         bad.append(f'parameters.yaml {key}: unknown field(s) {extra}')
 if bad:

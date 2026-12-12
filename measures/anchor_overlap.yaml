@@ -21,6 +21,7 @@ readings:
   beside:
     - {column: share_difference, table: tests, answers: 'per pair of sets in tests.tsv (comparison says which pair, and whether a nested set is read against the rest of the larger one): share_a minus share_b, with its interval over chromosome draws of the items (share_difference_block_low/high): items of one chromosome are not independent units'}
     - {column: odds_ratio, table: tests, answers: 'the sample odds ratio of each 2x2 table of tests.tsv (set a against set b, or against the rest of b), with its Fisher p and BH q: how much more often a overlaps than b, the items taken as independent'}
+primary_depth: equal_depth
 methods: [depth_dependent_readings]
 per: group
 recipe: anchor_overlap.py

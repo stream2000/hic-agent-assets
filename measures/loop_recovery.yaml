@@ -34,6 +34,7 @@ problems:
     facts: [selected_on_said]
     means: 'as loop_strength: the loops were selected on these maps and not on the other maps read, or the other way on them, so the strength the fraction starts from favours these maps: the fraction mixes the selection with the change and is not the main reading (recovered_fraction_on_selecting_maps gives it)'
     action: 'give values from loop_strength on another set: two routes read a set not selected on some of the read maps only: loops selected outside them (another study''s calls, ChIP-defined anchors, calls on a map not in this comparison; selected_on none), which reads that set instead; or the union of every read map''s calls (`reference_loops`, its default set), which reads every map''s calls, each map having selected its own the same way. Neither reads the loops selected here: their strength on counts that did not select them is a reading still missing'
+primary_depth: equal_depth
 methods: [selected_on_the_same_data, depth_dependent_readings]
 per: group
 recipe: loop_recovery.py

@@ -19,6 +19,7 @@ readings:
     - {column: fold_over_null, table: pairs, where: {caller: insulation}, answers: 'the same share over its circular-shift chance level at that boundary density: reads shares of maps that call different numbers of boundaries'}
     - {column: frac_retained_in_b, table: pairs, where: {caller: '*_domains'}, answers: 'the share on the calls= caller''s calls (read against that caller''s own null)'}
     - {column: frac_retained_in_b, table: parts, where: {part: autosomes, caller: insulation}, differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same reading on the autosomes. The other chromosome parts are in parts.tsv'}
+primary_depth: equal_depth
 methods: [depth_dependent_readings]
 per: group
 recipe: boundary_retention.py

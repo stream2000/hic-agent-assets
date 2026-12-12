@@ -11,10 +11,12 @@ says: >-
   replicate_reproducibility's.
 read_first:
   - 'SCC depends on resolution, h and max_dist; compare only SCCs computed with the same settings, and read pairs across conditions against pairs within a condition.'
+pair_matrix: true
 readings:
   main: {column: scc, table: scc, where: {branch: depth, chrom: ALL}, answers: 'per pair, the genome SCC of the two maps drawn to one depth (part of HiCRep''s definition): read pairs across conditions against pairs within a condition at the same settings'}
   beside:
     - {column: scc, table: scc, where: {branch: main, chrom: ALL}, answers: 'the same at each map''s own depth: SCC rises with depth, so pairs of different depth are not comparable on it'}
+primary_depth: equal_depth
 methods: [depth_dependent_readings]
 per: group
 recipe: replicate_scc.py

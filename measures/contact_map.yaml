@@ -13,6 +13,7 @@ read_first:
   - 'A deeper map looks denser at full depth: when the cis contacts in maps.tsv differ, draw the maps to equal depth (equal_depth true) before comparing them by eye.'
   - 'A merged map hides the replicates'' spread; draw replicates as their own maps (units=''samples'') to see whether a pattern repeats.'
 robust: 'values oe at equal depth for comparing patterns between conditions.'
+primary_depth: equal_depth
 methods: [depth_dependent_readings]
 per: group
 recipe: region_maps.py
@@ -21,6 +22,7 @@ inputs: {maps: 'the maps of the conditions to draw (samples=...); group = condit
 outputs:
   pixels: {file: pixels.tsv, columns: {map: 'map label (the sample, or merged_<condition>)', condition: condition, chrom1/start1/end1/chrom2/start2/end2: the pixel, value: balanced / raw / O/E}}
   maps: {file: maps.tsv, columns: {members: replicates in the map, how: merged or the sample itself, cis_contacts_region_chroms: raw cis contacts on the region's chromosomes, cis_contacts_chosen_chroms: 'the same over every chosen chromosome (region genome)', n_pixels: non-empty pixels, n_replicates: replicate maps summed into the map, weight: 'the weight column the values are read with (NONE: raw counts)', balance: 'how a merged or drawn map was balanced: the cooler balance settings and whether it converged'}}
+  axes: {file: axes.tsv, columns: {map: map label, chrom/start/end: 'ordered spans of the matrix axes, including bins with no pixels (one row per chromosome for genome)', bin_size: bin width in bp}}
   draws: {file: draws.tsv, columns: {source/target/realized: contacts per chromosome of the equal-depth draw, depth_seed: the seed of the draw}}
 summary: null
 cost: {cores: 2, minutes_per_sample_100kb: 2}
@@ -44,8 +46,8 @@ parameters:
     source: 'off: the maps at full depth; maps.tsv gives each map''s cis contacts'
     alternatives: {true: 'when the maps'' cis contacts differ and they are compared side by side: every map drawn per chromosome to the lowest cis contacts (one draw, depth_seed) and rebalanced (depth matching as in Yardimci et al. 2019)'}
   depth_seed: {default: 0, type: int, level: convention, source: library seed of the equal-depth draw}
-  figure: {default: true, type: bool, level: convention, source: 'the figure on by default (every map on one shared colour scale)'}
-  shape: {default: square, choices: [square, triangle], type: str, level: convention, source: 'square: the region x region matrix, each map beside the other', alternatives: {triangle: 'the upper triangle turned 45 degrees, diagonal at the bottom, position in Mb along x, each map above the other (CustardPy drawTriangleMulti, the lab''s most used map drawing): for one region against itself (no region2, not region genome)'}}
+  figure: {render_only: true, default: true, type: bool, level: convention, source: 'the figure on by default (every map on one shared colour scale)'}
+  shape: {render_only: true, default: square, choices: [square, triangle], type: str, level: convention, source: 'square: the region x region matrix, each map beside the other', alternatives: {triangle: 'the upper triangle turned 45 degrees, diagonal at the bottom, position in Mb along x, each map above the other (CustardPy drawTriangleMulti, the lab''s most used map drawing): for one region against itself (no region2, not region genome)'}}
 limits:
   - The cooler route only; a .hic is read after conversion to cooler.
   - region genome draws observed values with no equal-depth draw; its pixel table grows with the square of the bins (choose a coarse layer).

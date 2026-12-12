@@ -13,6 +13,6 @@ look_for: >-
   is within the replicates' spread.
 parameters:
   lines: {default: condition, choices: [condition, sample], type: str, level: convention, source: 'condition = the geometric mean of a condition''s curves with its maps'' range as a band (one line a condition, as P(s) comparisons of conditions are drawn); sample = every map''s own curve, a colour a condition and a dash a map'}
-  reference: {default: null, type: str, level: convention, source: 'null = the first condition in call order (registry order), the denominator of the ratio panel when the registry pairs no maps'}
+  reference: {default: null, type: str, level: convention, source: 'use registered pairs where present. Otherwise divide by the geometric mean of the specified condition, then the query reference, then the first condition in call order. A specified reference must match the paired controls'}
   max_series: {default: 24, type: int, level: convention, source: 'the maps read (with lines sample, a legend of more than two dozen lines cannot be read; the rest are left out and the figure says how many)'}
   mark_slope_maximum: {default: true, type: bool, level: convention, source: 'draws the slope maximum below 1 Mb that decay_curve reports (deriv_max_below_1mb_bp), so the figure and the values table show the same number'}

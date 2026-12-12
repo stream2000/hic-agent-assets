@@ -15,6 +15,7 @@ says: >-
 read_first:
   - 'Which layout segregates? Each map’s own E1 measures separation on its own layout (Schwarzer et al. 2017). A fixed compartment_baseline measures separation of the same regions across maps. A reference-only track asks how much of that layout remains (Gibcus et al. 2018, Abramo et al. 2019) and favours its members. Pooling the compared maps gives a shared layout as a sensitivity check. For a reference comparison use compartment_segregation or compartment_comparison to see all three together.'
   - 'Compare strength_product on the log2 scale. compare runs the same design on the two side factors (AA_over_AB, BB_over_AB) and reports a side whose change runs against the product: then A and B move in opposite directions and the product alone hides it. Specify distance_bands=[[lo, hi], ...] to read particular cis distance bands (bp, hi -1 = no limit).'
+primary_depth: equal_depth
 methods: [selected_on_the_same_data, depth_dependent_readings]
 per: sample
 recipe: saddle.py

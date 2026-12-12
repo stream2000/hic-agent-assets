@@ -5,7 +5,7 @@ condition). lines=sample draws each map's own curve instead (one colour a condit
 import math
 import warnings
 
-from _figure import DASHES, condition_colours, number
+from _figure import DASHES, condition_colours, number, ratio_reference
 
 
 def curve(job, read, table, column):
@@ -23,11 +23,38 @@ def on_grid(points, grid, log_values):
     return np.interp(grid, xs, ys, left=np.nan, right=np.nan)
 
 
+def ratio_curves(jobs, given, design, logp, of):
+    """Log2 ratios on the common distance grid, preserving the registered pairing when available."""
+    import numpy as np
+    reference, source = ratio_reference(jobs, list(dict.fromkeys(of.values())), given)
+    paired = {s: f['paired_control'] for s, f in (design or {}).items() if s in of and f.get('paired_control')}
+    ratios = {}
+    if paired:
+        missing = 0
+        for sample, control in paired.items():
+            if control not in of:
+                missing += 1
+                continue
+            if source != 'first condition' and of[control] != reference:
+                raise ValueError(f'paired control {control} belongs to {of[control]}, incompatible with reference {reference}')
+            ratios.setdefault(of[sample], []).append((logp[sample] - logp[control]) * math.log2(10))
+        note = 'each map over its paired control'
+        if missing:
+            note += f' ({missing} missing control{"s" if missing != 1 else ""})'
+        return ratios, note
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', RuntimeWarning)
+        denominator = np.nanmean([logp[s] for s in of if of[s] == reference], axis=0)
+    for sample, condition in of.items():
+        if condition != reference:
+            ratios.setdefault(condition, []).append((logp[sample] - denominator) * math.log2(10))
+    return ratios, f'each condition over {reference} ({source}, geometric mean)' if ratios else ''
+
+
 def draw(jobs, params, plt, read, design=None):
     import numpy as np
     shown = jobs[:params['max_series']]
     conditions = list(dict.fromkeys(job.condition or job.label for job in shown))
-    reference = params['reference'] or conditions[0]
     colour = condition_colours(plt, conditions)
     curves = {job.label: curve(job, read, 'curve.tsv', 'ps') for job in shown}
     slopes = {job.label: curve(job, read, 'derivative.tsv', 'slope') for job in shown}
@@ -36,7 +63,7 @@ def draw(jobs, params, plt, read, design=None):
     logp = {label: on_grid(c, grid, True) for label, c in curves.items()}
     slope = {label: on_grid(c, grid, False) for label, c in slopes.items()}
     of = {job.label: job.condition or job.label for job in shown}
-    pairs = {s: f.get('paired_control') for s, f in (design or {}).items() if f.get('paired_control') in of and s in of}
+    ratios, what = ratio_curves(jobs, params['reference'], design, logp, of)
     fig, (left, middle, right) = plt.subplots(1, 3, figsize=(14, 3.8), layout='constrained')
     distance = 10 ** grid
 
@@ -47,7 +74,8 @@ def draw(jobs, params, plt, read, design=None):
             mean, lo, hi = np.nanmean(stack, axis=0), np.nanmin(stack, axis=0), np.nanmax(stack, axis=0)
         f = (lambda v: 10 ** v) if log_values else (lambda v: v)
         n = len(values)
-        axis.plot(distance, f(mean), color=colour[name], lw=1.4, label=f'{name} ({n} map{"s" if n > 1 else ""})')
+        label = name if axis is right else f'{name} ({n} map{"s" if n > 1 else ""})'
+        axis.plot(distance, f(mean), color=colour[name], lw=1.4, label=label)
         if n > 1:
             axis.fill_between(distance, f(lo), f(hi), color=colour[name], alpha=0.2, lw=0)
 
@@ -67,29 +95,16 @@ def draw(jobs, params, plt, read, design=None):
                 value = number(row.get('deriv_max_below_1mb_bp'))
                 if value:
                     middle.axvline(value, color=colour[of[job.label]], lw=0.6, ls=':')
-    # the ratio: each map over its paired control where the registry pairs them, else each condition's mean over the
-    # reference condition's mean
-    what = 'each map over its paired control' if pairs else f'each condition over {reference} (the mean of its maps)'
-    with warnings.catch_warnings(), np.errstate(all='ignore'):
-        warnings.simplefilter('ignore', RuntimeWarning)
-        ref = np.nanmean(np.array([logp[j.label] for j in shown if of[j.label] == reference]), axis=0)
-        for name in conditions:
-            if pairs:
-                values = [(logp[s] - logp[c]) * math.log2(10) for s, c in pairs.items() if of[s] == name]
-            elif name != reference:
-                values = [(logp[j.label] - ref) * math.log2(10) for j in shown if of[j.label] == name]
-            else:
-                values = []
-            if values:
-                stack = np.array(values)
-                right.plot(distance, np.nanmean(stack, axis=0), color=colour[name], lw=1.4, label=name)
-                if len(values) > 1:
-                    right.fill_between(distance, np.nanmin(stack, axis=0), np.nanmax(stack, axis=0),
-                                       color=colour[name], alpha=0.2, lw=0)
+    for name, values in ratios.items():
+        band(right, values, name, False)
     right.axhline(0, color='0.5', lw=0.6)
-    if right.get_legend_handles_labels()[1]:
+    if what:
         right.set_title(what, fontsize=7, loc='left')
+    if ratios:
         right.legend(fontsize=7, frameon=False)
+    style = 'per map' if params['lines'] == 'sample' else 'geometric mean and range'
+    left.set_title(f'P(s) {style} · interpolated on log-log axes', fontsize=7, loc='left')
+    middle.set_title('Slope from derivative.tsv · interpolated in log distance', fontsize=7, loc='left')
     left.set(xscale='log', yscale='log', xlabel='distance (bp)', ylabel='contact probability P(s)')
     middle.set(xscale='log', xlabel='distance (bp)', ylabel='d log P / d log s')
     right.set(xscale='log', xlabel='distance (bp)', ylabel='log2 P(s) ratio')

@@ -1,0 +1,9 @@
+name: correlation_map
+title: Pearson correlation of contact profiles
+measure: contact_correlation_map
+reads: [axes.tsv, pixels.tsv, maps.tsv]
+per_job: true
+job_file: figure
+when: {figure: true}
+look_for: >-
+  Each pixel is the stored Pearson correlation of two O/E rows. Positive and negative correlations follow different contact patterns.

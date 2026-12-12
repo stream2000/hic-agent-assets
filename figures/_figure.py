@@ -1,6 +1,7 @@
 """What the figures share (hicrun.figures puts this folder and recipes/ on the path while a figure loads): a number
 from a table cell, a colour a condition, a dash a map within it."""
 import math
+import warnings
 
 DASHES = ('-', '--', ':', '-.')
 
@@ -17,6 +18,36 @@ def number(value):
 def condition_colours(plt, conditions):
     """{condition: colour}, one of tab10 a condition in their order."""
     return {c: plt.get_cmap('tab10')(k % 10) for k, c in enumerate(dict.fromkeys(conditions))}
+
+
+def ratio_reference(jobs, conditions, given):
+    """Return the denominator and its origin. Never silently replace a requested condition."""
+    if given is not None:
+        reference, source = given, 'specified'
+    else:
+        asked = {j.query['reference'] for j in jobs if j.query.get('reference')}
+        if len(asked) > 1:
+            raise ValueError('different query references, give reference= to choose one')
+        reference, source = (asked.pop(), 'query') if asked else (conditions[0], 'first condition')
+    if reference not in conditions:
+        raise ValueError(f'reference {reference!r} is not among the conditions shown: {", ".join(conditions)}')
+    return reference, source
+
+
+def pileup_panels(jobs, params, groups, matrix):
+    """Summarise pileup.tsv for display. Each map has equal weight in the mean before the log."""
+    import numpy as np
+    names = list(groups)
+    reference, source = ratio_reference(jobs, names, params['reference'])
+    shown = ([reference] + [n for n in names if n != reference])[:params['max_conditions']]
+    with np.errstate(all='ignore'), warnings.catch_warnings():  # masked cells can be missing in every map
+        warnings.simplefilter('ignore', RuntimeWarning)
+        means = {n: np.log2(np.nanmean(np.stack([matrix(j) for j in groups[n]]), axis=0)) for n in shown}
+    ratios = {n: means[n] - means[reference] for n in shown[1:]}
+    note = 'log2 of the mean O/E across maps'
+    if ratios:
+        note += f' · reference {reference} ({source})'
+    return shown, means, ratios, note
 
 
 def condition_axes(plt, conditions, ratios, width=2.7, height=3.2):

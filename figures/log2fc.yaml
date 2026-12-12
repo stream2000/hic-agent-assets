@@ -1,0 +1,11 @@
+name: log2fc
+title: Contact fold change along the saved chromosome
+measure: class_contact_change
+reads: [log2fc.npz]
+per_job: true
+job_file: plot
+look_for: >-
+  The matrix shows the log2 ratio of the compared condition's mean observed/expected contacts to the reference's.
+  Red pixels are higher and blue pixels lower in the compared condition. The aligned class tracks show A in red,
+  B in blue and unassigned bins in white. Compare the same pixels under each track. The colour scale saturates
+  at the 98th percentile of absolute log2 fold changes. Use the saved matrix for the values.

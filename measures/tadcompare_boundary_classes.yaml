@@ -27,6 +27,7 @@ readings:
     - {column: share, table: counts, answers: 'the share of every class (shifted, merged, split, strength changed, complex): how the boundaries that differ change'}
     - {column: share, table: parts, where: {part: autosomes, Type: Non-Differential}, basis: [n_boundaries], differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same reading on the autosomes. The other chromosome parts are in parts.tsv'}
 cost: {cores: 8, minutes_per_sample_100kb: 0.46, minutes_range_100kb: [0.36, 1.9]}
+primary_depth: equal_depth
 methods: [depth_dependent_readings]
 depth_sensitive: {draws: 1, source: 'Forcato et al. 2017 Nat Methods 14:679 (boundary calls follow depth)'}
 parameters:

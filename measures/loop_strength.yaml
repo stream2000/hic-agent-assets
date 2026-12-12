@@ -46,6 +46,7 @@ problems:
     table: by_set
     means: 'a class was chosen on these maps and not on the other maps read (by a change between them: object_change on these maps; calls of some of them), or the other way: its by_set rows and its place under the main reading keep the noise that chose it. A class not selected on two or more of the maps read (classes_selected_said names them) reads its change between those maps without that selection: its by_set rows there are the clean comparison. The whole set is judged on its own selection (the problem above)'
     action: 'classes chosen outside the maps read (an independent source: another study, ChIP, a map not in this comparison) read without that noise; the class chosen here, read on counts that did not choose it, is a reading still missing'
+primary_depth: equal_depth
 methods: [selected_on_the_same_data, depth_dependent_readings]
 pools: n_eligible
 per: group

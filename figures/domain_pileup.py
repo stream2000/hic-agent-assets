@@ -1,10 +1,7 @@
 """Figure domain_pileup: the rescaled domain pileup of each condition (the mean of its maps) on one shared log2 O/E scale,
 the log2 ratio of each condition to the reference, and domain_oe / flank_oe of each map written on its panel."""
 
-from _figure import condition_axes, number
-import warnings
-
-
+from _figure import condition_axes, number, pileup_panels
 
 
 def draw(jobs, params, plt, read):
@@ -12,12 +9,6 @@ def draw(jobs, params, plt, read):
     groups = {}
     for job in jobs:
         groups.setdefault(job.condition or job.label, []).append(job)
-    names = list(groups)
-    reference = params['reference'] or names[0]
-    if reference not in groups:
-        raise ValueError(f'reference {reference!r} is not a condition of the jobs: {", ".join(names)}')
-    names = [reference] + [n for n in names if n != reference]
-    shown = names[:params['max_conditions']]
 
     def matrix(job):
         cells = read(job, 'pileup.tsv')
@@ -29,10 +20,7 @@ def draw(jobs, params, plt, read):
                 m[int(r['row']), int(r['col'])] = v
         return m
 
-    with np.errstate(all='ignore'), warnings.catch_warnings():     # the masked near-diagonal band is NaN in every map
-        warnings.simplefilter('ignore', RuntimeWarning)
-        mean = {n: np.log2(np.nanmean(np.stack([matrix(j) for j in groups[n]]), axis=0)) for n in shown}
-    ratios = {n: mean[n] - mean[reference] for n in shown[1:]}
+    shown, mean, ratios, note = pileup_panels(jobs, params, groups, matrix)
     finite = np.concatenate([m[np.isfinite(m)] for m in mean.values()])
     limit = params['color_limit_log2'] or float(np.percentile(np.abs(finite), 98))
     pooled_ratio = np.concatenate([m[np.isfinite(m)] for m in ratios.values()]) if ratios else np.array([1.0])
@@ -63,11 +51,11 @@ def draw(jobs, params, plt, read):
     ratio_image = None
     for axis, name in zip(axes[len(shown):], ratios):
         ratio_image = axis.imshow(ratios[name], cmap='RdBu_r', vmin=-ratio_limit, vmax=ratio_limit, interpolation='nearest')
-        frame(axis, f'log2 {name} / {reference}')
+        frame(axis, f'log2 {name} / {shown[0]}')
     if ratio_image is not None:
         fig.colorbar(ratio_image, ax=axes[len(shown):], shrink=0.8, label='log2 ratio')
     row = (read(jobs[0], 'summary.tsv') or [{}])[0]
     if row.get('n_windows'):
-        fig.suptitle(f'{row["n_windows"]} domains piled up, each rescaled with {flank:g} domain length of flank on '
-                     'each side', fontsize=8)
-    return fig, len(names) - len(shown)
+        note = f'{row["n_windows"]} domains, {flank:g} domain length of flank on each side\n' + note
+    fig.suptitle(note, fontsize=8)
+    return fig, len(groups) - len(shown)

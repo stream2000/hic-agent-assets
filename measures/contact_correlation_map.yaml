@@ -12,6 +12,7 @@ read_first:
   - 'The correlation of sparse rows rises with depth: when the maps'' cis contacts differ (maps.tsv), draw them to equal depth (equal_depth true) before comparing patterns.'
   - 'A merged map per condition hides the replicates'' spread; draw replicates as their own maps (units=''samples'') to see it.'
 robust: 'equal-depth maps of each condition, read beside each replicate''s own map.'
+primary_depth: equal_depth
 methods: [depth_dependent_readings]
 per: group
 recipe: correlation_map.py
@@ -20,6 +21,7 @@ inputs: {maps: 'the maps of the conditions to draw (samples=...); group = condit
 outputs:
   pixels: {file: pixels.tsv, columns: {map: map label, condition: condition, chrom1/start1/end1/chrom2/start2/end2: the entry, value: Pearson r}}
   maps: {file: maps.tsv, columns: {correlated_rows: rows of the chromosome O/E with a finite value, expected_ignore_diags: diagonals the expected masks}}
+  axes: {file: axes.tsv, columns: {map: map label, chrom/start/end: 'ordered spans of the matrix axes, including bins with no pixels (one row per chromosome for genome)', bin_size: bin width in bp}}
   draws: {file: draws.tsv}
 summary: null
 cost: {cores: 2, minutes_per_sample_100kb: 2}
@@ -32,7 +34,7 @@ parameters:
   max_pearson_bins: {default: 6000, type: int, level: convention, source: 'memory guard: the whole chromosome is held dense, about 0.12 GB x (bins / 1000)^2 (4.4 GB at 6000 bins)'}
   equal_depth: {default: false, type: bool, level: convention, source: 'off: the maps at full depth; maps.tsv gives each map''s cis contacts and a note says when they differ', alternatives: {true: 'when the maps'' cis contacts differ: every map drawn to the lowest cis contacts before they are compared, since a correlation of sparse rows rises with depth'}}
   depth_seed: {default: 0, type: int, level: convention, source: library seed of the equal-depth draw}
-  figure: {default: true, type: bool, level: convention, source: 'every map on the fixed range -1 to 1'}
+  figure: {render_only: true, default: true, type: bool, level: convention, source: 'every map on the fixed range -1 to 1'}
 limits:
   - Rows of bins the balancing masked have no correlation; entries next to the diagonal the expected masks are left out of each row.
 sources:

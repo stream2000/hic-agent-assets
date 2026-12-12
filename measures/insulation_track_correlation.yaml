@@ -10,6 +10,7 @@ says: >-
 read_first:
   - 'Tracks correlate partly because every map shares large-scale structure and bad bins; a high r does not say two samples agree at the boundaries.'
   - 'r falls with depth through the noise of the scores; compare r between pairs of similar depth, and read pairs within a condition as the reference for pairs across conditions.'
+pair_matrix: true
 readings:
   main: {column: r, table: correlation, where: {same_condition: 'False'}, answers: 'correlation of the insulation tracks of pairs across conditions'}
   also:

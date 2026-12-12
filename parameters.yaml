@@ -14,6 +14,7 @@
 # that no measure uses.
 
 resolution:
+  unit: bp
   says: "a layer every compared sample stores ('finest' or 'coarsest' picks one); values at different resolutions are not comparable. The Depth line's per-bin map resolution (Rao et al. 2014: >= 80 % of bins with >= 1,000 contacts) applies to per-bin local features (individual loops, boundaries, single-bin maps or profiles); aggregate readings that pool across chromosomes, classes or many windows (P(s), eigenvectors, saddles, class sums, pile-ups) are routinely read at finer layers"
 
 chroms:
@@ -25,6 +26,7 @@ chroms:
     all: 'every sequence of the map: chrY, chrM and contigs then enter genome-wide totals, trans baselines and means over chromosomes'
 
 weight:
+  display_only: true
   says: 'a bins column of the map; read every compared map with the same one (values balanced differently are not comparable)'
   alternatives:
     weight: 'the stored ICE weights (cooler balance; Imakaev et al. 2012)'
@@ -34,6 +36,7 @@ weight:
     juicer_gw_kr_mult: "a .hic's own genome-wide KR vector, carried by hic_to_cool (Rao et al. 2014 subcompartments): when trans contacts are read on one scale"
 
 normalization:
+  display_only: true
   alternatives:
     weight: 'the stored ICE weights (cooler balance; Imakaev et al. 2012)'
     NONE: 'raw counts: shows coverage bias; for display beside the balanced map, or a map whose values are already normalized'
@@ -59,10 +62,12 @@ orientation:
     peaks: 'peaks of an active mark per bin from the `peaks` BED, each in the bin of its midpoint (HOMER runHiCpca.pl -active; Heinz et al. 2018 used H3K27ac): when an active-mark peak set is the better A marker'
 
 balance_scope:
+  display_only: true
   alternatives:
     cis-only: 'per-chromosome ICE for every map (cooler balance --cis-only): hicrun sets it for every map of a call when one map has only cis-only weights, so that the compared maps share one balancing; trans values are then not balanced'
 
 window:
+  unit: bp
   says: 'keep it at several bins (under about 3 the score is noisy); scores and calls compare only at one window and resolution'
 
 
@@ -94,3 +99,27 @@ matrix:
   alternatives:
     oe: 'O/E - 1 decomposed directly (cooltools): signed eigenvalues, so a vector with one at or below 0 is left out of the axis'
     pearson: 'the Pearson correlation of the O/E rows (Juicer, HOMER, FAN-C): to reproduce a paper that decomposes it; it tracks GC better on shallow maps, has no signed-eigenvalue check (every eigenvalue at or above 0) and a narrower two-block margin'
+
+# Formatting shared by the session and the result summary.
+clip_percentile: {display_only: true}
+depth_seed: {display_only: true}
+expected_value_col: {display_only: true}
+figure: {display_only: true}
+n_eigs: {display_only: true}
+one_sided_share: {display_only: true}
+reference_column: {display_only: true}
+scaled_total: {display_only: true}
+shape: {display_only: true}
+trans_anchor: {display_only: true}
+crane_flank_bp: {unit: bp}
+donut_size: {unit: bp}
+end: {unit: bp}
+flank: {unit: bp}
+long_range_bp: {unit: bp}
+loop_domain_max_offset: {unit: bp}
+match_tolerance_bp: {unit: bp}
+max_dist: {unit: bp}
+max_distance: {unit: bp}
+min_distance: {unit: bp}
+search_to_bp: {unit: bp}
+start: {unit: bp}

@@ -13,6 +13,7 @@ says: >-
   track's own calls). A track called by crane_delta holds strengths only on the bins it called, on the delta scale: it
   cannot be counted at another cutoff, so its shared-cutoff counts are empty with that reason. The change between
   conditions is hicrun.compare on n_boundaries_shared_cutoff.
+primary_depth: equal_depth
 methods: [depth_dependent_readings]
 per: sample
 recipe: boundary_count.py

@@ -1,0 +1,12 @@
+name: ratio_map
+title: Contact map ratios to the reference
+measure: contact_map_ratio
+reads: [axes.tsv, ratios.tsv, maps.tsv]
+per_job: true
+job_file: figure
+when: {figure: true}
+look_for: >-
+  Each pixel shows the log2 ratio in ratios.tsv, including any median filter applied by the measure. Red is higher than the reference and blue is lower.
+parameters:
+  shape: {from_job: shape, default: square, choices: [square, triangle], type: str, level: convention, source: 'contact map layout of the call. A triangle shows one region against itself with genomic position along the base'}
+  ratio_limit: {from_job: ratio_limit, default: 1.0, type: float, level: convention, source: 'symmetric limit of the log2 colour scale in contact_map_ratio'}

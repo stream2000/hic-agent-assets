@@ -11,7 +11,7 @@ import cooler
 import numpy as np
 import pandas as pd
 
-from _fixture import job, parameters, poisson_map
+from _fixture import job, parameters, poisson_map, result_table, toy
 import _maps as M
 
 root = Path(sys.argv[1])
@@ -61,6 +61,9 @@ for a, b in zip(earlier_maps, now_maps):
 # the recipe end to end: the same ratio table from either path (to summation order)
 result = job(root / 'ratio', 'region_ratio.py', {'maps': members}, params)
 ratios = pd.read_csv(root / 'ratio' / 'out' / 'ratios.tsv', sep='\t')
+axes = pd.read_csv(root / 'ratio' / 'out' / 'axes.tsv', sep='\t')
+assert axes['map'].tolist() == ['merged_A', 'merged_A', 'merged_B', 'merged_B']
+assert axes[['chrom', 'start', 'end', 'bin_size']].values.tolist() == [['chr1', 5000, 35000, 1000]] * 4
 dense = {m['condition']: M.dense(cooler.Cooler(m['uri']), 'weight', *(M.region(params['region'], sizes),) * 2,
                                  M.map_expected(cooler.Cooler(m['uri']), ['chr1'], 'weight')[0])
          for m in earlier_maps}
@@ -85,3 +88,25 @@ assert [(m['label'], m['condition'], m['n_replicates']) for m in maps_apart] == 
 merged, *_ = M.condition_maps({'inputs': {'maps': libraries}, 'tmp': str(apart)}, apart, plain)
 assert [m['label'] for m in merged] == ['merged_A', 'merged_B'], merged
 print("units='samples': one map per library for contact_map; the ratio's conditions stay merged")
+
+
+# The recipe exports data alone. Check the original axes against cooler and the Pearson values against
+# a direct whole-chromosome O/E calculation, with no dependency on a plotting library or a figure.
+clr = toy(root / 'pixels.cool', chroms=('chr1', 'chr2'))
+inputs = {'maps': [dict(label='A', group='control', path=clr.uri)]}
+settings = dict(resolution=1000, normalization='NONE')
+genome = job(root / 'genome', 'region_maps.py', inputs, parameters('contact_map', region='genome', **settings))
+assert not genome['files']
+assert result_table(genome, 'axes')['end'].tolist() == list(clr.chromsizes)
+np.testing.assert_array_equal(result_table(genome, 'pixels').value, clr.pixels()[:]['count'])
+region = dict(region='chr1:1100-5500', region2='chr1:8800-11900', **settings)
+pair = job(root / 'pair', 'region_maps.py', inputs, parameters('contact_map', **region))
+assert result_table(pair, 'axes')[['start', 'end']].values.tolist() == [[1100, 5500], [8800, 11900]]
+counts = clr.matrix(balance=False).fetch('chr1')
+np.testing.assert_array_equal(result_table(pair, 'pixels').value, counts[1:6, 8:12].ravel())
+corr = job(root / 'corr', 'correlation_map.py', inputs, parameters('contact_correlation_map', **region))
+means = np.array([np.diag(counts, k).mean() for k in range(len(counts))])
+idx = np.arange(len(counts))
+oe = counts / means[np.abs(idx[:, None] - idx)]
+np.testing.assert_allclose(result_table(corr, 'pixels').value, np.corrcoef(oe)[1:6, 8:12].ravel(), atol=1e-12)
+assert result_table(corr, 'axes').equals(result_table(pair, 'axes'))

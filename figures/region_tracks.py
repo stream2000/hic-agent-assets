@@ -3,7 +3,7 @@ its log2 ratio to the reference), drawn as triangles one above the other, and un
 per track the session computed on maps of those conditions (insulation, CustardPy insulation, E1, DRF, DI), one line a
 sample coloured by its condition. Several regions (the calls of one measure with the same settings at other loci:
 `across: [region]`) are columns side by side, each row one condition in every column, on one colour scale. The maps
-are drawn by the map family's own plotting (recipes/_mapplot.py panel), as in the call's region_map.png."""
+are drawn by the map family's own plotting (figures/_mapplot.py panel), as in the call's region_map.png."""
 import json
 
 import _mapplot as P
@@ -26,10 +26,16 @@ def maps_of(job, read, params):
         raise ValueError('region genome: a whole-genome map has no region tracks')
     if rows[0]['chrom1'] != rows[0]['chrom2'] or (job.params or {}).get('region2') not in (None, '', job.params.get('region')):
         raise ValueError('a region pair (region2) has no tracks under it')
-    binsize = int(rows[0]['end1']) - int(rows[0]['start1'])
-    starts = [int(r[k]) for r in rows for k in ('start1', 'start2')]
-    start = min(starts)
-    n = (max(starts) - start) // binsize + 1
+    if (job.out / 'axes.tsv').is_file():
+        axis = read(job, 'axes.tsv')[0]
+        binsize = int(axis['bin_size'])
+        start = int(axis['start']) // binsize * binsize
+        n = -(-(int(axis['end']) - start) // binsize)
+    else:  # Legacy jobs recorded only the nonempty pixels.
+        binsize = int(job.params.get('resolution') or int(rows[0]['end1']) - int(rows[0]['start1']))
+        starts = [int(r[k]) for r in rows for k in ('start1', 'start2')]
+        start = min(starts)
+        n = (max(starts) - start) // binsize + 1
 
     def matrix(selected, column):
         m = np.full((n, n), np.nan)
@@ -71,36 +77,47 @@ def ratio_panel(job, params, a, b, value, binsize):
     where either map has no contacts is left blank (ratio_mask zero), the maps are merged to at most `ratio_bins` bins
     across the region before the ratio (ratio_layer auto: mean of each block of pixels, the pseudocount of the call
     added after), and the ratio is smoothed by the median of each ratio_smooth x ratio_smooth square of pixels unless
-    the call smoothed it already (median_filter above 1). ratio_layer 1, ratio_smooth 1 and ratio_mask none draw the
-    call's own log2 ratio, pixel by pixel."""
+    the call smoothed it already (then preserve the table at its own resolution). ratio_layer 1, ratio_smooth 1 and
+    ratio_mask none draw the call's own log2 ratio, pixel by pixel."""
     import numpy as np
     n = a.shape[0]
     p = job.params or {}
     layer = params['ratio_layer']
     k = max(1, -(-n // int(params['ratio_bins']))) if str(layer) == 'auto' else max(1, int(layer))
-    smooth = int(params['ratio_smooth']) if int(p.get('median_filter') or 1) <= 1 else 1
+    filtered = int(p.get('median_filter') or 1)
+    if filtered > 1:
+        # Recomputing a coarse ratio from value_a/value_b would undo the measure's median filter.
+        k = 1
+    smooth = int(params['ratio_smooth']) if filtered <= 1 else 1
     mask = params['ratio_mask'] == 'zero'
-    if k == 1 and smooth <= 1 and not mask:
-        return value, binsize, ''
-    if mask:
-        empty = (a == 0) | (b == 0)
-        a, b = np.where(empty, np.nan, a), np.where(empty, np.nan, b)
-    if k > 1:
+    empty = (a == 0) | (b == 0) if mask else None
+    if k == 1:
+        m = np.where(empty, np.nan, value) if mask else value
+    else:
+        if mask:
+            a, b = np.where(empty, np.nan, a), np.where(empty, np.nan, b)
         whole = -(-n // k) * k
         pad = lambda m: np.pad(m, ((0, whole - n), (0, whole - n)), constant_values=np.nan)
         block = lambda m: pad(m).reshape(whole // k, k, whole // k, k)
+        pseudo = float(p.get('pseudocount') if p.get('pseudocount') is not None else 1.0)
         with np.errstate(all='ignore'), __import__('warnings').catch_warnings():
             __import__('warnings').simplefilter('ignore', RuntimeWarning)
             a, b = np.nanmean(block(a), axis=(1, 3)), np.nanmean(block(b), axis=(1, 3))
-    pseudo = float(p.get('pseudocount') if p.get('pseudocount') is not None else 1.0)
-    with np.errstate(all='ignore'):
-        m = np.log2((a + pseudo) / (b + pseudo))
+            m = np.log2((a + pseudo) / (b + pseudo))
     if smooth > 1:
         m = nan_median(m, smooth)
     size = k * binsize
-    how = ', ' + ', '.join(filter(None, [(f'{size / 1000:g} kb bins' if size >= 1000 else f'{size} bp bins') if k > 1 else '',
-                                         f'median of {smooth}x{smooth}' if smooth > 1 else '',
-                                         'empty pixels blank' if mask else '']))
+    notes = []
+    if k > 1:
+        unit = f'{size / 1000:g} kb' if size >= 1000 else f'{size} bp'
+        notes.append(f'{unit} bins, ratio of block means')
+    if filtered > 1:
+        notes.append(f'table median {filtered}x{filtered}')
+    if smooth > 1:
+        notes.append(f'median of {smooth}x{smooth}')
+    if mask:
+        notes.append('empty pixels blank')
+    how = ''.join(f', {note}' for note in notes)
     return m, size, how
 
 

@@ -17,6 +17,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 from hicrun import figures  # noqa: E402
+from _profile_figures import profile_fixtures  # noqa: E402
 
 root = Path(__file__).resolve().parents[2]
 # the fixtures' tables go in the folder given, else a temporary one (never the folder it is run from)
@@ -37,7 +38,7 @@ for name, figure in catalog.items():
         if measure is None:
             bad.append(f'figure {name}: measure {measure_name!r} is not in measures/')
             continue
-        files = {out.get('file') for out in (measure.get('outputs') or {}).values()}
+        files = {out.get('file') for kind in ('outputs', 'files') for out in (measure.get(kind) or {}).values()}
         for read in figures.reads_of(figure, measure_name):
             if read not in files:
                 bad.append(f'figure {name}: {measure_name} writes no {read} (it writes {", ".join(sorted(files))})')
@@ -106,9 +107,75 @@ def loop_pileup():
     ratio, _ = panel(fig, 'log2 TNF / Control')
     assert clim == clim2 == (-3.0, 3.0), (clim, clim2)          # one scale: the largest |log2|, log2(8)
     assert ctrl[half, half] == 2.0 and tnf[half, half] == 3.0 and ratio[half, half] == 1.0 and ratio[0, 0] == 0.0
-    # reference= puts another condition in the denominator
+    assert 'first condition' in fig._suptitle.get_text()
+    j.query = {'reference': 'TNF'}
+    fig, _ = module.draw([j], figures.parameters(catalog['loop_pileup']), plt, figures._read)
+    assert panel(fig, 'log2 Control / TNF')[0][half, half] == -1.0
+    assert 'TNF (query)' in fig._suptitle.get_text()
+    # An explicit denominator wins over the one in the query.
+    j.query = {'reference': 'Control'}
     fig, _ = module.draw([j], figures.parameters(catalog['loop_pileup'], {'reference': 'TNF'}), plt, figures._read)
     assert panel(fig, 'log2 Control / TNF')[0][half, half] == -1.0
+
+
+def _map_job(label, spans, pixels, ratio=False, **params):
+    j = job(label, params={'values': 'observed', 'normalization': 'NONE', 'resolution': 100, **params})
+    maps = [dict(map='A', condition='WT')]
+    if ratio:
+        maps.append(dict(map='B', condition='KO'))
+    write(j.out / 'maps.tsv', maps)
+    write(j.out / 'axes.tsv', [dict(map=row['map'], chrom=c, start=start, end=end, bin_size=100)
+                               for row in maps for c, start, end in spans])
+    write(j.out / ('ratios.tsv' if ratio else 'pixels.tsv'), pixels)
+    return j
+
+
+def region_map():
+    # Empty bins at the edges of an asymmetric region pair still take up space.
+    pix = dict(map='A', condition='WT', chrom1='1', start1=1100, chrom2='2', start2=2300, value=10)
+    j = _map_job('pair', [('1', 1050, 1300), ('2', 2000, 2490)], [pix], region='1:1050-1300', region2='2:2000-2490')
+    module = load('region_map')
+    fig, _ = module.draw([j], figures.parameters(catalog['region_map']), plt, figures._read)
+    data, _ = panel(fig, 'WT')
+    assert data.shape == (3, 5) and data[1, 3] == 1 and np.isfinite(data).sum() == 1
+    # One chromosome with no contacts between two others, including a partial final bin.
+    j = _map_job('genome', [('1', 0, 250), ('3', 0, 100), ('2', 0, 200)],
+                 [dict(pix, start1=100, start2=0, value=100)], region='genome')
+    fig, _ = module.draw([j], figures.parameters(catalog['region_map']), plt, figures._read)
+    data, _ = panel(fig, 'WT')
+    assert data.shape == (6, 6) and data[1, 4] == data[4, 1] == 2 and np.isfinite(data).sum() == 2
+
+
+def correlation_map():
+    j = _map_job('pearson', [('chr1', 1000, 1300)] * 2,
+                 [dict(map='A', condition='WT', chrom1='chr1', start1=1000, chrom2='chr1', start2=1200, value=-0.75)],
+                 region='chr1:1000-1300')
+    fig, _ = load('correlation_map').draw([j], {}, plt, figures._read)
+    data, limits = panel(fig, 'WT')
+    assert data[0, 2] == data[2, 0] == -0.75 and limits == (-1, 1)
+
+
+def ratio_map():
+    # An isolated log2 ratio of 4 removed by the recipe's 3x3 median must stay removed on both figures.
+    rows = [dict(map='B', condition='KO', reference_condition='WT', values='observed', chrom1='chr1', chrom2='chr1',
+                 start1=100*i, start2=100*k, value=0, value_a=31 if i == k == 2 else 1, value_b=1)
+            for i in range(5) for k in range(i, 5)]
+    j = _map_job('filtered', [('chr1', 0, 500)] * 2, rows, ratio=True, region='chr1:0-500',
+                 reference_condition='WT', median_filter=3, pseudocount=1)
+    module = load('ratio_map')
+    fig, _ = module.draw([j], figures.parameters(catalog['ratio_map'], {'ratio_limit': 2.5}), plt, figures._read)
+    data, limits = panel(fig, 'KO / WT')
+    assert data[2, 2] == 0 and limits == (-2.5, 2.5)
+    assert 'table median 3x3' in fig._suptitle.get_text()
+    fig, _ = module.draw([j], figures.parameters(catalog['ratio_map'], {'shape': 'triangle'}), plt, figures._read)
+    assert fig.axes[0].get_xlim() == (0, 500) and fig.axes[0].collections[0].get_array().size == 25
+    tracks = load('region_tracks')
+    for settings in ({}, {'ratio_bins': 2}, {'ratio_layer': 1, 'ratio_smooth': 1, 'ratio_mask': 'none'}):
+        params = figures.parameters(catalog['region_tracks'], settings)
+        _, panels, *_ = tracks.maps_of(j, figures._read, params)
+        title, _, matrix, _, binsize, _ = panels[-1]
+        assert 'table median 3x3' in title and binsize == 100
+        np.testing.assert_array_equal(matrix, data)
 
 
 def region_tracks():
@@ -263,6 +330,20 @@ def scc_heatmap():
     fig, _ = module.draw([j], figures.parameters(catalog['scc_heatmap'], {'branch': 'main'}), plt, figures._read)
     heat = next(a for a in fig.axes if a.get_title() == 'SCC')
     assert 'own depth' in fig._suptitle.get_text() and heat.images[0].get_array()[0, 1] == 0.5
+    # A tie and a missing score must give the same labels and blanks as the reading matrix.
+    from hicrun.reading_text import pair_matrix
+    tied = [r.copy() for r in rows if r['branch'] == 'main']
+    tied[0]['scc'] = 'NaN'
+    write(j.out / 'scc.tsv', tied)
+    item = {'rows': [((('sample_a', r['sample_a']), ('sample_b', r['sample_b'])), r['scc']) for r in tied]}
+    order, _ = pair_matrix(item)
+    fig, _ = module.draw([j], figures.parameters(catalog['scc_heatmap']), plt, figures._read)
+    heat = next(a for a in fig.axes if a.get_title() == 'SCC')
+    assert [x.get_text() for x in heat.get_yticklabels()] == order
+    assert np.ma.is_masked(heat.images[0].get_array()[order.index('A1'), order.index('A2')])
+    write(j.out / 'scc.tsv', [dict(r, scc='NaN') for r in tied])
+    with np.testing.assert_raises_regex(ValueError, 'no valid SCC pairs'):
+        module.draw([j], figures.parameters(catalog['scc_heatmap']), plt, figures._read)
     # replicate_reproducibility: one panel a score
     r = job('repro')
     write(r.out / 'summary.tsv', [dict(sample_a=a, sample_b=b, genomedisco=v, hic_spector=v - 0.1, quasar_rep=v - 0.2)
@@ -285,6 +366,9 @@ def domain_pileup():
     assert t[0] == 'Control (1 map)\ndomain/flank O/E 2.00/0.80' and t[1] == 'TNF (1 map)\ndomain/flank O/E 4.00/0.80', t
     ratio, _ = panel(fig, 'log2 TNF / Control')
     assert ratio[4, 4] == 1.0 and ratio[0, 0] == 0.0
+    jobs[0].query = {'reference': 'TNF'}
+    fig, _ = load('domain_pileup').draw(jobs, figures.parameters(catalog['domain_pileup']), plt, figures._read)
+    assert panel(fig, 'log2 Control / TNF')[0][4, 4] == -1.0
     # five conditions do not fit one row: each ratio goes under its condition
     many = []
     for k, cond in enumerate(('Control', 'A', 'B', 'C', 'D')):
@@ -317,12 +401,24 @@ def decay_curve():
     assert len(left.collections) == 2                                                       # the replicates' bands
     ratio = [l for l in right.get_lines() if l.get_label() == 'TNF'][0].get_ydata()
     assert np.allclose(ratio, -1.0) and 'over Control' in right.get_title(loc='left')       # TNF / Control mean
+    jobs[0].query = {'reference': 'TNF'}
+    fig, _ = module.draw(jobs, figures.parameters(catalog['decay_curve']), plt, figures._read)
+    assert 'over TNF (query' in title(fig.axes[2])
+    assert np.allclose(next(l for l in fig.axes[2].get_lines() if l.get_label() == 'Control').get_ydata(), 1.0)
+    with np.testing.assert_raises_regex(ValueError, 'absent'):
+        module.draw(jobs, figures.parameters(catalog['decay_curve'], {'reference': 'absent'}), plt, figures._read)
+    jobs[0].query = {}
     # registered pairs: each map over its own control
     design = {'T1': {'paired_control': 'C1'}, 'T2': {'paired_control': 'C2'}}
     fig, _ = module.draw(jobs, figures.parameters(catalog['decay_curve']), plt, figures._read, design=design)
     right = fig.axes[2]
     assert np.allclose([l for l in right.get_lines() if l.get_label() == 'TNF'][0].get_ydata(), -1.0)
     assert right.get_title(loc='left') == 'each map over its paired control'
+    with np.testing.assert_raises_regex(ValueError, 'paired control'):
+        module.draw(jobs, figures.parameters(catalog['decay_curve'], {'reference': 'TNF'}), plt, figures._read,
+                    design=design)
+    fig, _ = module.draw(jobs[1:], figures.parameters(catalog['decay_curve']), plt, figures._read, design=design)
+    assert '1 missing control' in title(fig.axes[2])
     fig, _ = module.draw(jobs, figures.parameters(catalog['decay_curve'], {'lines': 'sample'}), plt, figures._read)
     lines = fig.axes[0].get_lines()
     assert lines[0].get_color() == lines[1].get_color() != lines[2].get_color()     # one colour a condition
@@ -559,9 +655,11 @@ def load(name):
     return figures.load(catalog[name])                 # as hicrun renders it: its helpers on the path
 
 
-FIXTURES = {f.__name__: f for f in (loop_pileup, region_tracks, scc_heatmap, domain_pileup, decay_curve,
+FIXTURES = {f.__name__: f for f in (region_map, ratio_map, correlation_map, loop_pileup, region_tracks,
+                                    scc_heatmap, domain_pileup, decay_curve,
                                     compartment_saddle, insulation_profile, library_qc, boundary_profile,
                                     differential_overview, compartment_transitions, oci_change)}
+FIXTURES.update(profile_fixtures(job, write, load))
 for name in catalog:
     if name not in FIXTURES:
         bad.append(f'figure {name}: no fixture in {Path(__file__).name} (every figure is drawn here once)')
