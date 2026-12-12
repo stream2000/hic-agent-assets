@@ -45,6 +45,7 @@ problems:
     facts: [held_out_n_callers]
     means: 'reference_condition has one map, so its held-out depth is read at its own calls and favours it'
     action: 'more maps of reference_condition (each reads the others'' calls), or a set selected on none of the maps read'
+primary_depth: equal_depth
 methods: [selected_on_the_same_data, depth_dependent_readings]
 per: group
 recipe: boundary_depth.py

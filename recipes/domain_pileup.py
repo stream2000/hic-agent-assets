@@ -18,7 +18,7 @@ Steps:
 4. readouts (_domains.rescaled_readouts): domain_oe = mean of the domain block, flank_oe = mean of the two blocks
    between the domain and its flanks in the upper triangle.
 
-Outputs: summary.tsv (one row: domain_oe, flank_oe, n_domains, n_windows, and how many of the domains were selected on
+Outputs: summary.tsv (one row: domain_oe, flank_oe, domain_over_flank, n_domains, n_windows, and how many of the domains were selected on
 this map: _domains.selection), pileup.tsv (row col value, the matrix), parts.tsv where the domains' chromosomes fall in
 more than one part (_hic.split_parts: the autosomes, X, each phased copy): the same pile-up of each part's domains,
 from the same pass (coolpuppy groupby: the whole pile-up is its 'all' row, the windows' sums over every part)."""
@@ -76,7 +76,8 @@ def main():
     marks = dom.groupby(COORDS, sort=False).selected_on.agg(lambda x: join(*x)).reset_index()
     chosen, sel_facts = selection(marks, job.get('label') or 'map')
     facts.update(sel_facts)
-    summary = {'domain_oe': ro['domain_oe'], 'flank_oe': ro['flank_oe'], 'n_domains': int(len(features)),
+    summary = {'domain_oe': ro['domain_oe'], 'flank_oe': ro['flank_oe'],
+               'domain_over_flank': ro['domain_over_flank'], 'n_domains': int(len(features)),
                'n_windows': n_windows, **chosen, 'chroms_left_out': chroms_left_out(facts)}
     pd.DataFrame([summary]).to_csv(out / 'summary.tsv', sep='\t', index=False, float_format='%.17g')
     tables = {'summary': out / 'summary.tsv', 'pileup': out / 'pileup.tsv'}

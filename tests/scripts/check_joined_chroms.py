@@ -74,6 +74,22 @@ res = job(root / 'scope-only', 'anchor_overlap.py', {'sites': {'bounds': str(sit
 assert res['facts']['joined_chroms'] == ('read on the chromosomes every joined input covers: chrX left out (sites bounds '
                                          'read chr1, chr2)') and 'objects_left_out' not in res['facts'], res['facts']
 
+# Exact membership controls the subset test. Overlap counts each site once, even with two hits, and excludes touches.
+background = root / 'background.bed'
+background.write_text('chr1\t1500\t1600\nchr2\t9001\t9005\nchr2\t9050\t9060\n')
+other = root / 'other.bed'
+other.write_text(sites.read_text() + 'chr2\t9060\t9100\n')
+res = job(root / 'membership', 'anchor_overlap.py',
+          {'sites': {'class': str(other), 'all': str(background)}, 'loops': str(loops)}, {**p, 'against': 'all'})
+assert 'exact coordinates 1/3, overlap of at least 1 bp 2/3' in res['facts']['on_these_data'][0], res['facts']
+assert '1 shared left out' in result_table(res, 'tests').comparison.iloc[0]
+other_loops = root / 'other.bedpe'
+other_loops.write_text('chr1\t1500\t2500\tchr1\t50500\t51500\nchr2\t1000\t2000\tchr2\t51000\t52000\n')
+res = job(root / 'loop-membership', 'anchor_overlap.py',
+          {'sites': {'bounds': str(sites)}, 'loops': {'a': str(other_loops), 'b': str(loops)}},
+          {**p, 'direction': 'loops_at_sites', 'against': 'b'})
+assert 'exact coordinates 0/2, overlap of at least 1 bp 1/2' in res['facts']['on_these_data'][0], res['facts']
+
 # reference_loops: the calls' chromosomes recorded; domains read on chr1 only leave the chr2 and X loops out (said)
 domains = root / 'domains.bed'
 domains.write_text('chr1\t1000\t51000\n')
@@ -146,6 +162,12 @@ for measure, recipe, extra in (('domain_strength', 'domain_strength.py', {}),
         assert (int(row.n_domains), row.chroms_left_out) == (n, said), (measure, name, row.n_domains, row.chroms_left_out)
         assert res['facts']['chroms'] == (['chr1', 'chrX'] if given is None else ['chr1']), (measure, res['facts'])
         assert ('parts' in res['tables']) == (given is None), (measure, name, res['tables'])
+
+        if measure == 'domain_rescaled_pileup':
+            matrix = result_table(res, 'pileup').pivot(index='row', columns='col', values='value').to_numpy()
+            inside = np.nanmean(matrix[33:66, 33:66])
+            flank = np.nanmean([matrix[:33, 33:66], matrix[33:66, 66:]])
+            assert np.isclose(row.domain_over_flank, inside / flank), row
 
 # Arrowhead's corner rule: domains on chr1 and chrX, loops called on chr1 only (one at the first chr1 domain's
 # corner): the chrX domains are left out of the fraction (1 of 3, not 1 of 6), their loop columns empty

@@ -22,6 +22,8 @@ outputs:
   per_sample: {file: per_sample.tsv, columns: {A-A_OE: mean O/E of A-A pixels, A-B_OE: A-B, B-B_OE: B-B, segregation_ratio: (AA + BB) / (2 AB)}}
   per_sample_by_chrom: {file: per_sample_by_chrom.tsv}
   parts: {file: parts.tsv, columns: {part: 'selected autosomes or one sex chromosome (phased copies separate)', segregation_ratio: per-sample segregation, A-A_n/B-B_n/A-B_n: valid corner pixels}}
+files:
+  matrix: {file: log2fc.npz}
 summary: {table: per_sample, columns: [classes_from, A-A_OE, B-B_OE, A-B_OE, segregation_ratio]}
 readings:
   main: {column: A-A_OE, table: per_sample, answers: 'per map and class track (classes_from), the mean O/E of the A-A pixels: how much contact the A-A pairs hold in that map over its own per-diagonal mean (a map''s value; the units of a comparison). The classes are a fork the data do not settle: a direction that holds under the reference''s and the condition''s class tracks does not rest on the class choice'}
@@ -32,12 +34,13 @@ readings:
     - {column: mean_log2fc, table: blocks, answers: 'the mean over a block''s pixels of the log2 fold change of the two conditions'' mean O/E maps (the figure''s values): every pixel weighs alike, so the many sparse long-distance pixels and their noise lead it, and its sign can differ from the per-map means; pooled maps, no unit', differs_by: 'statistic: per-pixel log fold change of pooled maps'}
     - {column: fraction_up, table: blocks, answers: 'the share of the block''s pixels with log2FC > 0: whether the mean follows most pixels or a few'}
 cost: {cores: 8, minutes_per_group: 1}
+resolution_scope: aggregate
 retired:
   balance_scope: 'balancing replaced it: balance_scope=cis-only is balancing=cis_ice, balance_scope=stored is balancing=stored (a .hic is now read with its stored SCALE or KR; balancing=genome_ice balances it genome-wide as before)'
 parameters:
   resolution: {default: 100000, type: int, level: question, source: 'the common compartment layer, as compartment_eigenvector'}
   chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: as compartment_eigenvector}
-  plot_chrom: {default: first, type: str, level: question, source: 'a display choice: first = the first chosen chromosome; name the one the question asks for (the numbers cover every chosen chromosome)'}
+  plot_chrom: {default: first, type: str, level: question, source: 'the chromosome saved in log2fc.npz with its class tracks. first = the first chosen chromosome. The summary tables cover every chosen chromosome'}
   reference: {default: null, type: str, level: question, source: the caller's reference condition}
   condition: {default: null, type: str, level: question, source: the caller's compared condition}
   weight: {default: weight, type: str, level: convention, source: stored ICE weights}

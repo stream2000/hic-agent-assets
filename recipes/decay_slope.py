@@ -127,7 +127,7 @@ def chromosome_parts(clr, chroms, expected, ranges, near, far, density, ignore_d
         coverage[name] = D.cis_per_mb(part, sizes)
     reference = coverage.get('autosomes', 0)
     for row in rows:
-        row['cis_per_mb_vs_autosomes'] = coverage[row['part']] / reference if reference > 0 else np.nan
+        row['cis_per_mb_after_diag_filter_vs_autosomes'] = coverage[row['part']] / reference if reference > 0 else np.nan
     return pd.DataFrame(rows)
 
 
@@ -214,11 +214,23 @@ def main():
                  tool=f'cooltools {cooltools.__version__} expected_cis (view chrom, smooth off, ignore_diags {ig}), '
                       f'logbin_expected(balanced.sum, {p["bins_per_decade"]} per decade), combine_binned_expected; '
                       'numpy polyfit of log10 P on log10 s')
+    observations = []
     if past:
-        facts['on_these_data'] = f'Given slope ranges ending past the tail start {cap:.0f} bp: {", ".join(past)}.'
+        observations.append(f'The combined fit keeps {", ".join(past)} bp uncut past the tail start ({cap:.0f} bp).')
+    if not parts.empty:
+        ranges_by_part = parts.set_index('part')
+        changed = [key for key in summary if key.startswith('range_') and ranges_by_part[key].ne(summary[key]).any()]
+        if changed or past:
+            observations.append('Each part in parts.tsv stops at its own tail start (half its chromosome N50).')
+        if 'autosomes' in ranges_by_part.index:
+            autosomes = ranges_by_part.loc['autosomes']
+            differences = [f'{key} {autosomes[key]} vs {summary[key]}' for key in changed if autosomes[key] != summary[key]]
+            if differences:
+                observations.append('Autosomes vs combined (bp): ' + ', '.join(differences) + '.')
     if trans_reason:
-        note = f'{trans_reason} The balanced trans mean and cis/trans ratios are empty.'
-        facts['on_these_data'] = [facts['on_these_data'], note] if past else note
+        observations.append(f'{trans_reason} The balanced trans mean and cis/trans ratios are empty.')
+    if observations:
+        facts['on_these_data'] = observations[0] if len(observations) == 1 else observations
     write_result(job, tables=tables, facts=facts, notes=notes)
 
 

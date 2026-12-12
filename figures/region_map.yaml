@@ -1,0 +1,11 @@
+name: region_map
+title: Contact maps on a shared colour scale
+measure: contact_map
+reads: [axes.tsv, pixels.tsv, maps.tsv]
+per_job: true
+job_file: figure
+when: {figure: true}
+look_for: >-
+  The same bins of each map, displayed as log10 contacts or log2 observed over expected. Empty bins stay blank.
+parameters:
+  shape: {from_job: shape, default: square, choices: [square, triangle], type: str, level: convention, source: 'contact map layout of the call. A triangle shows one region against itself with genomic position along the base'}

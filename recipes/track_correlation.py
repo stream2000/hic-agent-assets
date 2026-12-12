@@ -13,7 +13,7 @@ import pandas as pd
 from scipy import stats
 
 from _boundary import read_tracks
-from _hic import Timer, _bare, part_of, read_job, split_parts, write_result
+from _hic import Timer, part_of, read_job, split_parts, write_result
 
 
 def correlate(x, y, sel, method):
@@ -31,13 +31,6 @@ def main():
     p = job['params']
     timer = Timer()
     tracks, groups, window, size = read_tracks(job['inputs']['tracks'])
-    # one chromosome spelled two ways ('X' on one track, 'chrX' on another) is one: every track takes the first spelling
-    # seen, so the bins are aligned on it (and by_chrom and the parts name it once)
-    spelling = {}
-    for t in tracks.values():
-        for c in t.chrom.astype(str).unique():
-            spelling.setdefault(_bare(c), c)
-    tracks = {s: t.assign(chrom=[spelling[_bare(c)] for c in t.chrom.astype(str)]) for s, t in tracks.items()}
     series = {s: t.set_index(['chrom', 'start']).log2_insulation_score.astype(float) for s, t in tracks.items()}
     names = list(series)
     chroms = list(dict.fromkeys(c for t in tracks.values() for c in t.chrom.astype(str)))

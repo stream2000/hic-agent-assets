@@ -35,7 +35,7 @@ from _fixture import SET, job
 from hicrun import api
 from hicrun.data import Dataset
 from hicrun.result import MeasureError
-from hicrun.result import P_COLUMNS, compared_row
+from hicrun.result import P_COLUMNS, compared_row, stratum_effects
 from hicrun.run import JobResult
 
 import _stats as st
@@ -124,6 +124,13 @@ with patch.object(api, 'run_job', in_current_image):
     y = api.compare({'wt_E1': 0.10, 'wt_E2': 0.20, 'ko_E1': 0.15, 'ko_E2': 0.21}, batches, value='v',
                     reference='wt').yardstick['ko vs wt']
     assert close(y['spread'], 0.1) and (y['larger'], y['of']) == (0, 2), y
+    # The same rule applies to a decay measure, including equality with the spread on the log2 scale.
+    decay = api.MeasureResult('decay_ratio', yaml.safe_load((SET / 'measures/decay_ratio.yaml').read_text()),
+                              {}, {}, {}, root, batches)
+    decay.values_path.write_text('sample\tshare_3\nwt_E1\t0.125\nwt_E2\t0.25\nko_E1\t0.25\nko_E2\t0.125\n')
+    r = api.compare(decay, batches, value='share_3', reference='wt', effect_kind='log2_ratio')
+    assert [p['object'] for p in r.problems if p['kind'] == 'validity'] == ['difference between batch'], r.problems
+    assert '0 of 2 (all strata: 1 up, 1 down)' in r.text and 'fixed offset' not in r.text, r.text
     reps = registry('reps', {f'{c}{i}_{e}': {'condition': c, 'unit': f'{c}{i}', 'batch': e}
                              for c in ('wt', 'ko') for i in (1, 2) for e in ('E1', 'E2')})
     r = api.compare({s.name: 1.0 + i for i, s in enumerate(reps.samples())}, reps, value='v', reference='wt')
@@ -350,6 +357,37 @@ with patch.object(api, 'run_job', in_current_image):
     lg = api.compare(vals, rounds, reference='P', effect_kind='log2_ratio').order['steps']
     assert abs(lg[0]['effect'] - (np.log2(3.0 / 4.0) + np.log2(6.0 / 2.0)) / 2) < 1e-6, lg
     assert {k: o['largest'][k] for k in ('step', 'strata', 'of')} == {'step': 'Q to R', 'strata': 2, 'of': 2}, o
+    # One registered pair and unmatched units. Sample sizes differ between strata. Compare the primary to
+    # a least-squares fit with separate stratum intercepts, and each component to the fitted within-stratum
+    # change on log2 values. The arithmetic-mean ratio has the opposite sign in S1.
+    samples = {f'{c}{i}': {'condition': c, 'batch': 'S1' if i < 2 else 'S2', 'stage_order': k}
+               for k, c in enumerate('ABC') for i in range(5)}
+    samples['B0']['paired_control'] = 'A0'
+    values = {f'{c}{i}': x for c, side in zip('ABC', ([4, 4, 1, 1, 1], [1, 9, 2, 2, 2], [2] * 5))
+              for i, x in enumerate(side)}
+    def check_paired_steps(name):
+        ds = registry(name, samples, series={'by': 'batch', 'time': 'stage_order'})
+        result = api.compare(values, ds, reference='A', effect_kind='log2_ratio')
+        main = compared_row(result, 'B')
+        design_matrix = [[i < 2, i >= 2, c == 'B'] for c in 'AB' for i in range(5)]
+        logs = np.log2([values[f'{c}{i}'] for c in 'AB' for i in range(5)])
+        fit = np.linalg.lstsq(design_matrix, logs, rcond=None)[0][-1]
+        assert close(main['effect'], fit) and close(result.order['steps'][0]['effect'], fit), main
+        by = stratum_effects(result, 'B')
+        assert close(by['S1'], np.log2(3/4)) and close(by['S2'], 1), by
+        assert result.order['steps'][0]['by_stratum'] == by
+        assert 'mean log2 differences by stratum' in result.text
+        return main['design']
+    assert check_paired_steps('partial_steps') == 'pairs_blocks'
+    for i in range(5):
+        samples[f'B{i}']['paired_control'] = f'A{i}'
+    assert check_paired_steps('complete_steps') == 'pairs'
+    # Only the last level has S2. The paired step is still measured in S1.
+    subset = {s: row for s, row in samples.items() if s.startswith('C') or row['batch'] == 'S1'}
+    ds = registry('one_paired_batch', subset, series={'by': 'batch', 'time': 'stage_order'})
+    step = api.compare({s: values[s] for s in subset}, ds, reference='A', effect_kind='log2_ratio').order['steps'][0]
+    assert step['strata_missing'] == ['S2'] and close(step['by_stratum']['S1'], np.log2(3 / 4)), step
+
     # two conditions compared: no order
     assert api.compare({k: vals[k] for k in vals if not k.startswith('R')}, rounds, reference='P').order is None
     # one unit read at every stage (the same line at three time points), no batch: the labels are permuted inside each
@@ -418,7 +456,9 @@ with patch.object(api, 'run_job', in_current_image):
                 'score': i + (3 if key == 'A1' and c == 'KO' else 0),
                 'other': i + (3 if c == 'WT' else 0)}
                for key in ('A1', 'B2') for c in ('WT', 'KO') for i in range(3)]
-    result = measured(ds, 'keyed', records, depths={'WT0': {'trans_share_nuclear': '0.042'}})
+    result = measured(ds, 'keyed', records, depths={'WT0': {'trans_share_nuclear': '0.042', 'total_contacts': '950',
+                                                            'cis_contacts': '910'},
+                                                    'KO2': {'total_contacts': '795', 'cis_contacts': '720'}})
     before = len(calls)
     out = api.compare(result, ds, reference='WT')
     assert len(calls) == before + 1, calls[before:]
@@ -429,6 +469,7 @@ with patch.object(api, 'run_job', in_current_image):
     assert len(out.forks) == 1 and close(primary(next(iter(a.beside.values())))['effect'], -3), out.forks
     assert not next(iter(b.beside.values())).rows, b.beside
     assert out.depth == {'WT0': .042}
+    assert 'WT0 total 950, cis 910, trans share 0.042' in out.text and 'KO2 total 795, cis 720' in out.text
     pick = api.compare(result, ds, reference='WT', where={'category': 'A*'})
     assert primary(pick)['effect'] == primary(a)['effect'] and close(primary(pick)['q_bh'], .1), pick.rows
     # A missing condition at one key leaves the other comparisons usable.

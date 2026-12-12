@@ -11,10 +11,12 @@ says: >-
   replicate_reproducibility's.
 read_first:
   - 'SCC depends on resolution, h and max_dist; compare only SCCs computed with the same settings, and read pairs across conditions against pairs within a condition.'
+pair_matrix: true
 readings:
   main: {column: scc, table: scc, where: {branch: depth, chrom: ALL}, answers: 'per pair, the genome SCC of the two maps drawn to one depth (part of HiCRep''s definition): read pairs across conditions against pairs within a condition at the same settings'}
   beside:
     - {column: scc, table: scc, where: {branch: main, chrom: ALL}, answers: 'the same at each map''s own depth: SCC rises with depth, so pairs of different depth are not comparable on it'}
+primary_depth: equal_depth
 methods: [depth_dependent_readings]
 per: group
 recipe: replicate_scc.py
@@ -25,6 +27,7 @@ outputs:
   draws: {file: draws.tsv, columns: {source/target/realized: 'total contacts before, asked and after the draw', depth_seed: the seed of the draw, balance: the cooler balance settings the drawn map was rebalanced with, converged: 'whether that balancing converged, per chromosome'}}
 summary: null
 cost: {cores: 2, max_cores: 24, minutes_per_sample_100kb: 2}
+resolution_scope: per_bin
 parameters:
   resolution: {default: 100000, type: int, level: question, source: 'Yang et al. 2017 (SCC at 10 kb to 1 Mb with a trained h each; 100 kb with h = 3 is the common replicate check, 4DN and ENCODE Hi-C QC)'}
   chroms:

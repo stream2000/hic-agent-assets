@@ -240,6 +240,52 @@
   {
    "base": "",
    "basis": [
+    "interval 1.05 to 1.08",
+    "interval 0.686 to 0.72",
+    "interval 0.69 to 0.728",
+    "interval 0.681 to 0.718",
+    "interval 0.679 to 0.719",
+    "interval 0.668 to 0.717",
+    "interval 0.689 to 0.728"
+   ],
+   "differs_by": "",
+   "name": "oe_with_block rows in_block=0",
+   "other_sign": [],
+   "role": "main",
+   "rows": [
+    [
+     "job=job,chrom=chr4,top_partner_oe=chr3",
+     1.0641777057349824
+    ],
+    [
+     "job=job,chrom=chr5,top_partner_oe=chr8",
+     0.704994024426422
+    ],
+    [
+     "job=job,chrom=chr6,top_partner_oe=chr7",
+     0.7083490233004565
+    ],
+    [
+     "job=job,chrom=chr7,top_partner_oe=chr9",
+     0.6995139822670763
+    ],
+    [
+     "job=job,chrom=chr8,top_partner_oe=chr10",
+     0.6998384196186901
+    ],
+    [
+     "job=job,chrom=chr9,top_partner_oe=chr7",
+     0.6935581236010014
+    ],
+    [
+     "job=job,chrom=chr10,top_partner_oe=chr8",
+     0.7053034389445703
+    ]
+   ]
+  },
+  {
+   "base": "",
+   "basis": [
     "interval 1.41 to 1.45",
     "interval 1.41 to 1.46",
     "interval 1.39 to 1.44",

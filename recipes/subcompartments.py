@@ -34,7 +34,7 @@ from multiprocessing import get_context
 import numpy as np
 import pandas as pd
 
-from _hic import Timer, _bare, read_job, require_genome_balance, select_chroms, write_result
+from _hic import Timer, _bare, align_chroms, name_map, read_job, require_genome_balance, select_chroms, write_result
 
 MATCH_STATISTIC = 'mean_zscored_log_contact'
 MATCH_COLUMNS = ['odd_state', 'even_state', MATCH_STATISTIC, 'assigned', 'joint_class', 'row_max', 'column_max',
@@ -211,14 +211,16 @@ def read_e1(path):
     t = pd.read_csv(path, sep='\t')
     if 'E1' not in t:
         raise ValueError(f'the e1 table {path} has no E1 column (give compartment_eigenvector output)')
-    t['key'] = t.chrom.astype(str).map(_bare)
+    t['key'] = t.chrom.astype(str)
     return t.set_index(['key', 'start', 'end'])['E1']
 
 
 def aligned_e1(bins, e1):
     if e1 is None:
         return np.full(len(bins), np.nan)
-    index = pd.MultiIndex.from_arrays([bins.chrom.astype(str).map(_bare), bins.start, bins.end])
+    chrom = bins.chrom.astype(str)
+    names = name_map(chrom.unique(), e1.index.get_level_values(0).unique(), join=('map', 'E1'))
+    index = pd.MultiIndex.from_arrays([chrom.map(names), bins.start, bins.end])
     if len(index) and not index.isin(e1.index).any():
         raise ValueError(f'no E1 bin matched the map bins (map {sorted(set(bins.chrom.astype(str)))[:5]}, E1 '
                          f'{sorted(set(i[0] for i in e1.index))[:5]}): check assembly and bin size')
@@ -391,10 +393,8 @@ def names(bins, reference):
     if reference is None:
         return pd.DataFrame({'class': classes, 'name': '', 'jaccard': np.nan, 'overlap_bp': np.nan, 'runner_up': '',
                              'runner_up_jaccard': np.nan, 'name_status': 'no_reference'})
-    keys = bins.chrom.astype(str).map(_bare).to_numpy()
-    ref_keys = reference.chrom.astype(str).map(_bare)
-    if not set(ref_keys) & set(keys):
-        raise ValueError('the reference partition shares no chromosome with the classes: check the assembly')
+    keys = bins.chrom.astype(str).to_numpy()
+    ref_keys = align_chroms(reference, np.unique(keys), ('reference partition', 'classes')).chrom
     covers = {n: {c: _union(g.start.to_numpy(), g.end.to_numpy()) for c, g in part.assign(key=ref_keys).groupby('key')}
               for n, part in reference.groupby('name', sort=True)}
     shared = pd.DataFrame(0, index=bins.index, columns=list(covers))

@@ -1,9 +1,7 @@
 """Figure loop_pileup: the loop pileup of each condition on one shared log2 O/E scale, the log2 ratio of each condition to
 the reference beside them, and the center_oe loop_strength reports for each map written on its condition's panel."""
 
-from _figure import condition_axes, number
-
-
+from _figure import condition_axes, number, pileup_panels
 
 
 def draw(jobs, params, plt, read):
@@ -25,15 +23,7 @@ def draw(jobs, params, plt, read):
     groups = {}
     for sample in by_map:
         groups.setdefault(condition.get(sample, sample), []).append(sample)
-    names = list(groups)
-    reference = params['reference'] or names[0]
-    if reference not in groups:
-        raise ValueError(f'reference {reference!r} is not a condition of the table: {", ".join(names)}')
-    names = [reference] + [n for n in names if n != reference]
-    shown = names[:params['max_conditions']]
-    # a condition's panel: the mean over its maps of each map's aggregate O/E (every map weighs the same)
-    mean = {n: np.log2(np.nanmean(np.stack([by_map[s] for s in groups[n]]), axis=0)) for n in shown}
-    ratios = {n: mean[n] - mean[reference] for n in shown[1:]}
+    shown, mean, ratios, note = pileup_panels(jobs, params, groups, by_map.__getitem__)
     limit = params['color_limit_log2'] or float(np.nanmax(np.abs(np.stack(list(mean.values())))))
     ratio_limit = float(np.nanmax(np.abs(np.stack(list(ratios.values()))))) if ratios else 1.0
     resolution = (job.params or {}).get('resolution')
@@ -61,10 +51,9 @@ def draw(jobs, params, plt, read):
     for axis, name in zip(axes[len(shown):], ratios):
         ratio_image = axis.imshow(ratios[name], cmap='RdBu_r', vmin=-ratio_limit, vmax=ratio_limit, extent=extent,
                                   interpolation='nearest')
-        frame(axis, f'log2 {name} / {reference}')
+        frame(axis, f'log2 {name} / {shown[0]}')
     if ratio_image is not None:
         fig.colorbar(ratio_image, ax=axes[len(shown):], shrink=0.8, label='log2 ratio')
     n = next((r.get('n_eligible') for r in summary if r.get('n_eligible')), None)
-    if n:
-        fig.suptitle(f'{n} loops piled up', fontsize=8)
-    return fig, len(names) - len(shown)
+    fig.suptitle((f'{n} loops piled up · ' if n else '') + note, fontsize=8)
+    return fig, len(groups) - len(shown)

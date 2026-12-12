@@ -1,25 +1,31 @@
 name: insulation_track
 title: Insulation score track and boundary calls (cooltools insulation)
 keywords: [domains_and_boundaries]
-question: 'Where the boundaries of one map are: the insulation score along the genome and its local minima (the standard caller that every boundary measure reads).'
+question: 'What is the insulation score along the genome, and where does the selected rule call boundaries?'
 not_for: 'Nested domains by their corners (arrowhead_domains) or by directional bias (dihmm_domains); comparing samples is the boundary measures'' job; other TAD callers (OnTAD) are not in the library: custardpy.3.6.1.sif (/opt/OnTAD).'
 says: >-
-  The cooltools diamond insulation score of one balanced map (or its stored values with weight NONE), one value per bin: log2 of the mean balanced contact
-  in the window x window square just off the diagonal, over its chromosome mean; lower means more insulating.
-  Boundaries are local minima whose prominence (boundary strength) passes a threshold set on the sample's own track.
-  Every bin also gets `evaluable`. It is the shared step of the boundary family (insulation_variance, boundary_*
-  measures).
+  The cooltools diamond insulation score of one balanced map (or its stored values with weight NONE), one value per bin:
+  log2 of the mean balanced contact in the window x window square just off the diagonal over the chromosome baseline
+  (the chromosome median in cooltools insul_diamond, cooltools/api/insulation.py:143-150,331-343; the chromosome mean in
+  Crane et al. 2015 Methods, cworld-dekker matrix2insulation.pl:278-324, and FAN-C fanc/architecture/domains.py:377-416).
+  Negative and positive log2_insulation_score values mean fewer and more contacts across the bin, respectively,
+  relative to the chromosome baseline. A positive score alone does not establish a domain.
+  With Li, Otsu or a numeric cutoff, boundaries are local minima whose prominence (boundary_strength,
+  cooltools/api/insulation.py:436-439) passes the cutoff. With crane_delta, boundaries are delta zero crossings
+  whose delta strength (boundary_strength) meets the cutoff (Crane et al. 2015 Methods).
+  insulation_profile reads the bin score as center and the contrast against the flanks as center_minus_flank.
+  Every bin also gets `evaluable`. This track feeds insulation_variance and the boundary_* measures.
 readings:
-  main: {column: log2_insulation_score, table: track, answers: 'the insulation score per bin (lower = more insulating); a change at fixed positions is boundary_insulation_change (held out)'}
+  main: {column: log2_insulation_score, table: track, answers: 'log2 contacts across each bin over its chromosome median; a change at fixed positions is boundary_insulation_change (held out)'}
   beside:
-    - {column: n_called_evaluable, table: summary, basis: [window_bp], answers: 'boundaries called and evaluable under the cutoff set on this track: how many a map calls under its own cutoff moves with its depth and noise and with the window; numbers between maps are read at one cutoff (boundary_count_change, shared_cutoff)'}
+    - {column: n_called_evaluable, table: summary, basis: [window_bp], answers: 'evaluable boundaries called by local minimum prominence (Li, Otsu or a numeric cutoff) or by delta strength at a zero crossing (crane_delta): how many a map calls under its own cutoff moves with its depth and noise and with the window; numbers between maps are read at one cutoff (boundary_count_change, shared_cutoff)'}
     - {column: n_called_evaluable, table: parts, where: {part: autosomes}, differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same reading on the autosomes. The other chromosome parts are in parts.tsv'}
 per: sample
 recipe: insulation.py
 image: custardpy-3.6.1
 inputs: {map: "the sample's map at `resolution` (balanced, or read with weight NONE)"}
 outputs:
-  track: {file: track.tsv, id_columns: [chrom, start, end], columns: {is_bad_bin: 'cooltools is_bad_bin: the bin has no balancing weight (masked)', log2_insulation_score: cooltools log2 insulation score (lower = more insulating), n_valid_pixels: valid pixels in the diamond, boundary_strength: prominence of a local minimum, is_boundary: called by the threshold rule, evaluable: comparable bin (see says), window_bp: the window read, threshold_rule: 'the rule that set is_boundary and boundary_strength (Li, Otsu, a number, or crane_delta: strengths on the delta scale and only on called bins)'}}
+  track: {file: track.tsv, id_columns: [chrom, start, end], columns: {is_bad_bin: 'cooltools is_bad_bin: the bin has no balancing weight (masked)', log2_insulation_score: 'cooltools log2 insulation score over the chromosome median', n_valid_pixels: valid pixels in the diamond, boundary_strength: 'prominence of a local score minimum for Li, Otsu or a numeric cutoff, or delta strength at called crossings for crane_delta', is_boundary: called by the threshold rule, evaluable: comparable bin (see says), window_bp: the window read, threshold_rule: 'the rule that set is_boundary and boundary_strength (Li, Otsu, a number, or crane_delta: strengths on the delta scale and only on called bins)'}}
   boundaries: {file: boundaries.tsv, columns: {strength: boundary strength, evaluable: as in the track}}
   summary: {file: summary.tsv, columns: {window_bins: window_bp in bins, n_scored_bins: bins with a boundary_strength, n_evaluable_bins: evaluable bins (see track.tsv evaluable), cutoff: the strength cutoff the rule set on this track, n_called: boundaries called, n_called_evaluable: of them evaluable}}
   parts: {file: parts.tsv, id_columns: [part], columns: {part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, n_called: 'the part''s called bins', n_called_evaluable: the same}}
@@ -63,9 +69,9 @@ parameters:
     default: Li
     type: str
     level: convention
-    source: 'cooltools 0.7.0 insulation threshold="Li" (skimage threshold_li over the track''s boundary strengths), set by each sample on its own track. Crane et al. 2015 Methods call boundaries differently (zero crossings of a delta vector 100 kb each side, boundary strength < 0.1 removed), which is threshold crane_delta. Li stays the default because the boundary strength here is the cooltools prominence of a minimum, on another scale than Crane''s delta difference, so the 0.1 cutoff does not carry over to it, and Li sets the cutoff on each track (Abdennur et al. 2024)'
-    alternatives: {Otsu: 'cooltools threshold="Otsu" (over the finite strengths)', crane_delta: 'when boundaries should be called by the delta-vector rule (zero crossings of the 100 kb delta, strength < 0.1 removed; Crane et al. 2015 Methods)', '0.1': 'a fixed strength cutoff (a number), the same for every sample'}
-    decision: 'Which minima count as boundaries. Li and Otsu set the cutoff on each track''s own strengths: when a map''s strengths shift (its domains weaken, its depth or noise differs) the cutoff shifts with them, so how many boundaries a map calls under its own cutoff moves with its depth and noise. It does not call a fixed share of the minima, and a shallow dip it keeps need not be noise. Where the boundaries are is read under each map''s own cutoff; how many a map has against another is read at one strength cutoff for every map (boundary_count_change, shared_cutoff), and a change of strength at fixed positions (boundary_insulation_change). Otsu calls fewer boundaries than Li on the same track.'
+    source: 'cooltools 0.7.0 insulation threshold="Li" (skimage threshold_li over the track''s boundary strengths), set by each sample on its own track. Crane et al. 2015 Methods call boundaries differently (zero crossings of a delta vector 100 kb each side, boundary strength < 0.1 removed), which is threshold crane_delta. Li stays the default because Li uses the cooltools prominence of a minimum, on another scale than Crane''s delta difference, so the 0.1 cutoff does not carry over to it, and Li sets the cutoff on each track (Abdennur et al. 2024)'
+    alternatives: {Otsu: 'cooltools threshold="Otsu" (over the finite strengths)', crane_delta: 'when boundaries should be called by the delta-vector rule (zero crossings of the 100 kb delta, strength < 0.1 removed; Crane et al. 2015 Methods)', '0.1': 'a fixed prominence cutoff, the same for every sample'}
+    decision: 'Which bins count as boundaries. A numeric cutoff fixes the minimum prominence across maps. crane_delta uses delta strength at zero crossings on a different scale. Li and Otsu set the cutoff on each track''s own strengths: when a map''s strengths shift (its domains weaken, its depth or noise differs) the cutoff shifts with them, so how many boundaries a map calls under its own cutoff moves with its depth and noise. It does not call a fixed share of the minima, and a shallow dip it keeps need not be noise. Where the boundaries are is read under each map''s own cutoff; how many a map has against another is read at one strength cutoff for every map (boundary_count_change, shared_cutoff), and a change of strength at fixed positions (boundary_insulation_change). Otsu calls fewer boundaries than Li on the same track.'
   support_fraction: {default: 0.66, type: float, level: convention, source: 'cooltools 0.7.0 insulation min_frac_valid_pixels=0.66 (one rule for calling and for the evaluable mask). Crane et al. 2015 Methods state no such filter; cworld matrix2insulation skips a bin when more than half of its square is missing. 0.66 stays as the default of the implementation used (cooltools)'}
   crane_flank_bp: {default: 100000, type: int, level: locked, source: 'Crane et al. 2015 Methods (delta over 100 kb each side); only with threshold crane_delta'}
   crane_min_strength: {default: 0.1, type: float, level: locked, source: 'Crane et al. 2015 Methods (boundary strength < 0.1 removed); only with threshold crane_delta'}
@@ -74,4 +80,5 @@ limits:
 sources:
   - Crane E. et al. 2015, Nature 523:240-244 (insulation square, boundary calling)
   - Abdennur N. et al. 2024, PLoS Comput Biol 20:e1012067 (cooltools insulation, find_boundaries)
+  - Kruse K. et al. 2020, Genome Biol 21:303 (FAN-C insulation score, fanc/architecture/domains.py:377-416)
 reference: compared with a direct run of cooltools 0.7.0, cooler 0.9.3 (images custardpy-3.6.1, hicagent-assets); the diamond sums come from a range-sum kernel (one pass over the pixels instead of window^2), equal to cooltools' insul_diamond on fixtures (tests/scripts/check_insulation_kernel.py) and on 10 kb maps at 500 kb (score within 1e-10, the same calls)

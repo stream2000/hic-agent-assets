@@ -23,7 +23,7 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 
-from _hic import Timer, read_job, select_chroms, write_result
+from _hic import Timer, name_map, read_job, select_chroms, write_result
 from _tracks import _is_bigwig, bin_means, read_bedgraph
 
 said_cutoffs = 8        # cutoffs the On these data line names; every one is in by_cutoff.tsv
@@ -181,6 +181,9 @@ def main():
     work = out / 'macs3'
     work.mkdir(exist_ok=True)
     sizes = {n: track_chroms(tracks[n]) for n in names}
+    for n in names[1:]:
+        aliases = name_map(sizes[names[0]], sizes[n], join=(names[0], n))
+        sizes[n] = {c: sizes[n][alias] for c, alias in aliases.items()}
     common = [c for c in sizes[names[0]] if all(c in sizes[n] for n in names[1:])]
     chroms = select_chroms(SimpleNamespace(chromnames=common), p['chroms'])
     if not chroms:

@@ -32,7 +32,7 @@ import pandas as pd
 from scipy.special import logsumexp
 from scipy.stats import binom, binomtest
 
-from _hic import Timer, name_map, read_job, write_result
+from _hic import Timer, align_chroms, read_job, write_result
 from _loops import BEDPE, loop_inputs, loop_length, read_calls
 from _motifs import COORDS, orientation, read_peaks, reproducible, scan_peaks, sites_in, widened
 
@@ -73,8 +73,7 @@ def peak_definitions(spec, combine, fraction):
 
 
 def respell(frame, names, column='chrom'):
-    mapping = name_map(frame[column].astype(str).unique(), names)
-    return frame.assign(**{column: frame[column].astype(str).map(lambda c: mapping.get(c, c))})
+    return align_chroms(frame, names, ('motif intervals', 'loops'), columns=[column])
 
 
 def scan(peaks, genome, motif_path, threshold, loop_names):

@@ -15,12 +15,12 @@ Outputs:
   or one chromosome): mean and median log2FC, fraction of pixels with log2FC > 0, pixels;
 - per_sample.tsv: per map and class track, genome-wide (pixels of every chromosome pooled): mean O/E in A-A, B-B and
   A-B pixels and (A-A + B-B) / (2 A-B); per_sample_by_chrom.tsv the same per chromosome;
-- log2fc.png / log2fc.npz: the log2FC matrix of plot_chrom with each class track drawn along it."""
+- log2fc.npz: the log2FC matrix, bin starts and aligned class tracks of plot_chrom."""
 import cooler
 import numpy as np
 import pandas as pd
 
-from _hic import Timer, chromosome_parts, name_map, read_job, select_chroms, weight_ignore_diags, write_result
+from _hic import Timer, align_chroms, chromosome_parts, read_job, select_chroms, weight_ignore_diags, write_result
 
 
 def diagonal_oe(M, ignore):
@@ -37,12 +37,10 @@ def diagonal_oe(M, ignore):
     return OE
 
 
-def class_vector(path, column, chrom_name, bins):
+def class_vector(path, column, chrom_name, bins, map_names):
     t = pd.read_csv(path, sep='\t')
-    t['chrom'] = t.chrom.astype(str)
-    mapping = name_map(t.chrom.unique(), [chrom_name])
-    t = t[t.chrom.isin([k for k, v in mapping.items() if v == chrom_name])].copy()
-    t['chrom'] = chrom_name
+    t = align_chroms(t, map_names, ('classes', 'map'))
+    t = t[t.chrom == chrom_name]
     merged = bins.merge(t[['chrom', 'start', 'end', column]], on=['chrom', 'start', 'end'], how='left')
     v = merged[column].to_numpy(float)
     return np.where(v > 0, 1, np.where(v < 0, -1, 0))
@@ -61,7 +59,7 @@ def chromosome(job, chrom, ignore, classes_in, p):
     bins['chrom'] = bins.chrom.astype(str)
     n = len(bins)
     triu = np.triu(np.ones((n, n), bool), k=ignore)
-    classes = {name: class_vector(path, p['class_column'], chrom, bins) for name, path in classes_in.items()}
+    classes = {name: class_vector(path, p['class_column'], chrom, bins, first.chromnames) for name, path in classes_in.items()}
     masks = {name: block_masks(cls) for name, cls in classes.items()}
     sums, counts, per_sample = {}, {}, []
     for item in maps:
@@ -163,40 +161,15 @@ def main():
     scoped[columns].to_csv(out / 'parts.tsv', sep='\t', index=False, float_format='%.6g')
     scoped.loc[scoped.part.eq(primary), columns].to_csv(out / 'per_sample.tsv', sep='\t', index=False, float_format='%.6g')
     lfc, bins, classes = plot
-    n = len(bins)
-    ref, cond = p['reference'], p['condition']
-    np.savez_compressed(out / 'log2fc.npz', log2fc=lfc.astype('float32'), starts=bins.start.to_numpy(), chrom=plot_chrom)
-    files = {}
-    try:
-        import matplotlib
-        matplotlib.use('Agg')
-        import matplotlib.pyplot as plt
-        k = len(classes)
-        fig = plt.figure(figsize=(7, 7 + 0.35 * k))
-        gs = fig.add_gridspec(k + 1, 2, height_ratios=[0.35] * k + [7], width_ratios=[20, 1], hspace=0.05, wspace=0.05)
-        for i, (name, cls) in enumerate(classes.items()):
-            ax = fig.add_subplot(gs[i, 0])
-            ax.imshow(cls[None, :], aspect='auto', cmap='bwr', vmin=-1, vmax=1, interpolation='nearest')
-            ax.set_yticks([0]); ax.set_yticklabels([name], fontsize=7); ax.set_xticks([])
-        ax = fig.add_subplot(gs[k, 0])
-        lim = np.nanpercentile(np.abs(lfc), 98) if np.isfinite(lfc).any() else 1
-        im = ax.imshow(lfc, cmap='RdBu_r', vmin=-lim, vmax=lim, interpolation='nearest')
-        ticks = np.linspace(0, n - 1, 6).astype(int)
-        ax.set_xticks(ticks); ax.set_xticklabels([f'{bins.start[t] / 1e6:.0f}' for t in ticks])
-        ax.set_yticks(ticks); ax.set_yticklabels([f'{bins.start[t] / 1e6:.0f}' for t in ticks])
-        ax.set_xlabel(f'{plot_chrom} (Mb)')
-        ax.set_title(f'log2 mean O/E {cond} / {ref}, {plot_chrom}', fontsize=9)
-        fig.colorbar(im, cax=fig.add_subplot(gs[k, 1]))
-        fig.savefig(out / 'log2fc.png', dpi=110, bbox_inches='tight')
-        files['plot'] = out / 'log2fc.png'
-    except Exception:  # the numbers stand without the picture
-        files = {}
+    np.savez_compressed(out / 'log2fc.npz', log2fc=lfc.astype('float32'), starts=bins.start.to_numpy(),
+                        chrom=plot_chrom, class_names=np.asarray(list(classes), dtype=str),
+                        classes=np.asarray(list(classes.values()), dtype=np.int8))
     n_maps = {g: int(sum(1 for m in maps if m.get('group') == g)) for g in {m.get('group', '') for m in maps}}
     facts = {'chroms': chroms, 'plot_chrom': plot_chrom, 'maps_per_condition': n_maps, 'ignore_diags': ignore,
              'class_tracks': list(job['inputs']['classes']), 'seconds': timer.seconds()}
     write_result(job, tables={'blocks': out / 'blocks.tsv', 'per_sample': out / 'per_sample.tsv',
                               'per_sample_by_chrom': out / 'per_sample_by_chrom.tsv', 'parts': out / 'parts.tsv'},
-                 files={**files, 'matrix': out / 'log2fc.npz'}, facts=facts)
+                 files={'matrix': out / 'log2fc.npz'}, facts=facts)
 
 
 if __name__ == '__main__':

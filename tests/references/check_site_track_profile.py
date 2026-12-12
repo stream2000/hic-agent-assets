@@ -39,6 +39,7 @@ for name, pos in (('A', a_sites), ('B', b_sites)):
 sites = {'A': str(root / 'A.bed'), 'B': str(root / 'B.bed')}
 p = parameters('site_track_profile', flank=5000, grid='track_bins', reference_condition='WT', compare_to='B', column='value')
 r = job(root / 'paired', 'site_track_profile.py', {'tracks': tracks, 'sites': sites}, p)
+assert 'A against B: exact coordinates 0/2, overlap of at least 1 bp 0/2' in r['facts']['on_these_data'][0]
 c = pd.read_csv(r['tables']['contrast'], sep='\t').set_index(['set', 'reading'])
 ko, wt = ('KO1', 'KO2'), ('WT1', 'WT2')
 mean = lambda d, xs: np.mean([d[x] for x in xs])

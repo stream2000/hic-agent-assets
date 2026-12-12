@@ -53,7 +53,7 @@ def bin_means(path, bins):
     if _is_bigwig(path):
         import pyBigWig
         bw = pyBigWig.open(str(path))
-        mapping = name_map(chroms.unique(), list(bw.chroms()))
+        mapping = name_map(chroms.unique(), list(bw.chroms()), join=('bins', 'bigWig'))
         for c, idx in bins.groupby(chroms).groups.items():
             if c not in mapping:
                 continue
@@ -88,7 +88,7 @@ def bin_means(path, bins):
         kind = 'bigWig'
     else:
         t = read_bedgraph(path)
-        mapping = name_map(chroms.unique(), t.chrom.unique())
+        mapping = name_map(chroms.unique(), t.chrom.unique(), join=('bins', 'track'))
         for c, idx in bins.groupby(chroms).groups.items():
             if c not in mapping:
                 continue

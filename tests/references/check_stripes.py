@@ -73,6 +73,15 @@ prof = pd.read_csv(r['tables']['profiles'], sep='\t')
 assert set(prof.window_flank_bp) == {NEAR, FAR} and len(pd.read_csv(r['tables']['aggregate'], sep='\t')) == (2 * k + 1) ** 2
 bands = pd.read_csv(r['tables']['bands'], sep='\t')
 assert bands.window_flank_bp.iloc[0] == NEAR and set(bands.window_flank_bp.iloc[1:]) == {FAR}, bands
+# A wider near window loses chr2. The default beside it still uses both chromosomes and the entire 100 kb.
+wide = job(root / 'wide', 'stripes.py', {'map': clr.uri, 'sites': str(root / 'anchors.bed')},
+           {**p, 'near_flank': FAR, 'band': [200_000, 400_000]})
+widths = pd.read_csv(wide['tables']['bands'], sep='\t').set_index('band')
+default = widths.loc['default_near_100kb']
+assert widths.loc['summary', 'n_windows'] == 3 and default.n_windows == 5
+assert (default.band_low_bp, default.band_high_bp) == (BIN, NEAR)
+assert np.isclose(default.mean_oe_3prime, np.nanmean(near[k + 1:, k]), rtol=1e-6)
+assert np.isclose(default.mean_oe_5prime, np.nanmean(near[k, :k]), rtol=1e-6)
 # the short chromosome alone: no anchor holds the long window
 q = job(root / 'short', 'stripes.py', {'map': clr.uri, 'sites': str(root / 'anchors.bed')},
         parameters('site_stripe_profile', resolution=BIN, flank=FAR, near_flank=NEAR, chroms=['chr2']))

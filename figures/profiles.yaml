@@ -1,0 +1,10 @@
+name: profiles
+title: Compartment tracks by sample
+measure: compartment_profiles
+reads: [profiles.tsv]
+per_job: true
+job_file: plot
+look_for: >-
+  A positive E1 is red, a negative E1 blue. Rows are grouped by condition, with the baseline first when supplied.
+  Compare the sign at the same genomic position across rows. Each row has its own vertical scale.
+  Check values near zero in profiles.tsv before interpreting a colour change.

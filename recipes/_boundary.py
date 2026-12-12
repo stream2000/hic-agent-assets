@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 from _boundary_calls import BINS, as_positions
-from _hic import name_map
+from _hic import align_track, name_map
 from _selection import UNKNOWN, join
 
 TRACK_COLUMNS = ['chrom', 'start', 'end', 'is_bad_bin', 'log2_insulation_score', 'n_valid_pixels', 'boundary_strength',
@@ -209,8 +209,9 @@ def read_tracks(entries):
     """{label: track} and {label: condition} of a group measure's `tracks` input; every track must share one window and
     one bin size."""
     tracks, groups = {}, {}
+    names = {}
     for e in entries:
-        tracks[e['label']] = read_track(e['path'])
+        tracks[e['label']] = align_track(read_track(e['path']), names, e['label'])
         groups[e['label']] = str(e.get('group', ''))
     if not tracks:
         raise ValueError('no tracks given (tracks=<insulation_track result>)')
@@ -388,7 +389,7 @@ def circular_shift(frame, sizes, statistic, B=1000, seed=0):
 def on_track_names(chroms, track):
     """The positions' chromosome names as the track names them ('1' and 'chr1', 'MT' and 'chrM' are one chromosome:
     _hic.name_map); a name the track does not have is kept, and finds no bin there."""
-    names = name_map(list(dict.fromkeys(chroms)), list(track.chrom.astype(str).unique()))
+    names = name_map(list(dict.fromkeys(chroms)), list(track.chrom.astype(str).unique()), join=('positions', 'track'))
     return np.array([names.get(c, c) for c in chroms], dtype=object)
 
 

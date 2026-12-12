@@ -63,7 +63,7 @@ def main():
             rows.append(row)
         reference = coverage.get('autosomes', 0)
         for row in rows:
-            row['cis_per_mb_vs_autosomes'] = coverage[row['part']] / reference if reference > 0 else np.nan
+            row['cis_per_mb_all_diags_vs_autosomes'] = coverage[row['part']] / reference if reference > 0 else np.nan
         frames.append(('parts', pd.DataFrame(rows)))
     for name, frame in frames:
         path = out / f'{name}.tsv'

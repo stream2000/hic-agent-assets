@@ -1,7 +1,6 @@
 """compartment_profiles (profile_plot.py): one chromosome (the first with values, or a named one in any spelling) and
 chrom genome (every chromosome with values in the first track, in its order, side by side); profiles.tsv holds chrom and
 start; start/end with genome are refused."""
-import json
 import sys
 from pathlib import Path
 
@@ -23,7 +22,8 @@ table = pd.read_csv(root / 'genome' / 'out' / 'profiles.tsv', sep='\t')
 assert list(table.columns) == ['chrom', 'start', 'A1', 'B1'], table.columns
 assert list(dict.fromkeys(table.chrom)) == ['chr1', 'chr2'] and len(table) == 8, table      # chrM has no E1
 assert result['facts']['chrom'] == 'genome' and result['facts']['chroms'] == ['chr1', 'chr2'], result['facts']
-assert (root / 'genome' / 'out' / 'profiles.png').stat().st_size > 1000
+assert not result['files']  # the profiles figure is drawn separately from this table
+assert table.A1.tolist() == [-1, 1, -1, 1] * 2 and table.B1.tolist() == [1, -1, 1, -1] * 2
 
 result = job(root / 'one', 'profile_plot.py', {'tracks': tracks}, parameters('compartment_profiles', chrom='2', start=100))
 table = pd.read_csv(root / 'one' / 'out' / 'profiles.tsv', sep='\t')

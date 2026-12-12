@@ -15,6 +15,7 @@ read_first:
   - 'The three scores are on different scales and react to different things (GenomeDISCO to fine structure after a depth match, HiC-Spector to large-scale structure, QuASAR-Rep to local correlation); read each against the same score of pairs within one condition, not against a fixed number. HiCRep SCC of the same pairs: replicate_scc.'
   - 'Only GenomeDISCO matches depth (it subsamples the deeper map of each pair and chromosome); HiC-Spector, QuASAR-Rep and QuASAR-QC are at the maps'' own depth: depth_ratio in the summary says how far apart a pair is.'
   - 'Genome-wide (ALL) is the tool''s summary value: the mean of its per-chromosome lines, which for QuASAR-Rep and QuASAR-QC includes hifive''s all-chromosome score as one more entry. The README describes the genome-wide QuASAR as the all-chromosome score alone; it is in quasar_rep_all_chromosomes and quasar_qc_all_chromosomes_a/_b, and the notes give how far the two differ. Both are read beside each other below. The order of pairs by each score is read within one dataset and one resolution; the values move with resolution, depth and the chromosomes included.'
+pair_matrix: true
 readings:
   main: {column: genomedisco, answers: 'per pair, the genome-wide GenomeDISCO score (the one score of the three that matches depth): read pairs across conditions against pairs within a condition'}
   beside:
@@ -40,6 +41,7 @@ outputs:
       quasar_qc_all_chromosomes_a/quasar_qc_all_chromosomes_b: 'hifive''s all-chromosome QuASAR-QC', depth_ratio: 'total contacts of the deeper map over the shallower'}
 summary: {table: summary, columns: [sample_a, sample_b, genomedisco, hic_spector, quasar_rep, quasar_rep_all_chromosomes, quasar_qc_a, quasar_qc_b, depth_ratio]}
 cost: {cores: 4, max_cores: 16, minutes_per_sample_100kb: 10, note: 'Measured on two maps of 3.1e8 and 3.7e8 contacts at 50 kb: 128 min on one core (each map about 19 min for its QuASAR transform and 11 for its edges by chromosome; the pair about 60 min of GenomeDISCO and HiC-Spector over the chromosomes), 29 min with 16 cores (maps, their two parts and each pair''s chromosomes side by side). Every further pair adds about an hour of one core; QuASAR-Rep pairs run one after another. replicate_scc gives the HiCRep SCC of ten such maps in about 9 min.'}
+resolution_scope: per_bin
 parameters:
   resolution:
     default: nearest

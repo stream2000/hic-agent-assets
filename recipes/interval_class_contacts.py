@@ -32,7 +32,7 @@ contacts itself by construction (its bins were grouped by those very contacts), 
 can find that it does not.
 
 Inputs: map, classes, strata, mask. Params: resolution, chroms, weight, ignore_diags, view, ends_bp, away_from, away_bp, null_draws,
-null_seed, link_threshold_cis, link_threshold_trans.
+null_seed, link_threshold_cis, link_threshold_trans, end_background_above (display only).
 """
 import itertools
 from pathlib import Path
@@ -43,7 +43,7 @@ import numpy as np
 import pandas as pd
 from scipy.linalg import toeplitz
 
-from _hic import (Timer, _bare, _unphased, arms_view, is_autosome, masked_cooler, name_map, read_job, read_mask,
+from _hic import (Timer, _bare, _unphased, align_chroms, arms_view, is_autosome, masked_cooler, name_map, read_job, read_mask,
                   select_chroms, weight_ignore_diags, write_result)
 from common_mask import empty_rows
 
@@ -99,12 +99,12 @@ def fitted_pairs(chroms, fits):
 def membership(bins, classes, ends_bp, sizes):
     """Class code per bin: 0..K-1 the classes, K other, K+1 overlap."""
     mid = ((bins.start.to_numpy(np.int64) + bins.end.to_numpy(np.int64)) // 2)
-    chrom = np.array([_bare(c) for c in bins.chrom.astype(str)])
+    chrom = bins.chrom.astype(str).to_numpy()
     names = list(classes)
     inside = np.zeros((len(bins), len(names) + (1 if ends_bp else 0)), bool)
     for k, name in enumerate(names):
-        iv = classes[name]
-        for c, part in iv.groupby(iv.chrom.map(_bare), sort=False):
+        iv = align_chroms(classes[name], sizes.keys(), (name, 'map'))
+        for c, part in iv.groupby('chrom', sort=False):
             rows = np.flatnonzero(chrom == c)
             if not len(rows):
                 continue
@@ -131,10 +131,10 @@ def interior_mask(bins, sizes, classes, away_from, away_bp):
     mid = ((bins.start.to_numpy(np.int64) + bins.end.to_numpy(np.int64)) // 2)
     length = bins.chrom.astype(str).map(sizes).to_numpy(np.int64)
     keep = (mid >= away_bp) & (mid < length - away_bp)
-    chrom = np.array([_bare(c) for c in bins.chrom.astype(str)])
+    chrom = bins.chrom.astype(str).to_numpy()
     for name in away_from:
-        iv = classes[name]
-        for c, part in iv.groupby(iv.chrom.map(_bare), sort=False):
+        iv = align_chroms(classes[name], sizes.keys(), (name, 'map'))
+        for c, part in iv.groupby('chrom', sort=False):
             rows = np.flatnonzero(chrom == c)
             for s, e in part[['start', 'end']].to_numpy(np.int64):
                 keep[rows[(mid[rows] > s - away_bp) & (mid[rows] < e + away_bp)]] = False
@@ -377,6 +377,8 @@ def end_widths(e, res):
 def main():
     job, out = read_job()
     p = job['params']
+    if not 0 <= p['end_background_above'] <= 1:
+        raise ValueError('end_background_above must be a fraction from 0 to 1')
     timer = Timer()
     clr = cooler.Cooler(job['inputs']['map'])
     if p['resolution'] is not None and int(clr.binsize) != int(p['resolution']):
@@ -473,11 +475,6 @@ def main():
         missing = sum(_bare(c) not in centromeres for c in chroms)
         on_data.append(f'Centromere positions were available for {len(chroms) - missing}/{len(chroms)} chromosomes. '
                        'The matched reading uses chromosomes with positions.')
-    for scope, (S, N) in near_ends[1].items():
-        end_other = K * near_ends[0]
-        if N[end_other, end_other]:
-            mean = S[end_other, end_other] / N[end_other, end_other]
-            on_data.append(f'{scope} O/E among bins in no class in the nearest end band: {mean:.3g}.')
     rows = []
     for scope, S, N, L, thr in [('cis', Sc, Nc, Lc, links[0]), ('trans', St, Nt, Lt, links[1])]:
         for a in range(K + 2):
@@ -550,6 +547,12 @@ def main():
                            null_high=float(np.quantile(v, 0.975)), enrichment_over_null=float(value / v.mean()),
                            p_above=above, p_below=below, p=min(1.0, 2 * min(above, below)), p_floor=min(1.0, 2 / (1 + len(v))))
         enr.append(row)
+    if any(r['end_band_bin_share'] > p['end_background_above'] for r in enr):
+        end_other = K * near_ends[0]
+        for scope, (S, N) in near_ends[1].items():
+            if N[end_other, end_other]:
+                mean = S[end_other, end_other] / N[end_other, end_other]
+                on_data.append(f'{scope} O/E among bins in no class in the nearest end band: {mean:.3g}.')
     if interior is not None:
         moved = [f"{r['class_name']} {r['contact']} {r['enrichment']:.3g} -> {r['enrichment_interior']:.3g}" for r in enr
                  if np.isfinite(r.get('enrichment_interior', np.nan))]

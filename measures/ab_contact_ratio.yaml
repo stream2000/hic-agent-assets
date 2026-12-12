@@ -27,6 +27,7 @@ readings:
     - {column: A_mean, answers: 'mean score of the A bins: whether A bins keep to A partners; a change in segregation can come from A, from B or from both'}
     - {column: B_mean, answers: 'mean score of the B bins (negative when B bins keep to B partners)'}
 cost: {cores: 1, minutes_per_sample_100kb: 0.19, minutes_range_100kb: [0.12, 0.37]}
+resolution_scope: aggregate
 retired:
   balance_scope: 'balancing replaced it: balance_scope=cis-only is balancing=cis_ice, balance_scope=stored is balancing=stored (a .hic is now read with its stored SCALE or KR; balancing=genome_ice balances it genome-wide as before)'
 parameters:

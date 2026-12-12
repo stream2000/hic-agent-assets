@@ -48,10 +48,12 @@ def draw(jobs, params, plt, read):
     words = {'reference': asked.get('reference') or 'the reference', 'condition': asked.get('condition') or
              'the compared condition'}
     named = {k: str(v).format(**words) for k, v in (params['readings'] or {}).items()}
-    readings = list(dict.fromkeys(job.reading for job in jobs))
-    kept = [r for r in named if r in readings] if any(r in named for r in readings) else readings
-    dropped = [r for r in readings if r not in kept]
-    use = [job for job in jobs if job.reading in kept][:params['max_samples']]
+    # A map can have one job per class set. Keep the same maps across rows and only lay out populated rows.
+    samples = set(list(dict.fromkeys(j.label for j in jobs))[:max(0, params['max_samples'])])
+    readings = list(dict.fromkeys(j.reading for j in jobs if j.label in samples))
+    kept = [r for r in named if r in readings] if any(j.reading in named for j in jobs) else readings
+    dropped = list(dict.fromkeys(j.reading for j in jobs if j.reading and j.reading not in kept))
+    use = [j for j in jobs if j.label in samples and j.reading in kept]
     left_out = len(jobs) - len(use)
     condition = {(job.label, job.reading): job.condition or job.label for job in use}
     names = ordered_conditions(use, params['reference'])
@@ -72,7 +74,12 @@ def draw(jobs, params, plt, read):
                     if members:
                         panels.append((name, np.log2(np.nanmean(np.stack([saddle(j, read) for j in members]), axis=0)),
                                        members))
-            rows.append((reading, panels))
+            if panels:
+                rows.append((reading, panels))
+    if not rows:
+        fig = plt.figure(figsize=(6, 1))
+        fig.text(0.5, 0.5, 'No samples to draw at this sample limit.', ha='center', va='center')
+        return fig, left_out
     finite = np.concatenate([m[np.isfinite(m)] for _, ps in rows for _, m, _ in ps] or [np.zeros(1)])
     limit = params['color_limit_log2'] or (float(np.percentile(np.abs(finite), 98)) if finite.size else 1.0)
     per_chrom = {}
@@ -103,8 +110,10 @@ def draw(jobs, params, plt, read):
             frame(axis, m.shape[0], k % cols == 0)
             values = ', '.join(f'{strengths[j.label, j.reading]:.3g}' for j in members
                                if strengths.get((j.label, j.reading)) is not None)
-            axis.set_title(title + (f' ({len(members)} maps)' if len(members) > 1 else '')
-                           + (f'\nAA×BB/AB² {values}' if values else ''), fontsize=7)
+            heading = title + (f' ({len(members)} maps)' if len(members) > 1 else '')
+            # A condition with many maps can otherwise print strengths over the adjacent saddle.
+            axis.set_title(textwrap.fill(heading, 32)
+                           + ('\n' + textwrap.fill(f'AA×BB/AB² {values}', 32) if values else ''), fontsize=7)
         if image is not None:
             sub.colorbar(image, ax=axes, shrink=0.8).set_label('log2 observed / expected', fontsize=6)
         if r == 0:

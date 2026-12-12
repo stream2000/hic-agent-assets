@@ -257,7 +257,7 @@ def scan_peaks(peaks, genome, motif_path, threshold, missing='skip', what='peaks
     fimo = Fimo(P, nsites)
     fa = open_genome(genome)          # a .2bit, or a FASTA with its .fai
     lengths = {k: len(fa[k]) for k in fa.keys()}
-    mapping = name_map(peaks.chrom.astype(str).unique(), list(lengths))
+    mapping = name_map(peaks.chrom.astype(str).unique(), list(lengths), join=('peaks', 'genome'))
     pooled = peaks[COORDS].drop_duplicates()
     pooled = pooled.assign(chrom=pooled.chrom.astype(str).map(lambda c: mapping.get(c, c)))
     absent = sorted(set(pooled.chrom) - set(lengths))

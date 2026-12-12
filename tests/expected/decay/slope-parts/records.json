@@ -13,7 +13,7 @@
    "rows": [
     [
      "far_band=100000-180000,near_band=20000-60000,range_1=20000-80000,range_2=80000-180000,range_long=none",
-     0.19070473687495215
+     0.19070473687495224
     ]
    ]
   },
@@ -29,7 +29,7 @@
    "rows": [
     [
      "far_band=100000-180000,near_band=20000-60000,range_1=20000-80000,range_2=80000-180000,range_long=none",
-     -2.668344078154271
+     -2.66834407815427
     ]
    ]
   },
@@ -68,7 +68,7 @@
   {
    "base": "",
    "basis": [
-    "range_1: 20000-80000; cis_per_mb_vs_autosomes 0.892"
+    "range_1: 20000-80000; cis_per_mb_after_diag_filter_vs_autosomes 0.892"
    ],
    "differs_by": "",
    "name": "slope_1 rows part=chrX",
@@ -77,14 +77,14 @@
    "rows": [
     [
      "job=job,part=chrX",
-     0.19035420542114173
+     0.1903542054211409
     ]
    ]
   },
   {
    "base": "",
    "basis": [
-    "range_2: 80000-150000; cis_per_mb_vs_autosomes 0.892"
+    "range_2: 80000-150000; cis_per_mb_after_diag_filter_vs_autosomes 0.892"
    ],
    "differs_by": "",
    "name": "slope_2 rows part=chrX",
@@ -93,14 +93,14 @@
    "rows": [
     [
      "job=job,part=chrX",
-     -1.9907863683624243
+     -1.9907863683624125
     ]
    ]
   },
   {
    "base": "",
    "basis": [
-    "range_long: none; cis_per_mb_vs_autosomes 0.892"
+    "range_long: none; cis_per_mb_after_diag_filter_vs_autosomes 0.892"
    ],
    "differs_by": "",
    "name": "slope_long rows part=chrX",
@@ -116,7 +116,7 @@
   {
    "base": "",
    "basis": [
-    "near_band: 20000-60000; far_band: 100000-150000; cis_per_mb_vs_autosomes 0.892"
+    "near_band: 20000-60000; far_band: 100000-150000; cis_per_mb_after_diag_filter_vs_autosomes 0.892"
    ],
    "differs_by": "",
    "name": "far_near_ratio rows part=chrX",
@@ -141,7 +141,7 @@
    "rows": [
     [
      "job=job",
-     0.1909474239437942
+     0.19094742394379502
     ]
    ]
   },
@@ -155,11 +155,11 @@
    "rows": [
     [
      "job=job,fit=range_1",
-     0.19070473687495215
+     0.19070473687495224
     ],
     [
      "job=job,fit=10kb-100kb",
-     -0.14799429242892617
+     -0.14799429242892537
     ]
    ]
   }

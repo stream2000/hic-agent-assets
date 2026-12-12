@@ -137,6 +137,9 @@ def stripe_reach(distance_bp, value, level, window):
     return float(distance_bp[supported[-1]]), 'censored'
 
 
+DEFAULT_NEAR = 100_000  # site_stripe_profile.near_flank, coolpup.py's default flank
+
+
 def site_sets_of(inputs):
     """[(name, path)]: `sites` (one set, named 'sites') or `site_sets` ({name: path}); exactly one of them."""
     one, many = inputs.get('sites'), inputs.get('site_sets')
@@ -154,7 +157,7 @@ def anchors_of(path, p, clr, chroms, size, half):
     sites = read_sites(path)
     anchors, columns = select_anchors(sites, p)
     n_selected = len(anchors)
-    mapping = name_map(anchors.chrom.unique(), clr.chromnames)
+    mapping = name_map(anchors.chrom.unique(), clr.chromnames, join=('anchors', 'map'))
     anchors['chrom'] = anchors.chrom.map(mapping)
     anchors = anchors.dropna(subset=['chrom'])
     anchors = anchors.loc[anchors.chrom.isin(chroms)].copy()
@@ -318,7 +321,7 @@ def main():
     mask = max(int(p['ignore_diags']), balance_mask)
     half, half_near = flank // size, near_flank // size
 
-    sets = []
+    sets, unavailable = [], []
     for name, path in site_sets_of(job['inputs']):
         anchors, counts = anchors_of(path, p, clr, chroms, size, half_near)
         if anchors.empty:
@@ -326,12 +329,21 @@ def main():
                              'analysed chromosomes')
         far, far_counts = anchors_of(path, p, clr, chroms, size, half)
         counts['n_complete_windows_reach'] = far_counts['n_complete_windows']
-        sets.append((name, anchors, far, counts))
+        default = None
+        if near_flank != DEFAULT_NEAR:
+            if DEFAULT_NEAR % size:
+                unavailable.append(f'{name}: the default 100 kb near window is off the {size} bp grid')
+            else:
+                default = far if flank == DEFAULT_NEAR else anchors_of(path, p, clr, chroms, size, DEFAULT_NEAR // size)[0]
+                if default.empty:
+                    unavailable.append(f'{name}: no anchor holds the default 100 kb near window')
+        sets.append((name, anchors, far, default, counts))
 
     # one expected for every set: cooltools expected_cis per chromosome (each chromosome its own view region, so a
     # chromosome's values do not depend on which others are in the view)
     sizes = clr.chromsizes.to_dict()
-    held = set().union(*[set(a.chrom) for _, a, _, _ in sets])
+    held = {c for _, anchors, _, _, _ in sets for c in anchors.chrom}
+    held.update(c for _, _, _, default, _ in sets if default is not None for c in default.chrom)
     used = [c for c in chroms if c in held]
     view = pd.DataFrame({'chrom': used, 'start': 0, 'end': [int(sizes[c]) for c in used], 'name': used})
     expected = cooltools.expected_cis(clr, view_df=view, clr_weight_name=weight, ignore_diags=0, smooth=False,
@@ -341,7 +353,7 @@ def main():
     expected[col] = expected[col].where(np.isfinite(expected[col]) & (expected[col] > 0))
 
     summaries, all_profiles, all_cells, all_bands, per_set, notes = [], [], [], [], {}, []
-    for name, anchors, far_anchors, counts in sets:
+    for name, anchors, far_anchors, default, counts in sets:
         matrix, support, n_windows = pile(clr, anchors, view, expected, col, weight, near_flank, mask, nproc)
         near = window(matrix, support, size, half_near)
         far, n_reach = None, 0
@@ -354,6 +366,18 @@ def main():
         summary, profiles, cells, reach, bands = readouts(near, far, size, level, window_bins, lo, hi, flank)
         summaries.append({'site_set': name, **summary, 'n_windows': n_windows, 'n_anchors_reach': n_reach,
                           'n_anchors_without_reach': n_windows - n_reach, 'band_low_bp': lo, 'band_high_bp': hi})
+        # Re-select complete windows for the default amplitude. A long-window decade can omit eligible anchors.
+        if default is not None and len(default):
+            if flank == DEFAULT_NEAR:
+                baseline, n_default = far, n_reach
+            else:
+                mat, sup, n_default = pile(clr, default, view, expected, col, weight, DEFAULT_NEAR, mask, nproc)
+                baseline = window(mat, sup, size, DEFAULT_NEAR // size)
+            default_bands, _ = band_readouts(baseline, None, size, (size, DEFAULT_NEAR))
+            default_row = default_bands.iloc[:1].assign(band='default_near_100kb', n_windows=n_default)
+            bands['n_windows'] = [n_windows] + [n_reach if far is not None else n_windows] * (len(bands) - 1)
+            bands = pd.concat([bands.iloc[:1], default_row, bands.iloc[1:]], ignore_index=True)
+            counts['default_near_windows_piled'] = n_default
         all_bands.append(bands.assign(site_set=name))
         all_profiles.append(profiles.assign(site_set=name))
         all_cells.append(cells.assign(site_set=name))
@@ -389,6 +413,8 @@ def main():
                          'whose window lies inside their chromosome'),
              'weight': p['weight'], 'expected_value_col': col, 'reach_level': level, 'reach_window_bins': window_bins,
              'seconds': timer.seconds()}
+    if unavailable:
+        facts['on_these_data'] = unavailable
     write_result(job, tables={'summary': out / 'summary.tsv', 'profiles': out / 'profiles.tsv',
                               'aggregate': out / 'aggregate.tsv', 'bands': out / 'bands.tsv'}, facts=facts, notes=notes)
 

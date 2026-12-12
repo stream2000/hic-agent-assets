@@ -16,11 +16,11 @@ image: custardpy-3.6.1
 inputs: {map: the sample's map (raw counts; bins without a weight are left out)}
 outputs:
   bins: {file: bins.tsv, columns: {logbin: floor(bins_per_decade log10 s), low_bp/high_bp: bin edges, probability: 'pooled raw contacts / pooled raw cis total / valid pixels (all possible pixels with weight NONE)'}}
-  chroms_bins: {file: chroms_bins.tsv, columns: {chrom: chromosome, probability: raw contacts / chromosome cis total / possible pixels}}
+  chroms_bins: {file: chroms_bins.tsv, columns: {chrom: chromosome, probability: 'raw contacts in the weight mask / chromosome cis total in that mask / all possible pixels in the bin, including masked pixels (bins.tsv divides by valid pixels)'}}
   shares: {file: shares.tsv, columns: {low_bp/high_bp: the band, fraction: raw contacts in the band / raw cis total, balanced_fraction: the same on balanced contacts, n_distances: diagonals in the band}}
   chroms_shares: {file: chroms_shares.tsv}
   chroms_quantiles: {file: chroms_quantiles.tsv, columns: {chrom: chromosome, distance_q25/distance_q50/distance_q75: 'the distance quantiles from one bin apart within the chromosome (one row per sample and chromosome: a table for compare pair_by=chrom)'}}
-  parts: {file: parts.tsv, id_columns: [part], columns: {part: 'autosomes, a sex chromosome or other contigs', chroms: its chromosomes, share_1/share_2: raw cis band shares within the part, distance_q50: median separation within the part, quantiles_from_bp: first bin separation included, cis_per_mb_vs_autosomes: 'raw cis contacts per Mb relative to autosomes, using the same weight mask and diagonals as the shares'}}
+  parts: {file: parts.tsv, id_columns: [part], columns: {part: 'autosomes, a sex chromosome or other contigs', chroms: its chromosomes, share_1/share_2: raw cis band shares within the part, distance_q50: median separation within the part, quantiles_from_bp: first bin separation included, cis_per_mb_all_diags_vs_autosomes: 'raw cis contacts per Mb relative to autosomes, within the weight mask across all diagonals including the main diagonal'}}
   summary: {file: summary.tsv, columns: {'share_<n>': 'raw cis share of the n-th slope_ranges band (fraction of its row in shares.tsv)', 'balanced_share_<n>': the same on balanced contacts, 'band_<n>': 'the n-th band, low-high in bp', n_bins: rows of bins.tsv (log distance bins in ratio_range), distance_q25/distance_q50/distance_q75: 'the distance within which a quarter, a half and three quarters of the raw cis contacts lie (bin separations from one bin apart)', quantiles_from_bp: first bin separation included}}
 summary: {table: summary, columns: [share_1, band_1, share_2, band_2, balanced_share_1, balanced_share_2, distance_q25, distance_q50, distance_q75, n_bins, quantiles_from_bp]}
 readings:
@@ -30,10 +30,11 @@ readings:
   also:
     - {column: share_2, answers: 'the share of the raw cis contacts in band_2, read with share_1'}
     - {column: distance_q50, basis: [quantiles_from_bp], answers: 'the distance within which half of the raw cis contacts between bins at least one bin apart lie. quantiles_from_bp is the start in bin separations, and also gives the resolution in bp. The quantiles move with that start and with resolution. Read maps at one resolution and report the start'}
-    - {column: share_1, table: parts, where: {part: ['*X*', '*x*', '*Z*', '*z*']}, basis: [cis_per_mb_vs_autosomes], answers: 'the raw cis share in band_1 within X or Z'}
-    - {column: share_2, table: parts, where: {part: ['*X*', '*x*', '*Z*', '*z*']}, basis: [cis_per_mb_vs_autosomes], answers: 'the raw cis share in band_2 within X or Z'}
-    - {column: distance_q50, table: parts, where: {part: ['*X*', '*x*', '*Z*', '*z*']}, basis: [quantiles_from_bp, cis_per_mb_vs_autosomes], answers: 'the median raw cis bin separation within X or Z'}
+    - {column: share_1, table: parts, where: {part: ['*X*', '*x*', '*Z*', '*z*']}, basis: [cis_per_mb_all_diags_vs_autosomes], answers: 'the raw cis share in band_1 within X or Z'}
+    - {column: share_2, table: parts, where: {part: ['*X*', '*x*', '*Z*', '*z*']}, basis: [cis_per_mb_all_diags_vs_autosomes], answers: 'the raw cis share in band_2 within X or Z'}
+    - {column: distance_q50, table: parts, where: {part: ['*X*', '*x*', '*Z*', '*z*']}, basis: [quantiles_from_bp, cis_per_mb_all_diags_vs_autosomes], answers: 'the median raw cis bin separation within X or Z'}
 cost: {cores: 2, minutes_per_sample_100kb: 1}
+resolution_scope: aggregate
 parameters:
   resolution: {default: 10000, type: int, level: question, source: 'as decay_slope: the lowest distance should be about 10 bins or more'}
   chroms:

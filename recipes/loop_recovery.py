@@ -40,8 +40,9 @@ import numpy as np
 import pandas as pd
 
 from _hic import Timer, read_job, write_result
-from _loops import BEDPE
-from _selection import UNKNOWN, attach, describe, from_summary, join, said_rows, selection_read, unknown_choice
+from _loops import (BEDPE, by_set_recovery_directions, caller_condition_map, selection_shares_text,
+                    unresolved_caller_states)
+from _selection import UNKNOWN, attach, describe, from_summary, join, parse, said_rows, same_map, selection_read, unknown_choice
 from _stats import block_interval
 
 # a per-loop ratio and the summed observed / expected it is read from (loop_strength values.tsv)
@@ -229,6 +230,119 @@ def on_selecting_maps(summary, ranges):
     return summary
 
 
+def by_set_from_loops(values, common, col, how, ob, ex, p, asked, ref, treated, recovery, samples, cond_of):
+    """Per-caller recovery rows from a per-loop table's selected_on column (when not mixed and caller sets differ).
+    Each read map's own high-selected loops define its set (identical sets within one condition collapse to
+    '<condition> (pooled)'). Returns (DataFrame or None, why_skipped or None)."""
+    if p.get('selected_on') not in (None, 'auto'):
+        return None, None
+    sel_col = next((c for c in (f'selected_on_{p.get("loop_set")}', 'selected_on') if c in values.columns), None)
+    if not sel_col:
+        return None, None
+    mark = values.drop_duplicates('feature_id').set_index('feature_id')[sel_col]
+    parsed = {f: parse(mark.get(f))[0] for f in common.index}
+    caller_fids = {
+        smp: [f for f in common.index if any(way == 'high' and same_map(lbl, smp) for lbl, way in parsed[f])]
+        for smp in samples}
+    caller_sets = []
+    for cond in asked:
+        c_samples = [s for s in samples if cond_of[s] == cond]
+        c_sets = [(s, frozenset(caller_fids[s])) for s in c_samples if caller_fids[s]]
+        if not c_sets:
+            continue
+        if len(c_sets) > 1 and len({fs for _, fs in c_sets}) == 1:
+            caller_sets.append((f'{cond} (pooled)', cond, [f for f in common.index if f in c_sets[0][1]]))
+        else:
+            for s, fs in c_sets:
+                caller_sets.append((s, cond, [f for f in common.index if f in fs]))
+    if not caller_sets:
+        return None, None
+    if len(caller_sets) == 1:
+        ls, cond, _ = caller_sets[0]
+        return None, (f'by-set direction state not available: only one caller set mapped ({ls} for {cond}); '
+                      'need caller sets for both compared conditions')
+    unique_sets = {frozenset(fids) for _, _, fids in caller_sets}
+    if len(unique_sets) == 1 and len(next(iter(unique_sets))) == len(common):
+        return None, None
+    n_all = len(common)
+    rows = []
+    for ls, c_cond, fids in [('all', '', list(common.index)), *caller_sets]:
+        if how == 'aggregate':
+            sv = ob.loc[fids].sum() / ex.loc[fids].sum()
+        elif how == 'median':
+            sv = common.loc[fids].median()
+        else:
+            sv = common.loc[fids].mean()
+        bc = {c: float(sv[[s for s in samples if cond_of[s] == c]].dropna().mean()) for c in asked}
+        mb, md = bc[ref], bc[treated]
+        iv_by_v = {}
+        if how == 'aggregate':
+            got = reading_sums(values[values.feature_id.isin(fids)], col, samples)
+            if got is not None:
+                S, blocks, _ = got
+                for vc in recovery:
+                    iv = block_interval(S, lambda T, v=vc: reading_fraction(T, samples, cond_of, ref, treated, v),
+                                        blocks=blocks)
+                    iv_by_v[vc] = (iv['low'], iv['high'])
+        for vc in recovery:
+            mv = bc[vc]
+            lo, hi = iv_by_v.get(vc, (np.nan, np.nan))
+            rows.append(dict(loop_set=ls, caller_condition=c_cond, n_loops=int(len(fids)),
+                             share_of_union=float(len(fids) / n_all) if n_all else np.nan,
+                             recovery_condition=vc, reference_value=mb, treated_value=md, recovery_value=mv,
+                             denominator=mb - md, recovered_fraction=fraction(mv, md, mb),
+                             recovered_fraction_block_low=lo, recovered_fraction_block_high=hi))
+    return pd.DataFrame(rows), None
+
+
+def by_set_from_table(path, col, asked, ref, treated, recovery, samples, cond_of):
+    """Per-caller recovery rows from a loop_strength by_set.tsv input (when values= is a per-sample summary or a
+    loop_strength MeasureResult). Skips classes-only tables (no caller sets). Returns (DataFrame or None, why_skipped)."""
+    bs = pd.read_csv(path, sep='\t')
+    if not {'loop_set', 'sample', 'condition', col} <= set(bs.columns):
+        return None, None
+    bs = bs[bs['sample'].isin(samples) & bs['condition'].isin(asked)].copy()
+    bs[col] = pd.to_numeric(bs[col], errors='coerce')
+    if 'all' not in set(bs['loop_set']):
+        return None, None
+    groups = {s: cond_of[s] for s in samples}
+    cmap = caller_condition_map(bs, groups)
+    unres = unresolved_caller_states(bs, groups)
+    callers = []
+    for cond in asked:
+        for ls, cg in cmap.items():
+            if cg == cond and ls not in [x[0] for x in callers]:
+                callers.append((ls, cond))
+    if not callers:
+        if unres:
+            return None, ('by-set direction state not available: no caller set mapped to a compared condition ('
+                          + '; '.join(f'{k}: {v}' for k, v in unres.items()) + ')')
+        return None, None
+    if len(callers) == 1:
+        ls, cond = callers[0]
+        extra = ('; unmapped caller set(s): ' + '; '.join(f'{k}: {v}' for k, v in unres.items())) if unres else ''
+        return None, (f'by-set direction state not available: only one caller set mapped ({ls} for {cond}); '
+                      f'need caller sets for both compared conditions{extra}')
+    n_all_raw = pd.to_numeric(bs.loc[bs['loop_set'] == 'all', 'n_loops'], errors='coerce').max() \
+        if 'n_loops' in bs.columns else np.nan
+    n_all = int(n_all_raw) if pd.notna(n_all_raw) else np.nan
+    rows = []
+    for ls, c_cond in [('all', ''), *callers]:
+        sub = bs[bs['loop_set'] == ls]
+        bc = {c: float(sub.loc[sub['condition'] == c, col].dropna().mean()) for c in asked}
+        mb, md = bc[ref], bc[treated]
+        n_loops_raw = pd.to_numeric(sub['n_loops'], errors='coerce').max() if 'n_loops' in sub.columns else np.nan
+        n_loops = int(n_loops_raw) if pd.notna(n_loops_raw) else np.nan
+        share = float(n_loops / n_all) if pd.notna(n_loops) and pd.notna(n_all) and n_all > 0 else np.nan
+        for vc in recovery:
+            mv = bc[vc]
+            rows.append(dict(loop_set=ls, caller_condition=c_cond, n_loops=n_loops, share_of_union=share,
+                             recovery_condition=vc, reference_value=mb, treated_value=md, recovery_value=mv,
+                             denominator=mb - md, recovered_fraction=fraction(mv, md, mb),
+                             recovered_fraction_block_low=np.nan, recovered_fraction_block_high=np.nan))
+    return pd.DataFrame(rows), None
+
+
 def main():
     job, out = read_job()
     p = job['params']
@@ -276,12 +390,13 @@ def main():
     notes = []
     # per-sample value over the loops with a value in every sample: the pileup aggregate (summed observed / summed
     # expected, as loop_strength's center_oe) when the table carries the value's two sums, else the median
+    ob = ex = None
+    how = p.get('per_sample') or 'aggregate'
     if looped:
         wide = values.pivot_table(index='feature_id', columns='sample', values=col, aggfunc='mean')
         common = wide.dropna()
         if not len(common):
             raise ValueError(f'no loop has a {col} value in every sample')
-        how = p.get('per_sample') or 'aggregate'
         sums = SUMS.get(col)
         if how not in ('aggregate', 'median', 'mean'):
             raise ValueError(f'per_sample is aggregate, median or mean, got {how!r}')
@@ -339,10 +454,47 @@ def main():
                                  recovered_fraction=fraction(float(sample_value[s]), mean_d, mean_b))
                             for s in sample_value.index if cond_of[s] in asked])
     summary = on_selecting_maps(selection(summary, values, common.index if looped else None, p, facts, notes), ranges)
+    tables = {'summary': out / 'summary.tsv', 'range': out / 'range.tsv', 'combinations': out / 'combinations.tsv'}
+    mixed = 'selected_on_read_mixed' in summary and bool(pd.to_numeric(summary.selected_on_read_mixed,
+                                                                       errors='coerce').fillna(0).gt(0).any())
+    samples = list(summary['sample'])
+    total_loops = int(len(common)) if looped else (int(values['n_eligible'].max()) if 'n_eligible' in values else None)
+    if not mixed:
+        bs_raw, bs_why = (
+            by_set_from_loops(values, common, col, how, ob, ex, p, asked, ref, treated, recovery, samples, cond_of)
+            if looped else
+            by_set_from_table(job['inputs']['by_set'], col, asked, ref, treated, recovery, samples, cond_of)
+            if job['inputs'].get('by_set') else (None, None))
+        shares = selection_shares_text(summary.to_dict('records'), total_loops)
+        if bs_raw is not None and len(bs_raw):
+            bs_df, treat_state, rec_states, ref_level_states, ov_states, state_lines = by_set_recovery_directions(
+                bs_raw, ref, treated, recovery)
+            for r in ranges:
+                vc = r['recovery_condition']
+                r['by_set_treatment_state'] = treat_state
+                r['by_set_recovery_state'] = rec_states.get(vc, '')
+                r['by_set_reference_level_state'] = ref_level_states.get(vc, '')
+                r['by_set_overshoot_state'] = ov_states.get(vc, '')
+            bs_df.to_csv(out / 'by_set.tsv', sep='\t', index=False)
+            tables['by_set'] = out / 'by_set.tsv'
+            facts['by_set_directions'] = {
+                'treatment': treat_state,
+                'recovery': rec_states,
+                'reference_level': ref_level_states,
+                'overshoot': ov_states,
+            }
+            facts['on_these_data'] = ([shares] if shares else []) + state_lines
+        elif bs_why:
+            facts['by_set_directions'] = {'state': 'not available', 'reason': bs_why}
+            facts['on_these_data'] = ([shares] if shares else []) + [bs_why]
+        elif shares:
+            facts['on_these_data'] = [
+                shares,
+                'per-caller directions not checked (per-sample summary only: give loop_strength values, by_set=, or '
+                'the loop_strength result to test each caller\'s own loop set)']
     pd.DataFrame(combos).to_csv(out / 'combinations.tsv', sep='\t', index=False)
     pd.DataFrame(ranges).to_csv(out / 'range.tsv', sep='\t', index=False)
     summary.to_csv(out / 'summary.tsv', sep='\t', index=False)
-    tables = {'summary': out / 'summary.tsv', 'range': out / 'range.tsv', 'combinations': out / 'combinations.tsv'}
     if ranges and ruler and abs(mean_b - mean_d) <= max(ruler):
         notes.append(f'the loss {mean_b - mean_d:.4g} is not larger than the largest difference between two {ref} samples '
                      f'({max(ruler):.4g}); the fraction divides by a number of that size')

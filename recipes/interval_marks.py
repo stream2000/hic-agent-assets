@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from _hic import Timer, read_job, write_result
+from _hic import Timer, align_chroms, read_job, write_result
 from _spatial import arm_blocks, headline
 import feature_association as fa
 
@@ -37,13 +37,6 @@ def read_bedlike(path, what):
     if t.shape[1] < 3 or not pd.api.types.is_numeric_dtype(t[1]) or not pd.api.types.is_numeric_dtype(t[2]):
         raise ValueError(f'{what} {path}: needs chrom, start, end columns (a header naming them, or BED columns 1-3)')
     return t.rename(columns={0: 'chrom', 1: 'start', 2: 'end'}).rename(columns=lambda c: c if isinstance(c, str) else f'col{c + 1}')
-
-
-def respell(names, frame):
-    """Chromosome names of frame spelled as in names when they differ only by a 'chr' prefix."""
-    names = set(map(str, names))
-    bare = {c.removeprefix('chr'): c for c in names}
-    return frame.assign(chrom=[c if c in names else bare.get(c.removeprefix('chr'), c) for c in frame.chrom.astype(str)])
 
 
 def coverage(intervals_bed, features, tmp, tag):
@@ -66,7 +59,7 @@ def main():
     if isinstance(ins.get('intervals'), (list, dict)):
         raise ValueError('intervals: give one table of intervals (a path or a group result), not one per sample')
     iv = read_bedlike(ins['intervals'], 'intervals')
-    iv = iv.assign(start=pd.to_numeric(iv.start).astype(np.int64), end=pd.to_numeric(iv.end).astype(np.int64))
+    iv = iv.assign(chrom=iv.chrom.astype(str), start=pd.to_numeric(iv.start).astype(np.int64), end=pd.to_numeric(iv.end).astype(np.int64))
     if iv.duplicated(KEY).any():
         raise ValueError('intervals: one row per interval (chrom, start, end repeat)')
     if (iv.end <= iv.start).any():
@@ -81,7 +74,7 @@ def main():
 
     have_events = bool(ins.get('events'))
     if have_events:
-        ev = respell(names, read_bedlike(ins['events'], 'events'))
+        ev = align_chroms(read_bedlike(ins['events'], 'events'), names, ('events', 'intervals'))
         n_rows = len(ev)
         qcol = p.get('event_q_column')
         if qcol:
@@ -115,7 +108,7 @@ def main():
             paths = list(paths.values())
         fracs = []
         for i, path in enumerate(paths):
-            peaks = respell(names, read_bedlike(path, f'{side}_peaks'))
+            peaks = align_chroms(read_bedlike(path, f'{side}_peaks'), names, (f'{side}_peaks', 'intervals'))
             frac = coverage(bed, peaks, tmp, f'{side}{i}')['covered_bp'].to_numpy() / table.length_bp.to_numpy()
             table[f'{side}_cover_r{i + 1}'] = frac
             fracs.append(frac)
@@ -147,7 +140,7 @@ def main():
     if ins.get('x'):
         x = fa.read_input(ins['x'])
         xc = fa.column_of(x.columns, p.get('x_column') or 'change')
-        x = respell(names, x)
+        x = align_chroms(x, names, ('x', 'intervals'))
         missing = [c for c in KEY if c not in x.columns]
         if missing:
             raise ValueError(f'x has no columns {missing}: it is joined to the intervals on chrom, start, end')

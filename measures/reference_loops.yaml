@@ -27,6 +27,7 @@ readings:
   beside:
     - {column: loop_length_median_bp, answers: 'their median length'}
     - {column: n_called_in_one_condition, basis: [n_called_in_every_condition], answers: 'loops of the set called in one condition only (with the pooled calls, on one condition''s pooled map; loops.tsv samples names which), beside those called in every condition: a loop chosen on one condition''s maps reads stronger there by that choice alone, so a change read over the set can be read apart for the loops every condition called (object_change splits its changed loops the same way)'}
+primary_depth: equal_depth
 methods: [selected_on_the_same_data, depth_dependent_readings]
 per: group
 recipe: reference_loops.py
@@ -72,7 +73,7 @@ parameters:
     level: question
     source: 'finest = the finest layer every sample has, at least 10 kb (as loop_calls): the depth line''s layer, and dots''s layer with one dots_resolutions (4-28 kb layers only); caller hiccups pools the 5 kb layer (Juicer pre makes the 10 and 25 kb layers from it): give resolution=5000; not read when calls= is given. Other caller settings: loop_calls with them (pool=full_depth for pooled calls), given as calls='
   chroms: {default: all_nuclear, choices: [all, autosomes, autosomes+X, all_nuclear], level: question, source: 'handed to loop_calls when the set is called here (its source there); a given calls= is read as it is, and a measure that reads the set narrows it with its own chroms. A measure that joins the set with other objects (anchor_overlap, site_pair_contacts with domains) reads both on the chromosomes both were read on, and says which it left out'}
-  dots_resolutions: {default: [10000, 25000], type: list, level: convention, source: 'as loop_calls: dots calls each layer of each condition''s pooled map and unites them by the seed rule; [10000] = one layer (faster, few of the weak 25 kb-scale loops); not read when calls= is given'}
+  dots_resolutions: {default: [10000, 25000], layers: {min: 4000, max: 28000, select: nearest_log}, type: list, level: convention, source: 'as loop_calls: dots calls each layer of each condition''s pooled map and unites them by the seed rule (when 10 or 25 kb is absent from the shared layers, each missing target is replaced by the nearest shared layer in log-scale within cooltools'' 4-28 kb kernel range: [10000, 20000] on 1000N ladders, [8000, 16000] on binary ladders, [10000] on 1-5-10-30 kb; benchmark figures on loop_calls measure recovery and condition ratios relative to a chosen reference layer combination); [10000] = one layer (faster, few of the weak 25 kb-scale loops); not read when calls= is given'}
   reference: {default: null, type: str, level: question, source: 'the caller names the reference condition (never guessed from condition names); needed by set reference and specific, not by union'}
   conditions: {default: null, type: list, level: question, source: 'set specific: the conditions whose calls are read; null = every condition other than the reference'}
   match_tolerance_bp:

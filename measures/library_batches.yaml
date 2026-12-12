@@ -41,6 +41,7 @@ readings:
     - {table: far_cis, column: long_cis_fraction, of: long_cis_fraction, by: min_bp, param: long_range_bp, answers: 'from each lower limit'}
 per: group
 recipe: library_batches.py
+comparison_check: library_composition
 image: custardpy-3.6.1
 inputs: {maps: 'every sample to check (samples=...), bound at the band resolution; group = condition; each map with its registered alignment_stats (the pipeline QC beside it), where there is one'}
 alignment_stats: true

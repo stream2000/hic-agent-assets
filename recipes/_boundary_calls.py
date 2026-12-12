@@ -27,6 +27,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from _hic import align_chroms
+
 COORDS = ['chrom', 'start', 'end']
 RULES = ('auto', 'gaps', 'ends')
 REGION = ['region_start', 'region_end']         # a boundary region in bp (a domain caller's gap)
@@ -109,6 +111,7 @@ def on_grid(positions, size, chroms=None, snap=True):
     pos['chrom'] = pos.chrom.astype(str)
     dropped = 0
     if chroms is not None:
+        pos = align_chroms(pos, chroms, ('boundary calls', 'tracks'))
         keep = pos.chrom.isin(set(chroms))
         dropped = int((~keep).sum())
         pos = pos[keep]

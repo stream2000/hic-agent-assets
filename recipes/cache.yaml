@@ -1,0 +1,29 @@
+# Recipes eligible for reuse across work folders. Raise an integer version whenever an output can change.
+# With source, any change to the script or its transitive helpers invalidates old jobs.
+# Unlisted recipes keep the ordinary source key and local job reuse.
+
+# hic_to_cool: version 2 (assets dcfe4012) balances the converted map with _hic.fit_weights (the set's one ICE retry
+# plan) instead of its own genome-wide-then-cis fallback, and converts once: the maps whose ICE did not converge come
+# out with other weights.
+hic_to_cool.py: 2
+
+# loop_calls: all routes share the source digest. Even an unused helper function edit invalidates calls, so reuse
+# does not depend on statically predicting which functions a caller selects. Inputs, parameters and backend
+# distinguish the route actually used.
+loop_calls.py: source
+
+# site_pairs (site_pair_contacts: every chromosome of every map read for millions of windows, over 3 hours for one
+# default call on two 5 kb maps): version 1 = site_pairs.py of assets 066a433c..ae6364eb (sha256 c5dc70c2...); it
+# covers site_pairs.py, _sites.py, _motifs.py and the _loops pileup primitives it imports. Version 2 (assets 4f0c88d8):
+# its outputs gained scaled_contacts, the centre pixels' share of the whole map beside center_oe; a version-1 folder
+# lacks that column. Version 3: by_distance.tsv (the readings per distance class of the pairs, read across) and the
+# on_these_data criterion in the facts. Version 4: site_sets, by_relation.tsv, by_rank.tsv, chromosome-block intervals
+# in the group tables, pairs.tsv rank, domain_relation none, the plain-mean columns dropped. Version 5 (assets 959967e6):
+# with neighbour_ranks the distance-class sentence leaves on_these_data, and the rank sentence names track_peaks.
+# Version 6 (loops round 4): site_sets_combine each reads every set on its own (by_site_set.tsv, by_site_set_rank.tsv,
+# sets/<name>/), its first on_these_data line sets the sets side by side, and the rank sentence names that mode.
+# Version 7: site sets shared | each | any, motif_class auto, the cis total from the expected. Version 8:
+# center_over_donut below 4 kb bins on the library's ring (w 7, p 4) or a given donut_size, facts.donut with the
+# ring in kb and where it is from, and the chromosomes the joined inputs share. Version 9: a given
+# donut_size reaches the worker processes (version 8 read the default ring), chroms_left_out in the summary.
+site_pairs.py: 9

@@ -136,7 +136,7 @@ def spelled(frame, clr, columns=('chrom1', 'chrom2')):
     """frame with its chromosome names spelled as the map spells them ('1' ~ 'chr1'); rows on chromosomes the map lacks
     are dropped. Returns (frame, n_dropped, mapping)."""
     names = pd.unique(frame[list(columns)].astype(str).to_numpy().ravel())
-    mapping = name_map(names, clr.chromnames)
+    mapping = name_map(names, clr.chromnames, join=('loop anchors', 'map'))
     out = frame.copy()
     for c in columns:
         out[c] = out[c].astype(str).map(mapping)
@@ -1213,3 +1213,449 @@ def call_map(job, p, uri, chroms, work, log, hic=None):
     facts.update(n_called=int(n_called), n_duplicate_coordinates=int(n_called - len(loops)),
                  deduplication='identical BEDPE coordinates count once; nothing else is merged')
     return loops, facts, notes
+
+
+def _sign_word(diff):
+    """Direction of a difference (b - a) with no threshold: 'higher', 'lower', 'equal', or 'not available'."""
+    if diff is None or not np.isfinite(diff):
+        return 'not available'
+    return 'higher' if diff > 0 else 'lower' if diff < 0 else 'equal'
+
+
+def _step_word(diff, pos='rose', neg='fell'):
+    """Direction of a signed change with no threshold: pos, neg, 'equal', or 'not available'."""
+    if diff is None or not np.isfinite(diff):
+        return 'not available'
+    return pos if diff > 0 else neg if diff < 0 else 'equal'
+
+
+def _set_state(covered):
+    """(state, missing_names) over [(set_name, label), ...]. Equal/0/1 ties agree unanimously; a set whose label is
+    'not available' is never dropped before certifying agreement."""
+    missing = [name for name, st in covered if st == 'not available']
+    avail = [(name, st) for name, st in covered if st != 'not available']
+    states = {st for _, st in avail}
+    if not avail:
+        return 'not available', missing
+    if len(states) > 1:
+        return 'depends on the selected set', missing
+    if missing:
+        return 'not available', missing
+    return 'agree', []
+
+
+def selection_shares_text(rows, total):
+    """Factual line naming how many of the common loops each read map selected when the set is a union of every read
+    map's calls (all selected high, none mixed, at least one map selecting a proper subset). '' otherwise."""
+    if not total or total <= 0:
+        return ''
+    counts = []
+    for r in rows:
+        mixed = int(r.get('selected_on_read_mixed') or 0)
+        high = int(r.get('n_selected_high') or 0)
+        low = int(r.get('n_selected_low') or 0)
+        if mixed > 0 or low > 0 or high <= 0:
+            return ''
+        counts.append((str(r['sample']), high))
+    if len(counts) < 2 or all(n == total for _, n in counts):
+        return ''
+    parts = [f'{s} {n:,} ({n / total:.0%})' for s, n in counts]
+    return f'union selection per map (of {total:,} common loops): ' + ', '.join(parts)
+
+
+def caller_condition_map(by_set, groups):
+    """{loop_set: condition} for caller loop sets (excluding 'all') in a loop_strength by_set table. Uses explicit
+    provenance only: `set_kind == 'caller'` (and `caller_condition`) when present, else rows with `own_calls == 1`
+    (older tables). Never treats class rows (`set_kind == 'class'` or `own_calls == 0`) or unresolved/external caller
+    states as mapped conditions, and never parses label suffixes."""
+    has_kind = 'set_kind' in by_set.columns
+    has_cond = 'caller_condition' in by_set.columns
+    has_own = 'own_calls' in by_set.columns
+    valid_conds = {str(c).strip() for c in by_set['condition'].dropna() if str(c).strip()} | {g for g in groups.values() if g}
+    out = {}
+    for ls in by_set['loop_set'].unique():
+        if ls == 'all':
+            continue
+        sub = by_set[by_set['loop_set'] == ls]
+        if has_kind:
+            kinds = {str(x).strip() for x in sub['set_kind'].dropna() if str(x).strip()}
+            if kinds != {'caller'}:
+                continue
+        else:
+            if not has_own:
+                continue
+            own = pd.to_numeric(sub['own_calls'], errors='coerce').fillna(0)
+            if not own.gt(0).any():
+                continue
+        if has_cond:
+            cvals = [str(x).strip() for x in sub['caller_condition'].dropna() if str(x).strip()]
+            if cvals:
+                if cvals[0] in valid_conds:
+                    out[ls] = cvals[0]
+                continue
+        if has_own:
+            own_rows = sub[pd.to_numeric(sub['own_calls'], errors='coerce').fillna(0).gt(0)]
+            conds = {groups.get(s, '') or (str(c).strip() if pd.notna(c) else '')
+                     for s, c in zip(own_rows['sample'], own_rows['condition'])} - {''}
+            if len(conds) == 1:
+                cand = next(iter(conds))
+                if cand in valid_conds:
+                    out[ls] = cand
+                continue
+        if ls in groups and groups[ls] in valid_conds:
+            out[ls] = groups[ls]
+    return out
+
+
+def unresolved_caller_states(by_set, groups=None):
+    """{loop_set: state} for caller rows (`set_kind == 'caller'`) whose condition could not be mapped to one measured
+    condition (e.g. a pooled caller with no unique loops, or an external caller)."""
+    if 'set_kind' not in by_set.columns or 'caller_condition' not in by_set.columns:
+        return {}
+    valid_conds = {str(c).strip() for c in by_set['condition'].dropna() if str(c).strip()}
+    if groups:
+        valid_conds |= {g for g in groups.values() if g}
+    out = {}
+    for ls in by_set['loop_set'].unique():
+        if ls == 'all':
+            continue
+        sub = by_set[by_set['loop_set'] == ls]
+        kinds = {str(x).strip() for x in sub['set_kind'].dropna() if str(x).strip()}
+        if kinds != {'caller'}:
+            continue
+        cvals = [str(x).strip() for x in sub['caller_condition'].dropna() if str(x).strip()]
+        if cvals and cvals[0] not in valid_conds:
+            out[ls] = cvals[0]
+        elif not cvals:
+            out[ls] = 'unresolved: caller condition not recorded'
+    return out
+
+
+def by_set_strength_directions(by_set, groups):
+    """Structural direction check on a loop_strength by_set table with caller sets (no threshold): for every pair of
+    distinct measured conditions in `by_set`, compare mean(cond_b) - mean(cond_a) on the union (all) and on each
+    caller's own set from the two conditions. Conditions with values but no mapped caller stay in the contrast list as
+    'not available (no caller set of <condition>)'. Unanimous ties ('equal') agree; a set with no finite value is named
+    'not available' and never dropped before certifying agreement. Printed as a reading (no Validity problem).
+
+    Returns (directions_df, on_these_data_line) or None when there are fewer than two measured conditions or no caller
+    sets in `by_set` (e.g. a classes-only table)."""
+    from itertools import combinations
+    cmap = caller_condition_map(by_set, groups)
+    unresolved = unresolved_caller_states(by_set, groups)
+    has_caller_rows = (
+        bool(by_set['set_kind'].eq('caller').any()) if 'set_kind' in by_set.columns else bool(cmap)
+    )
+    cond_order = list(dict.fromkeys(str(g).strip() for g in by_set['condition'].dropna() if str(g).strip()))
+    if len(cond_order) < 2 or 'all' not in set(by_set['loop_set']) or not has_caller_rows:
+        return None
+    callers_by_cond = {c: [ls for ls, cg in cmap.items() if cg == c] for c in cond_order}
+    means = by_set.groupby(['loop_set', 'condition'], sort=False)['center_oe'].mean().to_dict()
+    records = []
+    for ca, cb in combinations(cond_order, 2):
+        du = means.get(('all', cb), np.nan) - means.get(('all', ca), np.nan)
+        udir = _sign_word(du)
+        sets_a = callers_by_cond.get(ca, [])
+        sets_b = callers_by_cond.get(cb, [])
+        covered = [('all', udir)]
+        per = []
+        for s in sets_a + sets_b:
+            ds = means.get((s, cb), np.nan) - means.get((s, ca), np.nan)
+            w = _sign_word(ds)
+            covered.append((s, w))
+            per.append(f'{s}: {w}' if w == 'not available' else f'{s}: {w} ({ds:+.3g})')
+        if not sets_a:
+            covered.append((f'no caller set of {ca}', 'not available'))
+            per.append(f'no caller set of {ca}')
+        if not sets_b:
+            covered.append((f'no caller set of {cb}', 'not available'))
+            per.append(f'no caller set of {cb}')
+        state, missing = _set_state(covered)
+        records.append(dict(condition_a=ca, condition_b=cb, union_diff=float(du) if np.isfinite(du) else np.nan,
+                            union_direction=udir, per_set_directions='; '.join(per),
+                            state=state, sets_unavailable=', '.join(missing)))
+    if not records:
+        return None
+    df = pd.DataFrame(records)
+    agree = [r for r in records if r['state'] == 'agree']
+    differ = [r for r in records if r['state'] == 'depends on the selected set']
+    unavail = [r for r in records if r['state'] == 'not available']
+    parts = []
+    if differ:
+        bad_txt = '; '.join(
+            f'{r["condition_b"]} vs {r["condition_a"]} (union {r["union_direction"]}; {r["per_set_directions"]})'
+            for r in differ[:4]) + (f'; +{len(differ) - 4} more' if len(differ) > 4 else '')
+        parts.append(f'{len(differ)} of {len(records)} depend on the selected set ({bad_txt})')
+    if unavail:
+        na_txt = '; '.join(f'{r["condition_b"]} vs {r["condition_a"]} (not available: {r["sets_unavailable"]})'
+                           for r in unavail[:4]) + (f'; +{len(unavail) - 4} more' if len(unavail) > 4 else '')
+        parts.append(f'{len(unavail)} of {len(records)} not available ({na_txt})')
+    if agree:
+        if not differ and not unavail:
+            items = ', '.join(f'{r["condition_b"]} vs {r["condition_a"]} {r["union_direction"]}'
+                              for r in agree[:6]) + (f', +{len(agree) - 6} more' if len(agree) > 6 else '')
+            parts.append(f'agree on all {len(agree)} contrast(s) ({items})')
+        else:
+            parts.append(f'{len(agree)} of {len(records)} contrast(s) agree')
+    if unresolved:
+        unres_txt = '; '.join(f'{k}: {v}' for k, v in unresolved.items())
+        parts.append(f'unmapped caller set(s): {unres_txt}')
+    line = 'by caller\'s own loop set (union + the two compared conditions\' sets, by_set.tsv): ' + '; '.join(parts)
+    return df, line
+
+
+def by_set_recovery_directions(by_set, ref, treated, recovery):
+    """Structural direction readings on a loop_recovery by_set table (no threshold, no Validity problem):
+    - Tests treatment ({treated} vs {ref}, union + {ref}/{treated} callers' own sets), recovery ({recovery} vs
+      {treated}, union + {treated}/{recovery} callers' own sets), and reference level (raw {recovery} vs {ref} and
+      fraction overshoot past 1 separately, union + {ref}/{recovery} callers' own sets).
+    - Reads recovered_fraction and overshoot only on sets where treatment moved in the union's non-zero direction;
+      on other sets leaves recovered_fraction and overshoot empty with recovered_fraction_why_empty naming the
+      treatment and recovery changes.
+    - Fraction states are named by the fraction ('short of the reference level', 'at the reference level (1)',
+      'overshoot: past the reference level') so a treatment-rise union never reads 'below reference' when V > B.
+    - Raw comparison against the reference level ('above' / 'below' / 'at the reference level') prints each compared
+      set's raw V - B difference once on both agreement and disagreement, with 'these loops did not fall/rise on
+      <treated>' beside sets whose treatment direction differs; numeric fractions are not repeated (they are in by_set.tsv).
+    - Equal values / 0 / 1 agree unanimously; sets with no finite value or missing caller are named 'not available'.
+    - Sets called on other time points remain in by_set.tsv outside each comparison's state.
+
+    Returns (annotated_df, treat_state, rec_states, ref_level_states, ov_states, state_lines) where state_lines is a
+    list of three lines: [treatment_line, recovery_line, reference_level_line]."""
+    df = by_set.copy()
+    df['recovery_change'] = df['recovery_value'] - df['treated_value']
+    df['vs_reference'] = df['recovery_value'] - df['reference_value']
+    df['treatment_direction'] = [_step_word(d, pos='fell', neg='rose') for d in df['denominator']]
+    df['recovery_change_direction'] = [_step_word(d, pos='rose', neg='fell') for d in df['recovery_change']]
+    df['vs_reference_direction'] = [
+        'at the reference level' if w == 'equal' else w
+        for w in (_step_word(d, pos='above the reference level', neg='below the reference level')
+                  for d in df['vs_reference'])
+    ]
+
+    union_rows = df[df['loop_set'] == 'all'].set_index('recovery_condition')
+    u_first = union_rows.iloc[0] if len(union_rows) else None
+    u_den = float(u_first['denominator']) if u_first is not None and np.isfinite(u_first['denominator']) else np.nan
+    u_tdir = u_first['treatment_direction'] if u_first is not None else 'not available'
+    u_treat_delta = -u_den if np.isfinite(u_den) else np.nan  # treated - ref (negative = fell, positive = rose)
+    u_verb = 'fall' if u_tdir == 'fell' else 'rise' if u_tdir == 'rose' else 'change'
+
+    rf_out, rf_lo_out, rf_hi_out, why_empty, overshoot_col, vs_union = [], [], [], [], [], []
+    for r in df.itertuples(index=False):
+        den = r.denominator
+        treat_delta = -den if np.isfinite(den) else np.nan
+        vd = r.recovery_change
+        tdir = r.treatment_direction
+        vdir = r.recovery_change_direction
+        u = union_rows.loc[r.recovery_condition] if r.recovery_condition in union_rows.index else None
+        # read recovered_fraction and overshoot ONLY where treatment moved in the union's non-zero direction
+        valid_rf = (u_tdir in ('fell', 'rose') and tdir == u_tdir and np.isfinite(r.recovered_fraction))
+        if valid_rf:
+            rf_v = float(r.recovered_fraction)
+            rf_out.append(rf_v)
+            rf_lo_out.append(r.recovered_fraction_block_low)
+            rf_hi_out.append(r.recovered_fraction_block_high)
+            why_empty.append('')
+            overshoot_col.append('overshoot: past the reference level' if rf_v > 1
+                                 else 'at the reference level (1)' if rf_v == 1
+                                 else 'short of the reference level (<1)')
+        else:
+            rf_out.append(np.nan)
+            rf_lo_out.append(np.nan)
+            rf_hi_out.append(np.nan)
+            overshoot_col.append('')
+            vd_txt = (f'{r.recovery_condition} - {treated} {vd:+.3g}' if np.isfinite(vd)
+                      else f'{r.recovery_condition} - {treated} not available')
+            if tdir == 'not available':
+                why_empty.append(f'{treated} - {ref} not available, {vd_txt}: recovered_fraction has no reading here')
+            elif tdir == 'equal':
+                why_empty.append(f'{treated} - {ref} 0 (these loops did not {u_verb} on {treated}), {vd_txt}: '
+                                 'recovered_fraction has no reading here')
+            elif u_tdir in ('fell', 'rose') and tdir != u_tdir:
+                why_empty.append(f'{treated} - {ref} {treat_delta:+.3g} (opposite sign to union {u_treat_delta:+.3g}; '
+                                 f'these loops did not {u_verb} on {treated}), {vd_txt}: '
+                                 'recovered_fraction has no reading here')
+            else:
+                why_empty.append(f'{treated} - {ref} {treat_delta:+.3g}, {vd_txt}: '
+                                 'recovered_fraction has no reading here')
+        if r.loop_set == 'all':
+            vs_union.append('union')
+        elif (u is None or tdir == 'not available' or vdir == 'not available'
+              or u['treatment_direction'] == 'not available' or u['recovery_change_direction'] == 'not available'):
+            vs_union.append('not available')
+        elif tdir == u['treatment_direction'] and vdir == u['recovery_change_direction']:
+            vs_union.append('agree')
+        else:
+            vs_union.append('differs')
+
+    df['recovered_fraction'] = rf_out
+    df['recovered_fraction_block_low'] = rf_lo_out
+    df['recovered_fraction_block_high'] = rf_hi_out
+    df['recovered_fraction_why_empty'] = why_empty
+    df['overshoot'] = overshoot_col
+    df['direction_vs_union'] = vs_union
+
+    # map condition -> its caller sets (provenance column caller_condition)
+    callers_by_cond = {}
+    for ls, cc in df[df['loop_set'] != 'all'].drop_duplicates('loop_set')[['loop_set', 'caller_condition']].itertuples(index=False):
+        if cc:
+            callers_by_cond.setdefault(str(cc), []).append(str(ls))
+    ref_sets = callers_by_cond.get(ref, [])
+    trt_sets = callers_by_cond.get(treated, [])
+    vc_scope = recovery[0] if len(recovery) == 1 else 'recovery'
+
+    # Row 1: Treatment ({treated} vs {ref}) on union + {ref}/{treated} callers' own sets (D1a, D2)
+    first_t = df.drop_duplicates('loop_set').set_index('loop_set')
+    t_covered = [('all', u_tdir)] + [(s, first_t.at[s, 'treatment_direction']) for s in ref_sets + trt_sets if s in first_t.index]
+    if not ref_sets:
+        t_covered.append((f'no caller set of {ref}', 'not available'))
+    if not trt_sets:
+        t_covered.append((f'no caller set of {treated}', 'not available'))
+    treat_state, treat_missing = _set_state(t_covered)
+
+    def _fmt_t(sets):
+        out_p = []
+        for s in sets:
+            if s in first_t.index:
+                td, d = first_t.at[s, 'treatment_direction'], first_t.at[s, 'denominator']
+                delta = -d if np.isfinite(d) else np.nan
+                out_p.append(f'{s} {td}' + (f' ({treated} - {ref} {delta:+.3g})' if np.isfinite(delta) else ''))
+        return ', '.join(out_p) or 'not available'
+
+    if treat_state == 'agree':
+        treat_line = f'treatment ({treated} vs {ref}, union + {ref}/{treated} sets): agree ({u_tdir})'
+    elif treat_state == 'not available':
+        treat_line = f'treatment ({treated} vs {ref}, union + {ref}/{treated} sets): not available ({", ".join(treat_missing)})'
+    else:
+        treat_line = (f'treatment ({treated} vs {ref}, union + {ref}/{treated} sets): depends on the selected set — '
+                      f'loops present before treatment ({_fmt_t(ref_sets)}) vs loops called after treatment '
+                      f'({_fmt_t(trt_sets)}); union {u_tdir}'
+                      + (f' ({treated} - {ref} {u_treat_delta:+.3g})' if np.isfinite(u_treat_delta) else '')
+                      + (f'; not available: {", ".join(treat_missing)}' if treat_missing else ''))
+
+    # Row 2: Recovery ({vc_scope} vs {treated}) on union + {treated}/{vc} callers' own sets (D1a)
+    # Row 3: Reference level (raw {vc_scope} vs {ref}) + overshoot (readable fractions only) on union + {ref}/{vc} sets
+    rec_states, ref_level_states, ov_states = {}, {}, {}
+    v_agree_by_dir, v_other_parts = {}, []
+    ref_parts = []
+
+    def _ov_bucket(ov_str):
+        if ov_str == 'overshoot: past the reference level':
+            return 'overshoot: past the reference level'
+        if ov_str == 'at the reference level (1)':
+            return 'at the reference level (1)'
+        if ov_str == 'short of the reference level (<1)':
+            return 'short of the reference level'
+        return 'not available'
+
+    for vc in recovery:
+        sub = df[df['recovery_condition'] == vc].set_index('loop_set')
+        if 'all' not in sub.index:
+            continue
+        vc_sets = callers_by_cond.get(vc, [])
+
+        # --- Row 2: recovery change (vc - treated) ---
+        u_vdir = sub.at['all', 'recovery_change_direction']
+        v_cov = [('all', u_vdir)] + [(s, sub.at[s, 'recovery_change_direction']) for s in trt_sets + vc_sets if s in sub.index]
+        if not trt_sets:
+            v_cov.append((f'no caller set of {treated}', 'not available'))
+        if not vc_sets:
+            v_cov.append((f'no caller set of {vc}', 'not available'))
+        v_state, v_miss = _set_state(v_cov)
+        rec_states[vc] = v_state
+        if v_state == 'agree':
+            v_agree_by_dir.setdefault(u_vdir, []).append(vc)
+        elif v_state == 'not available':
+            v_other_parts.append(f'{vc} not available ({", ".join(v_miss)})')
+        else:
+            detail = ', '.join(f'{s} {sub.at[s, "recovery_change_direction"]}'
+                               for s in ['all', *trt_sets, *vc_sets] if s in sub.index)
+            v_other_parts.append(f'{vc} depends on set ({detail})'
+                                 + (f' [not available: {", ".join(v_miss)}]' if v_miss else ''))
+
+        # --- Row 3a: raw reference-level comparison (vc - ref) on every compared set ---
+        u_raw = sub.at['all', 'vs_reference_direction']
+        raw_cov = [('all', u_raw)] + [(s, sub.at[s, 'vs_reference_direction']) for s in ref_sets + vc_sets if s in sub.index]
+        if not ref_sets:
+            raw_cov.append((f'no caller set of {ref}', 'not available'))
+        if not vc_sets:
+            raw_cov.append((f'no caller set of {vc}', 'not available'))
+        raw_state, raw_miss = _set_state(raw_cov)
+        ref_level_states[vc] = f'agree ({u_raw})' if raw_state == 'agree' else raw_state
+
+        # --- Row 3b: fraction / overshoot state from READABLE FRACTIONS ONLY ---
+        u_ov = _ov_bucket(sub.at['all', 'overshoot'])
+        ov_cov = [('all', u_ov)] + [(s, _ov_bucket(sub.at[s, 'overshoot'])) for s in ref_sets + vc_sets if s in sub.index]
+        if not ref_sets:
+            ov_cov.append((f'no caller set of {ref}', 'not available'))
+        if not vc_sets:
+            ov_cov.append((f'no caller set of {vc}', 'not available'))
+        ov_state, ov_miss = _set_state(ov_cov)
+        ov_states[vc] = f'agree ({u_ov})' if ov_state == 'agree' else ov_state
+
+        compared = []
+        for s in ['all', *ref_sets, *vc_sets]:
+            if s in sub.index and s not in compared:
+                compared.append(s)
+
+        def _set_name(s):
+            return 'union' if s == 'all' else s
+
+        def _vb_val(vb):
+            return ('0' if vb == 0 else f'{vb:+.3g}') if np.isfinite(vb) else 'not available'
+
+        def _raw_diff_str(s):
+            return f'{_set_name(s)} {_vb_val(sub.at[s, "vs_reference"])}'
+
+        def _no_rf_reason(s):
+            tdir = sub.at[s, 'treatment_direction']
+            if u_tdir in ('fell', 'rose') and tdir != u_tdir and tdir != 'not available':
+                return f'these loops did not {u_verb} on {treated}, no fraction reading'
+            if tdir == 'equal':
+                return f'{treated} - {ref} is 0, no fraction reading'
+            return 'no fraction reading'
+
+        def _fmt_ref_set(s):
+            if s not in sub.index:
+                return f'{s} not available'
+            raw_lbl = sub.at[s, 'vs_reference_direction']
+            vb_txt = _vb_val(sub.at[s, 'vs_reference'])
+            rf_v = sub.at[s, 'recovered_fraction']
+            ov_b = _ov_bucket(sub.at[s, 'overshoot'])
+            status = ov_b if (np.isfinite(rf_v) and ov_b != 'not available') else _no_rf_reason(s)
+            return f'{raw_lbl} on {_set_name(s)} ({vb_txt}; {status})'
+
+        if raw_state == 'agree' and ov_state == 'agree':
+            diffs = ', '.join(_raw_diff_str(s) for s in compared)
+            ref_parts.append(f'{vc} agree ({u_raw}; {u_ov}; {vc} - {ref}: {diffs})')
+        elif raw_state == 'agree' and ov_state != 'agree':
+            diffs = ', '.join(_raw_diff_str(s) for s in compared)
+            no_rf = [s for s in compared if _ov_bucket(sub.at[s, 'overshoot']) == 'not available']
+            if no_rf:
+                why_txt = '; '.join(f'{_set_name(s)} ({_no_rf_reason(s)})' for s in no_rf)
+                ref_parts.append(
+                    f'{vc} raw level agree ({u_raw}; {vc} - {ref}: {diffs}); fraction/overshoot {ov_state} ({why_txt})')
+            else:
+                ov_bits = ', '.join(f'{_set_name(s)} {_ov_bucket(sub.at[s, "overshoot"])}' for s in compared)
+                miss_txt = f' [not available: {", ".join(ov_miss)}]' if ov_miss else ''
+                ref_parts.append(
+                    f'{vc} raw level agree ({u_raw}; {vc} - {ref}: {diffs}); fraction/overshoot {ov_state} ({ov_bits}){miss_txt}')
+        elif raw_state == 'not available':
+            diffs = ', '.join(_raw_diff_str(s) for s in compared if np.isfinite(sub.at[s, 'vs_reference']))
+            diff_bit = f'; {vc} - {ref}: {diffs}' if diffs else ''
+            ref_parts.append(f'{vc} not available ({", ".join(raw_miss)}{diff_bit})')
+        else:
+            # raw V - B depends on the selected set: print each compared set's raw V - B once,
+            # qualitative fraction state where defined, and "did not fall/rise" where undefined
+            set_bits = [_fmt_ref_set(s) for s in compared]
+            ref_parts.append(
+                f'{vc} depends on set ({vc} - {ref}: ' + '; '.join(set_bits) + ')'
+                + (f' [not available: {", ".join(raw_miss)}]' if raw_miss else ''))
+
+    v_parts = [f'agree ({d}) at {", ".join(vcs)}' for d, vcs in v_agree_by_dir.items()] + v_other_parts
+    recovery_line = f'recovery ({vc_scope} vs {treated}, union + {treated}/{vc_scope} sets): ' + '; '.join(v_parts)
+
+    ref_level_line = f'reference level ({vc_scope} vs {ref}, union + {ref}/{vc_scope} sets): ' + '; '.join(ref_parts)
+
+    state_lines = [treat_line, recovery_line, ref_level_line]
+    return df, treat_state, rec_states, ref_level_states, ov_states, state_lines

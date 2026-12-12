@@ -115,7 +115,6 @@ boundary_retention	pairs.tsv	null_high
 boundary_retention	pairs.tsv	null_low
 boundary_retention	pairs.tsv	null_seed
 boundary_retention	pairs.tsv	tolerance_bins
-chromosome_pair_enrichment	block_members.tsv	in_block
 chromosome_pair_enrichment	blocks.tsv	B
 chromosome_pair_enrichment	blocks.tsv	max_block_share
 chromosome_pair_enrichment	blocks.tsv	mean_oe_between
@@ -369,7 +368,6 @@ loop_anchor_pair_contacts	values.tsv	donut_obs
 loop_anchor_pair_contacts	values.tsv	n_valid
 loop_anchor_pair_contacts	values.tsv	pixel_exp
 loop_anchor_pair_contacts	values.tsv	pixel_obs
-loop_recovery	combinations.tsv	recovery_value
 loop_recovery	groups.tsv	tail_fraction
 loop_recovery	range.tsv	treated_condition
 map_draw	cool.bins.tsv	weight

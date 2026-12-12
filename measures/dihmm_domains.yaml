@@ -65,6 +65,7 @@ limits:
 depth_sensitive:
   draws: 1
   source: 'library convention for counts of called domains and boundaries (one draw, seed 0, when the compared depths differ: the main reading at equal depth, full depth beside it); DI scales with depth and domain calls grow with depth for every caller (Forcato et al. 2017 Nat Methods 14:679)'
+primary_depth: equal_depth
 methods: [depth_dependent_readings]
 reference: 'Dixon et al. 2012 domain calling. Uses the documented gap-fill hmmlearn 0.2.2 fit developed when the original PMTK3 fit failed in Octave, with Dixon initialization, relative convergence and AIC, posterior ranking, and Ren lab run correction. Both readings, domain edges and gap regions, are written.'
 sources:

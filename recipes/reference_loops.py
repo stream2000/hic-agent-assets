@@ -26,7 +26,7 @@ domains domains.tsv (the loop domains) and pairs.tsv (every loop-domain pair wit
 import numpy as np
 import pandas as pd
 
-from _hic import Timer, _bare, joined_chroms, joined_left_out, joined_scope, read_job, write_result
+from _hic import Timer, align_chroms, _bare, joined_chroms, joined_left_out, joined_scope, read_job, write_result
 from _domains import corner_pairs
 from _loops import (BEDPE, feature_ids, loop_inputs, loop_length, match_choice, match_options, match_text,
                     matched_mask, read_calls, union)
@@ -62,8 +62,10 @@ def read_lists(job):
     for label, group, path in loop_inputs(job, 'calls'):
         f = read_calls(path)
         f['selected_on'] = f.selected_on.fillna('').astype(str) if 'selected_on' in f else UNKNOWN
+        if names:
+            f = align_chroms(f, names, (label, 'earlier loop lists'), columns=('chrom1', 'chrom2'))
         for c in ('chrom1', 'chrom2'):
-            f[c] = [names.setdefault(x.removeprefix('chr'), x) for x in f[c].astype(str)]
+            names.update(dict.fromkeys(f[c].astype(str).unique()))
         f = f.loc[f.chrom1.eq(f.chrom2)].reset_index(drop=True)
         swap = (f.start1 > f.start2).to_numpy()
         ends = ['start1', 'end1', 'start2', 'end2']
@@ -145,8 +147,7 @@ def main():
     tables = {}
     if domains is not None:
         names = {str(c) for c in loops.chrom1}
-        bare = {c.removeprefix('chr'): c for c in names}
-        domains['chrom'] = [c if c in names else bare.get(str(c).removeprefix('chr'), c) for c in domains.chrom.astype(str)]
+        domains = align_chroms(domains, names, ('domains', 'loops'))
         # the corner rule's one home is _domains (arrowhead_domains' loop domains use the same function)
         found = corner_pairs(domains, loops, float(p['loop_domain_max_offset']), float(p['loop_domain_length_fraction']))
         found = found.rename(columns={'offset_start': 'offset1_bp', 'offset_end': 'offset2_bp', 'tolerance': 'tolerance_bp'})

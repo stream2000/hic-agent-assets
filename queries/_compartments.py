@@ -14,7 +14,7 @@ What the measures settle, the page reads and does not redo:
     on both halves against chance within the reference class;
   - libraries of one unit (e1_concordance pairs.tsv same_unit within one condition) are named as the ruler;
   - regions= and min_delta= go to e1_concordance as given (scoped_switching.tsv);
-  - an explicit depth_draws=1 redoes own-E1 strength at equal depth, including its track.
+  - an explicit depth_draws=1 redoes own-E1 strength and its split-half check on the compared pair at one shared equal-depth target (printing the all-selected-maps target beside it when other conditions are selected).
 Other conditions are placed against the reference one by one (E1 r, kappa, switched share); no switch between two of
 them is read. Where the registry orders the conditions (its series time) and three or more are compared, the segregation
 gives compare's order reading of the strength: each step on one scale, inside each stratum, and the trend."""
@@ -27,7 +27,7 @@ from pathlib import Path
 
 from hicrun.schedule import parallel
 
-from hicrun import page as hicpage
+from hicrun import maps as hicmaps, page as hicpage
 from hicrun.result import compared_row as _prim   # p only from a primary row
 from hicrun.result import order_texts, stratum_effects, stratum_effects_text
 
@@ -230,12 +230,29 @@ def setup(hic, ds, params, query):
     if str(e1.params.get('weight') or '').startswith('juicer_'):
         common['weight'] = e1.params['weight']
     ref_s, cond_s = [s for s in ok if s.condition == ref], [s for s in ok if s.condition == cond]
+    compared = ref_s + cond_s
+    compared_names = {s.name for s in compared}
     split_s = _split_samples(params.get('split_half', 'auto'), ok, ref, cond, others, query in OWN_STRENGTH)
 
+    # With depth_draws=1 draw the compared pair (reference and condition) to one shared target for both own-E1 and
+    # held-out readings; other conditions keep full-depth split halves when split_s includes them.
+    draws = int(query in OWN_STRENGTH and params.get('depth_draws') == 1)
+
     def halves():
-        fine = _check(hic, 'compartment_split_half', hic.measure(
-            'compartment_split_half', ds, samples=split_s, **common, **orient), query) if split_s else None
-        return fine, coarse_split(hic, ds, common, ref_s + cond_s, fine, orient)
+        if not split_s:
+            return None, None, None
+        compared_split = [s for s in split_s if s.name in compared_names]
+        if draws and len(compared_split) == len(split_s):
+            fine = _check(hic, 'compartment_split_half', hic.measure(
+                'compartment_split_half', ds, samples=split_s, **common, **orient, depth_draws=1), query)
+            fine_eq = fine
+        else:
+            fine = _check(hic, 'compartment_split_half', hic.measure(
+                'compartment_split_half', ds, samples=split_s, **common, **orient), query)
+            fine_eq = _check(hic, 'compartment_split_half', hic.measure(
+                'compartment_split_half', ds, samples=compared_split, label='split-compared', **common, **orient,
+                depth_draws=1), query) if draws and compared_split else None
+        return fine, fine_eq, coarse_split(hic, ds, common, compared, fine, orient)
 
     measure = partial(hic.measure, ds=ds)
     build = {'baseline_build': params['baseline_build']} if params.get('baseline_build') not in (None, '',
@@ -247,9 +264,9 @@ def setup(hic, ds, params, query):
     if query in OWN_STRENGTH:
         steps.extend([
             partial(measure, 'compartment_baseline', samples=cond_s, label='condition', **common, **orient, **build),
-            partial(measure, 'compartment_baseline', samples=ref_s + cond_s, label='pooled', **common, **orient, **build),
+            partial(measure, 'compartment_baseline', samples=compared, label='pooled', **common, **orient, **build),
         ])
-    baseline_reference, (split, coarse), *baselines = parallel(*steps)
+    baseline_reference, (split, split_eq, coarse), *baselines = parallel(*steps)
     _check(hic, 'compartment_baseline', baseline_reference, query)
     scope = {k: params[k] for k in ('regions', 'min_delta') if params.get(k) not in (None, '')}
     concordance = _check(hic, 'e1_concordance', hic.measure(
@@ -259,7 +276,8 @@ def setup(hic, ds, params, query):
     names = {s.name for s in cond_s}
     return dict(ref=ref, cond=cond, others=others, common=common, orient=orient, build=build, ok=ok, ref_s=ref_s, cond_s=cond_s, e1=e1,
                 base_ref=baseline_reference, **dict(zip(('base_cond', 'base_all'), baselines)),
-                split=split, split_coarse=coarse, conc=concordance,
+                split=split, split_equal_depth=split_eq, split_coarse=coarse, conc=concordance, draws=draws,
+                draw_targets=draw_targets_summary(e1, compared, ok) if draws else {},
                 collapsed=[x for x in _items(concordance, COLLAPSED) if x in names],
                 at_chance=[x for x in _items(concordance, AT_CHANCE) if x in names])
 
@@ -273,6 +291,26 @@ def all_collapsed(s):
 def at_chance(s):
     """Whether every sample of the compared condition switches at chance on split halves (e1_concordance gate)."""
     return bool(s['at_chance']) and len(s['at_chance']) == len(s['cond_s'])
+
+
+def draw_targets_summary(e1, compared, all_samples):
+    """Per-chromosome minimum cis contact targets for the compared pair (`pair_cis`, `pair_chroms`) and, when other
+    conditions are selected, for all selected maps (`all_cis`, `all_chroms`), matching hicrun.maps.draw_targets.
+    Returns {} when per-chromosome depth tables are absent (e.g. stubbed tests)."""
+    depth = getattr(e1, 'depth', None) or {}
+    pair_names = [x.name for x in compared if x.name in depth and (depth[x.name] or {}).get('chroms_table')]
+    all_names = [x.name for x in all_samples if x.name in depth and (depth[x.name] or {}).get('chroms_table')]
+    if len(pair_names) < 2:
+        return {}
+    pair_cis, pair_chroms = hicmaps.target_size(hicmaps.targets(depth, pair_names))
+    if not pair_chroms:
+        return {}
+    out = {'pair_cis': int(pair_cis), 'pair_chroms': int(pair_chroms), 'n_pair': len(pair_names), 'n_all': len(all_names)}
+    if len(all_names) > len(pair_names):
+        all_cis, all_chroms = hicmaps.target_size(hicmaps.targets(depth, all_names))
+        if all_chroms:
+            out.update(all_cis=int(all_cis), all_chroms=int(all_chroms))
+    return out
 
 
 def depth_ratio(e1, ref_samples, cond_samples):
@@ -780,20 +818,47 @@ def ruler_rows(conc, ref, cond):
     return out
 
 
-def r_groups(conc, ref, cond):
-    """'cond vs ref 0.93 (..); within ref ..; within cond ..' of the median per-chromosome E1 r of the pairs."""
+def correlation_rows(conc, ref, cond, others, add):
+    """Use the same pair statistic for each condition and its two comparison ranges. Keep chromosome r separate."""
     groups = {}
-    for r in _pairs(conc):
+    pairs = _pairs(conc)
+    compared = set()
+    for r in pairs:
+        ca, cb = r['condition_a'], r['condition_b']
+        if {ca, cb} == {ref, cond}:
+            compared.add((r['sample_a'], r['sample_b']))
         v = _f(r.get('median_chrom_pearson'))
         if v is None or str(r.get('same_unit')).lower() == 'true':
             continue
-        ca, cb = r['condition_a'], r['condition_b']
-        key = (f'{cond} vs {ref}' if {ca, cb} == {ref, cond} else f'within {ca}' if ca == cb and ca in (ref, cond)
-               else None)
-        if key:
-            groups.setdefault(key, []).append(v)
-    order = [k for k in (f'{cond} vs {ref}', f'within {ref}', f'within {cond}') if k in groups]
-    return '; '.join(f'{k} {_rng(groups[k], lambda x: f"{x:.3f}")}' for k in order)
+        groups.setdefault(frozenset((ca, cb)), []).append(v)
+    def group(a, b):
+        values = groups.get(frozenset((a, b)))
+        if not values:
+            return ''
+        name = f'within {a}' if a == b else f'{a} vs {b}'
+        return f'{name} {_rng(values, lambda x: f"{x:.3f}")}'
+    ranges = '; '.join(filter(None, (group(cond, ref), group(ref, ref))))
+    add('E1 r per chromosome (median)', '; '.join(filter(None, (ranges, group(cond, cond)))),
+        table='pairs.tsv of e1_concordance')
+    for other in others:
+        add(f'{other} E1 r, median over chromosomes per pair', group(other, ref), ranges,
+            table='pairs.tsv of e1_concordance')
+    path = _table(conc, 'by_chrom')
+    if not path or not compared:
+        return
+    chroms = {}
+    for r in _read(path):
+        pair = (r['sample_a'], r['sample_b'])
+        v = _f(r['pearson'])
+        if pair in compared and v is not None:
+            chroms.setdefault(r['chrom'], []).append((v, pair))
+    if chroms:
+        ordered = sorted(chroms, key=lambda c: min(chroms[c]))
+        low = ordered[0]
+        value, (a, b) = min(chroms[low])
+        add(f'E1 r by chromosome, {cond} vs {ref} (range across map pairs)',
+            ', '.join(f'{c} {_span([v for v, _ in chroms[c]])}' for c in ordered),
+            f'lowest {low} {value:.3f} ({a} vs {b})', table='by_chrom.tsv of e1_concordance')
 
 
 def transition_records(s, conditions, section):
@@ -851,7 +916,7 @@ def switching_records(s, rows, comparisons, fixed=None):
     the strength on the reference's fixed classes (`fixed`: the comparison of that strength)."""
     ref, cond, conc = s['ref'], s['cond'], s['conc']
     single = len(s['ref_s']) == 1 and len(s['cond_s']) == 1
-    sec = f'switching ({ref} -> {cond}, ' + ('one map each)' if single else 'condition means of E1)')
+    sec = f'switching ({ref} -> {cond}' + (', one map each)' if single else ')')
     R = []
 
     def add(label, value, against='', note='', table=''):
@@ -875,13 +940,27 @@ def switching_records(s, rows, comparisons, fixed=None):
                 _p(fixed, cond), note=f'every map read on the {ref} baseline classes (compartment_strength on '
                                       'that track): how much of the reference pattern the condition keeps',
                 table=SOURCE['strength_baseline'])
-        add('E1 r per chromosome (median)', r_groups(conc, ref, cond), table='pairs.tsv of e1_concordance')
+        correlation_rows(conc, ref, cond, s['others'], add)
         return R, sec
     cs = consensus_switch(conc, ref, cond)
     if cs is not None:
         ab, ba, na, nb = (int(cs[k]) for k in ('n_mean_A_to_B', 'n_mean_B_to_A', 'n_mean_A', 'n_mean_B'))
-        add('A stay A / B stay B', f'{_pct(1 - ab / na if na else None)} of {na:,} ({ab:,} A->B) / '
-                                   f'{_pct(1 - ba / nb if nb else None)} of {nb:,} ({ba:,} B->A)')
+        def retained(rate, n):
+            return f'{_pct(rate)} of {n:,}' if n else 'no starting bins'
+        add('A stay A / B stay B', f'{retained(1 - ab / na if na else None, na)} ({ab:,} A->B) / '
+                                   f'{retained(1 - ba / nb if nb else None, nb)} ({ba:,} B->A)',
+            'sign of mean E1 in each condition' if not single else 'sign of E1 in each map',
+            table='consensus_switches.tsv of e1_concordance')
+        if not single:
+            parts = []
+            for start in ('A', 'B'):
+                n = int(cs[f'n_start_{start}'])
+                mixed = f' ({_pct(cs[f"{start}_to_mixed"])} mixed)' if n else ''
+                parts.append(retained(cs[f'{start}_retained'], n) + mixed)
+            add('A stay A / B stay B, unanimous samples', ' / '.join(parts),
+                f'all {len(s["ref_s"])} reference samples agree at the start, all {len(s["cond_s"])} compared '
+                'samples must keep that sign. Mixed outcomes count against retention. More samples tighten the rule',
+                table='consensus_switches.tsv of e1_concordance')
         add('switched, all bins', f'{_pct((ab + ba) / (na + nb) if na + nb else None)} ({ab + ba:,} of {na + nb:,})',
             'at chance on split halves (Problems)' if s['at_chance'] else '')
     for label, value, against in ruler_rows(conc, ref, cond):
@@ -921,9 +1000,11 @@ def switching_records(s, rows, comparisons, fixed=None):
             f'{_pct(q[0].get("switched_mean_sign"))} / {_pct(q[-1].get("switched_mean_sign"))}',
             table='switching_by_strength.tsv')
     if cs and not single:
-        add('switches every sample shows', f'{_pct(cs.get("switched_consistent"))} of '
-            f'{_fmt(cs.get("consistent_bins"), 9)} bins', 'a subset that tightens with the number of samples')
-    add('E1 r per chromosome (median)', r_groups(conc, ref, cond), table='pairs.tsv, by_chrom.tsv of e1_concordance')
+        total, switched = int(cs['consistent_bins']), int(cs['n_switched_consistent'])
+        value = f'{switched:,} of {total:,} bins ({100 * switched / total:.3g}%)' if total else 'no unanimous bins'
+        add('switches every sample shows', value, 'only bins unanimous in both conditions, excluding mixed outcomes',
+            table='consensus_switches.tsv of e1_concordance')
+    correlation_rows(conc, ref, cond, s['others'], add)
     path = _table(conc, 'split_switching')
     halves = [y for y in (_read(path) if path else []) if y.get('condition') == cond]
     if len(halves) > 1:
@@ -964,18 +1045,16 @@ def switching_records(s, rows, comparisons, fixed=None):
 
 
 def _others_strength(s, comparisons, c):
-    """'saddle strength, own E1 classes +0.43 log2, p 0.333; held out +0.41 log2, p 0.333' of one other condition
-    against the reference, from the comparisons compare_all already ran over [condition] + others (the segregation's
-    strength on each map's own E1, and its held-out reading where split halves ran), and the steps read; ('', []) when
-    not compared. Each map's
-    own E1 (not the pooled-map classes, which pool the reference and the condition only) reads every condition alike;
-    where every compared map's E1 shares little with the reference, the fixed reference classes."""
+    """Own and fixed strength changes against the reference, and the steps read. Only the main pair contributed
+    to the pooled classes. Leave out own E1 where every compared map's E1 shares little with the reference."""
     if not comparisons:
         return '', []
-    key, label = ('strength_baseline', f'fixed {s["ref"]} classes') if all_collapsed(s) else \
-        ('strength_own', 'own E1 classes')
+    tracks = [('strength_baseline', f'saddle strength, fixed {s["ref"]} classes')]
+    if not all_collapsed(s):
+        tracks.insert(0, ('strength_own', 'saddle strength, own E1 classes'))
     parts, steps = [], []
-    for step, name in ((key, f'saddle strength, {label}'), ('strength_heldout', 'held out')):
+    for step, name in [*tracks, ('strength_heldout', 'own E1 held out'),
+                       ('strength_heldout_equal_depth', 'own E1 held out at equal depth')]:
         cmp = comparisons.get(step)
         if cmp is None or isinstance(cmp, str) or _f(_prim(cmp, c).get('effect')) is None:
             continue
@@ -986,15 +1065,10 @@ def _others_strength(s, comparisons, c):
     return '; '.join(parts), steps
 
 
-def ordered_strength(s, comparisons):
-    """(label, steps, basis, table) of the strength along the registry's order of the compared conditions (compare's
-    order reading on the strength every condition is read on, as _others_strength: own E1, or the fixed reference
-    classes where every compared map's E1 shares little with the reference): each step's log2 change over all units and
+def ordered_strength(c, label):
+    """(label, steps, basis, table) on one class set: each step's log2 change over all units and
     inside each stratum, the largest step (in how many strata) and the trend over the order; None without an order
     (fewer than three conditions with values, or no series time registered)."""
-    key, label = ('strength_baseline', f'fixed {s["ref"]} classes') if all_collapsed(s) else \
-        ('strength_own', 'own E1 classes')
-    c = comparisons.get(key)
     order = getattr(c, 'order', None) if c is not None and not isinstance(c, str) else None
     if not order:
         return None
@@ -1081,60 +1155,134 @@ def segregation_records(s, rows, comparisons, params, draws=0, ratio=None):
                 '; '.join(x for x in (_p(c, cond), fact) if x), note=note, key=key, table=SOURCE.get(step, ''))
     chosen = str(params.get('class_set') or 'both')
     labels = {'own': 'own E1 classes', 'pooled': 'pooled-map classes', 'reference': f'fixed {ref} classes'}
-    # what each class set answers (the definition's class_set decision): the main row says it after `main:`, the rows
-    # beside it after their name, so the page says which saddle strength to read
-    answers = {'own': 'how strongly each map segregates on its own layout',
-               'pooled': 'whether the same regions segregate more or less',
-               'reference': f'how much of the {ref} layout is left'}
+    answers = {'own': 'strength_own, how strongly each map segregates on its own layout by AA × BB / AB² at the corners',
+               'pooled': 'strength_pooled, whether the same regions segregate more or less',
+               'reference': f'strength_baseline, how much of the {ref} layout is left'}
     keys = {'own': 'strength_own', 'pooled': 'strength_pooled', 'reference': 'strength_baseline'}
-    primary = ('pooled' if collapsed else 'own') if chosen == 'both' or (collapsed and chosen == 'own') else chosen
-    beside = 'own' if primary != 'own' and not collapsed else 'pooled' if primary != 'pooled' else 'reference'
+    # class_set orders the rows and selects the distance bands. Keep every interpretable class set together.
+    tracks = ['pooled', 'reference'] if collapsed else ['own', 'reference', 'pooled']
+    if chosen in tracks:
+        tracks.remove(chosen)
+        tracks.insert(0, chosen)
+    primary = tracks[0]
     main_key = keys[primary]
     c = comparisons.get(main_key)
-    if c is not None and not isinstance(c, str):
-        ea, eb = side_effects(c, cond)
-        inner = '; '.join(x for x in (f'A {_signed(ea)}, B {_signed(eb)}' if ea is not None and eb is not None else '',
-                                      _strata(c, cond), held_out_text(s, comparisons, cond) if primary == 'reference'
-                                      else '') if x)
-        sides = f' ({inner})' if inner else ''
-        # D06: the product is the reading; its two sides are printed with it, and where they move opposite ways (one
-        # up, one down) the row says so: a fact of this call, not a fork
-        apart = ea is not None and eb is not None and ea * eb < 0
-        add(f'saddle strength, {labels[primary]} (main: {answers[primary]}; log2 change)', _diff(c, cond) + sides,
-            '; '.join(x for x in (_p(c, cond), 'A and B sides move opposite ways' if apart else '') if x),
-            key=primary, table=SOURCE.get(main_key, ''))
+    first_sign = _sign(c, cond)
+    for track in tracks:
+        step = keys[track]
+        cmp = comparisons.get(step)
+        if cmp is None or isinstance(cmp, str):
+            continue
+        ea, eb = side_effects(cmp, cond)
+        sides, facts = [], []
+        if ea is not None and eb is not None:
+            sides.append(f'A {_signed(ea)}, B {_signed(eb)}')
+            if ea * eb < 0:
+                facts.append('A and B sides move opposite ways')
+        if track == 'reference':
+            sides.append(held_out_text(s, comparisons, cond))
+        if first_sign and _sign(cmp, cond) not in (None, first_sign):
+            facts.append(f'opposite direction to {labels[primary]}')
+        row(step, f'saddle strength, {labels[track]} ({answers[track]}; log2 change)', key=track,
+            strata=True, also='; '.join(filter(None, sides)), fact='; '.join(facts))
     band = band_text(c, cond)
     if band:
         add(f'saddle strength by distance band, {labels[primary]} (log2 change)', band[0], band[1],
-            note='The cis contacts of each decade band only; the row above reads every distance. '
-                 'compare ran each band on the same design (its page in steps.tsv: the compare of ' + main_key + ').',
+            note='The cis contacts of each decade band only. The all-distance row uses the same design '
+                 '(steps.tsv: the compare of ' + main_key + ').',
             table='strength_by_distance.tsv of step ' + main_key, key='band')
-    # the class sets beside the main one (the fixed reference classes too when both are asked): a set whose strength
-    # moves the other way says so in its basis, a fact of this call
-    for other in [beside] + (['reference'] if chosen == 'both' and 'reference' not in (primary, beside) else []):
-        other_sign = _sign(comparisons.get(keys[other]), cond)
-        row(keys[other], f'saddle strength, {labels[other]} ({answers[other]}; log2 change)', key=other,
-            fact=f'opposite direction to {labels[primary]}' if _sign(c, cond) and other_sign not in (None, _sign(c, cond))
-            else '', also=held_out_text(s, comparisons, cond) if other == 'reference' else '')
-    row('strength_heldout', 'saddle strength, own E1 held out (log2 change)', key='heldout', strata=True)
-    order = ordered_strength(s, comparisons)
-    if order:
-        add(*order[:3], table=order[3], key='order')
+    pair_n = len(s['ref_s']) + len(s['cond_s'])
+    pair_scope = f' ({ref} + {cond} pair, {pair_n} maps)' if draws else ''
+
+    def heldout_row(step, label, key):
+        values = ''
+        if draws and len(s['ref_s']) == len(s['cond_s']) == 1:
+            by_sample = {r['sample']: _f(r.get(step)) for r in rows}
+            a, b = (by_sample.get(group[0].name) for group in (s['ref_s'], s['cond_s']))
+            if a is not None and b is not None:
+                values = f'{a:.3g} → {b:.3g}'
+        row(step, f'saddle strength, own E1 held out{label} (log2 change)', key=key, strata=True, also=values)
+
+    heldout_row('strength_heldout', ' at full depth' if draws else '', 'heldout')
+    if draws:
+        heldout_row('strength_heldout_equal_depth', f' at equal depth{pair_scope}', 'heldout_equal_depth')
+    for track in (['reference'] if collapsed else ['own', 'reference']):
+        order = ordered_strength(comparisons.get(keys[track]), labels[track])
+        if order:
+            add(*order[:3], table=order[3], key='order' if track == 'own' or collapsed else 'order_reference')
     if ratio and not collapsed:
         depth_note = ('The shallower condition can have inflated in-sample strength on its own E1. '
-                      'Compare at equal depth with depth_draws=1, or read fixed classes.' if ratio >= 4 else '')
+                      'Compare at equal depth with depth_draws=1, or read fixed classes.' if ratio >= 4 and not draws else '')
         field = (getattr(c, 'design', None) or {}).get('strata_field') if c is not None and not isinstance(c, str) else None
         each = depth_by_stratum(s, field)
         add('ratio of median cis contact depths between conditions', f'{ratio:.3g}×' + (
             f' (by {field} ' + ', '.join(f'{k} {v:.3g}×' for k, v in each.items()) + ')' if each else ''),
             note=depth_note)
+    def _has_effect(k):
+        x = comparisons.get(k)
+        return x is not None and not isinstance(x, str) and _f(_prim(x, cond).get('effect')) is not None
+
+    split_off = (str(params.get('split_half') or 'auto').lower() in ('none', 'off', 'false')
+                 or ('split_equal_depth' in s and s['split_equal_depth'] is None))
+    own_ok = bool(draws and not collapsed and _has_effect('strength_own_equal_depth'))
+    held_ok = bool(draws and not split_off and _has_effect('strength_heldout_equal_depth'))
+    held_ran = bool(draws and not split_off and (s.get('split_equal_depth') is not None or held_ok))
     if draws and not collapsed:
-        row('strength_own_equal_depth', 'saddle strength, own E1 at equal depth (log2 change)',
-            note='Each chromosome is drawn to the lowest cis contacts of the compared maps and E1 is recomputed.')
+        recomputed = ('E1 and split halves are recomputed on the same drawn maps.'
+                      if held_ran else 'E1 is recomputed on the drawn maps.')
+        row('strength_own_equal_depth', f'saddle strength, own E1 at equal depth{pair_scope} (log2 change)',
+            key='own_equal_depth',
+            note=f'Each chromosome is drawn to the lowest cis count across the compared pair ({ref} and {cond}, '
+                 f'{pair_n} maps); {recomputed}')
+    dt = s.get('draw_targets') or {}
+    if draws and (dt.get('pair_cis') or own_ok or held_ok):
+        other_maps = [x for x in s['ok'] if x.condition not in (ref, cond)]
+        if dt.get('pair_cis'):
+            val = (f'{ref} + {cond} pair ({dt["n_pair"]} maps): {dt["pair_cis"]:,} cis contacts '
+                   f'across {dt["pair_chroms"]} chromosomes')
+            if dt.get('all_cis'):
+                val += (f'; all {dt["n_all"]} selected maps (including {", ".join(s["others"])}) '
+                        f'would target {dt["all_cis"]:,} cis contacts')
+        else:
+            val = f'{ref} + {cond} pair ({pair_n} maps)' + (
+                f'; {len(other_maps)} map(s) of {", ".join(s["others"])} not drawn' if other_maps else '')
+        if own_ok and held_ok:
+            scope_part = 'one per-chromosome minimum cis target shared by own-E1 and held-out draws'
+            cols_used = ['strength_own_equal_depth', 'strength_heldout_equal_depth']
+        elif own_ok:
+            why_no_held = (' (split halves off)' if split_off
+                           else ' (held-out equal-depth effect unavailable)' if held_ran else '')
+            scope_part = f'one per-chromosome minimum cis target for the own-E1 draw{why_no_held}'
+            cols_used = ['strength_own_equal_depth']
+        elif held_ok:
+            why_no_own = (' (own-E1 omitted: E1 collapsed)' if collapsed
+                          else ' (own-E1 equal-depth effect unavailable)' if 'strength_own_equal_depth' in comparisons
+                          else '')
+            scope_part = f'one per-chromosome minimum cis target for the held-out draw{why_no_own}'
+            cols_used = ['strength_heldout_equal_depth']
+        else:
+            missing = []
+            if split_off:
+                missing.append('split halves off')
+            if collapsed:
+                missing.append('own-E1 omitted: E1 collapsed')
+            if not split_off and not collapsed:
+                missing.append('equal-depth effects unavailable')
+            elif not collapsed:
+                missing.append('own-E1 equal-depth effect unavailable')
+            elif not split_off:
+                missing.append('held-out equal-depth effect unavailable')
+            scope_part = f'one per-chromosome minimum cis target ({"; ".join(missing)})'
+            cols_used = []
+        basis = (scope_part + '; '
+                 + ('other conditions stay at full depth' if other_maps else 'both conditions drawn to this target'))
+        add('equal-depth draw scope and target', val, basis, key='equal_depth_target',
+            table=('values.tsv ' + ', '.join(cols_used)) if cols_used else 'values.tsv')
     row('segregation_pooled', 'A/B contact ratio, pooled-map classes')
     # the rows on the same fixed reference classes point to the held-out problem where it turns the strength
     pointer = held_out_pointer(s, comparisons)
-    row('segregation', f'A/B contact ratio, fixed {ref} classes', fact=pointer)
+    row('segregation', f'A/B contact ratio, fixed {ref} classes (segregation, mean A minus mean B of '
+        'per-bin log2 A/B scores across all classified bins)', fact=pointer, strata=True)
     corner = {b: comparisons.get(f'corner_{b}') for b in CORNER_BLOCKS}
     got = [b for b in CORNER_BLOCKS if not isinstance(corner[b], (str, type(None)))]
     if got:
@@ -1261,7 +1409,6 @@ def segregation_steps(hic, ds, s, params, query):
     strength redone at equal depth on request."""
     common, ref, cond = s['common'], s['ref'], s['cond']
     s['ratio'] = depth_ratio(s['e1'], s['ref_s'], s['cond_s'])
-    s['draws'] = int(params.get('depth_draws') == 1)
     measure = partial(hic.measure, ds=ds, samples=s['ok'], **common)
     compared = s['ref_s'] + s['cond_s']
     out = {'baseline_condition': s['base_cond'], 'baseline_pooled': s['base_all']}
@@ -1271,8 +1418,14 @@ def segregation_steps(hic, ds, s, params, query):
         'strength_own': partial(measure, 'compartment_strength', track=s['e1'], label='own'),
     }
     if s['draws']:
+        e1_eq = s['e1']
+        if len(compared) < len(s['ok']):
+            # Scope the E1 input to the compared pair (reusing full-depth jobs) so _redo_inputs does not draw others.
+            e1_eq = _check(hic, 'compartment_eigenvector', hic.measure(
+                'compartment_eigenvector', ds, samples=compared, label='e1-compared',
+                **common, **{**genes_of(params), **(s.get('orient') or {})}), query)
         steps['strength_own_equal_depth'] = partial(
-            measure, 'compartment_strength', samples=compared, track=s['e1'], label='own-compared', depth_draws=1)
+            measure, 'compartment_strength', samples=compared, track=e1_eq, label='own-compared', depth_draws=1)
     steps.update(
         strength_pooled=partial(measure, 'compartment_strength', track=s['base_all'], label='pooled'),
         strength_baseline=partial(measure, 'compartment_strength', track=s['base_ref'], label='baseline'),
@@ -1318,6 +1471,11 @@ def segregation_rows(ds, s, results):
             if r['sample'] in table:
                 table[r['sample']]['strength_heldout'] = r.get('heldout_strength', '')
                 table[r['sample']]['strength_insample'] = r.get('insample_strength', '')
+        split_eq = s.get('split_equal_depth') if s.get('split_equal_depth') is not None else s['split']
+        if s['draws'] and split_eq is not None:
+            for r in split_eq.values():
+                if r['sample'] in table:
+                    table[r['sample']]['strength_heldout_equal_depth'] = r.get('heldout_strength_equal_depth', '')
     return table
 
 
@@ -1329,6 +1487,7 @@ SOURCE = {
     'strength_baseline': 'values.tsv strength_baseline: strength_product of step strength_baseline (classes of baseline_reference)',
     'strength_baseline_held_out': 'values.tsv strength_baseline_held_out: strength_product of steps strength_baseline_without_<n> and strength_baseline_without_<n>_others (classes of baseline_reference_without_<n>, or the remaining reference map\'s own E1 when one map is left, reference unit n left out): a reference map\'s and a map paired with a reference unit on the set without that unit, any other map\'s the geometric mean over the sets',
     'strength_own_equal_depth': 'values.tsv strength_own_equal_depth: step strength_own_equal_depth',
+    'strength_heldout_equal_depth': 'values.tsv strength_heldout_equal_depth: heldout_strength_equal_depth of step split_equal_depth (or split when no other conditions are selected; compartment_split_half)',
     'strength_heldout': 'values.tsv strength_heldout: heldout_strength of step split (compartment_split_half)',
     'segregation': 'values.tsv segregation: step ab_ratio (classes of baseline_reference)',
     'segregation_pooled': 'values.tsv segregation_pooled: step ab_ratio_pooled (classes of baseline_pooled)',
@@ -1338,7 +1497,7 @@ SOURCE = {
 
 SEGREGATION_METRICS = ('strength_own', 'strength_pooled', 'strength_baseline', 'strength_baseline_held_out',
                        'strength_own_equal_depth', 'segregation_pooled', 'segregation',
-                       'strength_heldout', 'strength_insample',
+                       'strength_heldout', 'strength_heldout_equal_depth', 'strength_insample',
                        *[f'corner_{b}' for b in CORNER_BLOCKS],
                        'class_AA_ref', 'class_BB_ref', 'class_AB_ref', 'class_AA_cond', 'class_BB_cond',
                        'class_AB_cond')   # STRENGTH_STEPS compared on their results
@@ -1487,7 +1646,7 @@ def page_result(hic, name, folder, ds, params, s, results, rows, comparisons, sw
 def steps_of(s):
     """The steps setup() ran, by name (QueryResult.results)."""
     out = {'e1': s['e1'], 'baseline_reference': s['base_ref'], 'concordance': s['conc']}
-    for step in ('split', 'split_coarse'):
-        if s.get(step) is not None:
+    for step in ('split', 'split_equal_depth', 'split_coarse'):
+        if s.get(step) is not None and (step != 'split_equal_depth' or s.get(step) is not s.get('split')):
             out[step] = s[step]
     return out

@@ -22,6 +22,7 @@ readings:
     - {column: frac_calls_in_fixed, answers: 'the other direction: the share of the sample''s own calls found in the set (the sample''s calls as denominator, not the set''s)'}
   beside:
     - {column: frac_new, against: {column: frac_new_same_condition, label: '{set_condition} among themselves'}, answers: 'the share of the sample''s calls that match no loop of the set, read against the same share on the other samples of the set''s condition'}
+primary_depth: equal_depth
 methods: [selected_on_the_same_data, depth_dependent_readings]
 per: group
 recipe: loop_retention.py

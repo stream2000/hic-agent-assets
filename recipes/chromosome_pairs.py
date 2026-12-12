@@ -60,6 +60,7 @@ def main():
     blocks = pd.DataFrame([block]).reindex(columns=T.BLOCK_COLUMNS)
     ranking = block_ranking(pairs, scope, block_chroms)
     low, high, boundary = read_block(ranking, replicates.get(block_bp))
+    chroms['in_block'] = [int(c in ranking['block']) for c in scope] if block_chroms else ''
     chroms['oe_with_block'] = ranking['values']
     chroms['oe_with_block_low'] = low
     chroms['oe_with_block_high'] = high

@@ -1,7 +1,7 @@
 name: domain_rescaled_pileup
 title: Aggregate rescaled map of a set of domains (observed/expected)
 keywords: [domains_and_boundaries]
-question: 'The average domain of a set rescaled to one size, its inside and flank O/E, per map.'
+question: 'The average domain of a set rescaled to one size, its inside and flank O/E and their ratio per map.'
 not_for: 'Per-domain values or tests: domain_strength, object_change.'
 says: >-
   One map's aggregate domain picture: every domain of the set, with rescale_flank domain sizes of flank on each side,
@@ -9,8 +9,9 @@ says: >-
   --local --rescale). By default each window is divided by the cooltools cis expected of its view region (a
   chromosome arm where the assembly has an arm table, else the chromosome; balanced.avg, smooth off) before the windows
   are averaged; a domain whose flanked window leaves its region is not piled (n_windows). The matrix is delivered with
-  two readouts: domain_oe, the mean of the central block that is the domain, and flank_oe, the mean of the blocks
-  between the domain and its flanks (contacts of the domain with its neighbourhood); the near-diagonal band coolpuppy
+  three readouts: domain_oe, the mean of the central block that is the domain, flank_oe, the mean of the blocks
+  between the domain and its flanks (contacts of the domain with its neighbourhood), and
+  domain_over_flank, the ratio of those arithmetic means. The near-diagonal band coolpuppy
   masks is left out. The domains are given: an interval table (arrowhead_domains calls, reference_boundaries domains,
   a TAD list; nested domains are fine) or a boundary table. Per-sample values on the same domains; compare conditions
   with hicrun.compare. The windows' O/E is averaged as it is (coolpup.py's default); analyses that take the log of
@@ -23,6 +24,7 @@ readings:
   main: {column: domain_oe, basis: [n_domains, n_selected_on_read, n_selected_unknown, chroms_left_out], answers: 'the average contact enrichment inside the domains of the set, rescaled to one size (aggregate domain analysis, Flyamer 2017, Rosencrance 2020): every domain once whatever its length; n_selected_on_read: of the n_domains, how many were selected on this map, n_selected_unknown: how many have no known selection'}
   beside:
     - {column: flank_oe, answers: 'the average enrichment between the domains and their flanks (Bonev 2017 Fig. 3A, S4A): contacts of a domain with its neighbourhood, another question than the inside; the reading to reproduce an aggregate-domain analysis. It differs from domain_strength''s contacts between neighbouring domains (between_oe, per band of distance) in three choices: the flank is one domain length (rescale_flank) whatever the neighbour''s size, so it reaches into part of a longer neighbour or past a shorter one; every domain is rescaled to one grid, so long and short domains weigh the same and the pixels are not matched in distance; and the O/E is averaged as it is, where Bonev 2017 averages log O/E per domain. The two can differ in size and in direction between conditions: say which one each claim uses'}
+    - {column: domain_over_flank, answers: 'inside relative to the flanks on this map (domain_oe / flank_oe, ratio of arithmetic O/E block means)', absent: 'no finite block means or zero flank O/E'}
     - {column: domain_oe, table: parts, where: {part: autosomes}, basis: [n_domains], differs_by: 'chromosome part (the autosomes and X apart)', answers: 'the same reading on the autosomes. The other chromosome parts are in parts.tsv'}
 methods: [selected_on_the_same_data]
 pools: n_windows
@@ -35,11 +37,12 @@ inputs:
   map: the sample's balanced map at `resolution`
   domains: the domains (an interval table, or a boundary table with an `evaluable` or `is_boundary` column)
 outputs:
-  summary: {file: summary.tsv, columns: {domain_oe: mean O/E of the domain block of the rescaled matrix, flank_oe: mean O/E of the upper-triangle blocks between the domain and its two flanks, n_domains: distinct domains given, n_windows: domains coolpuppy piled, n_selected_high: domains selected on this map, n_selected_low: domains selected low on this map, n_selected_on_read: domains selected on this map either way, n_selected_unknown: domains whose selection is not known, chroms_left_out: 'the chromosomes of chroms left out because the call that made the domains did not read them, with its chroms: the map is read on the chromosomes both cover (empty: none left out; facts joined_chroms)'}}
+  summary: {file: summary.tsv, columns: {domain_oe: mean O/E of the domain block of the rescaled matrix, flank_oe: mean O/E of the upper-triangle blocks between the domain and its two flanks, domain_over_flank: ratio of the arithmetic O/E means domain_oe / flank_oe (empty for a missing mean or zero denominator), n_domains: distinct domains given, n_windows: domains coolpuppy piled, n_selected_high: domains selected on this map, n_selected_low: domains selected low on this map, n_selected_on_read: domains selected on this map either way, n_selected_unknown: domains whose selection is not known, chroms_left_out: 'the chromosomes of chroms left out because the call that made the domains did not read them, with its chroms: the map is read on the chromosomes both cover (empty: none left out; facts joined_chroms)'}}
   pileup: {file: pileup.tsv, columns: {row: matrix row, col: matrix column, value: O/E (NaN in the masked band)}}
   parts: {file: parts.tsv, id_columns: [part], columns: {part: 'the autosomes, or one sex chromosome (each phased copy apart)', chroms: its chromosomes, domain_oe: 'the pile-up of the part''s domains alone (the same pass as the whole one, with the same control windows)', flank_oe: 'the same', n_domains: its domains, n_windows: windows piled}}
-summary: {table: summary, columns: [domain_oe, flank_oe, n_windows, n_selected_high, n_selected_low, n_selected_on_read, n_selected_unknown, chroms_left_out]}
+summary: {table: summary, columns: [domain_oe, flank_oe, domain_over_flank, n_windows, n_selected_high, n_selected_low, n_selected_on_read, n_selected_unknown, chroms_left_out]}
 cost: {cores: 1, minutes_per_sample_100kb: 0.11, minutes_range_100kb: [0.09, 1.8]}
+resolution_scope: aggregate
 parameters:
   resolution:
     default: 25000

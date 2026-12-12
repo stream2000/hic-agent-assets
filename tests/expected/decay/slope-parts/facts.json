@@ -16,6 +16,7 @@
   20000.0,
   60000.0
  ],
+ "on_these_data": "Each part in parts.tsv stops at its own tail start (half its chromosome N50).",
  "seconds": 0.85,
  "slope_ranges": [
   [

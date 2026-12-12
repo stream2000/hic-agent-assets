@@ -89,6 +89,15 @@
      1.2
     ]
    ]
+  },
+  {
+   "at": "",
+   "base": "recovered_fraction",
+   "differs_by": "loop set (each caller's own loops beside the union)",
+   "name": "recovered_fraction across loop_set",
+   "other_sign": {},
+   "role": "across",
+   "rows": []
   }
  ]
 }

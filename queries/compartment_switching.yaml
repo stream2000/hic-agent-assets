@@ -6,7 +6,7 @@ not_for: 'How strongly A and B segregate (compartment_segregation; both together
 says: >-
   Compares the A/B sign of each bin between a condition and a reference condition, per sample and over the registered
   design, and places each other condition against the reference on its own (E1 r, kappa, switched share; no order
-  between them). It reports the retention of each starting class on the condition means of E1, the libraries of one unit
+  between them). It reports retention by starting class on the mean E1 sign and by unanimity across samples, the chromosome E1 correlations and their lowest pair, the libraries of one unit
   as the ruler, the criterion on these data (each sample against the reference samples' own variation as a descriptive range), the switches every sample shows, the switches on both split halves against chance for single maps, the
   switching inside and outside given regions, the switch direction, and the regions where the compared maps' axes are
   different structures (left out of every count).
@@ -18,10 +18,12 @@ read_first:
   - 'A chromosome the question compares is no draw of one genome: homolog contigs of a phased map (registry contig_base: chrXmat and chrXpat) and a sex chromosome beside the autosomes are read apart in the parts section; the genome-wide readings pool them, and a problem says so.'
 readings_by_section:             # per section of the decision page (its heading starts with the name: _compartments.SECTIONS)
   switching:
-    main: {step: concordance, table: consensus_switches, column: A_retained, also: [B_retained, n_mean_A_to_B, n_mean_B_to_A], answers: 'the retention of each starting class, A and B apart: of the bins A (B) on the reference condition''s mean E1, the share that keeps its sign on the condition''s mean (with one sample a condition, that sample''s sign); the classes differ in size, so one share over every bin hides which class moves'}
+    main: {step: concordance, table: consensus_switches, column: n_mean_A, also: [n_mean_B, n_mean_A_to_B, n_mean_B_to_A], answers: 'the retention of each starting class, A and B apart: of the bins A (B) on the reference condition''s mean E1, the share that keeps its sign on the condition''s mean (with one sample a condition, that sample''s sign); the classes differ in size, so one share over every bin hides which class moves'}
     also:
       - {step: concordance, table: by_sample, column: mean_switched_to_reference, answers: 'Another question: the criterion, whether each condition sample differs in sign from the reference samples more than they differ among themselves (descriptive ranges)'}
       - {step: concordance, table: pairs, column: frac_switched, also: [pearson, median_chrom_pearson], answers: 'Another question: the libraries of one unit within one condition (same_unit), the ruler a pair of conditions is read against'}
+      - {step: concordance, table: consensus_switches, column: A_retained, also: [B_retained, n_start_A, n_start_B, A_to_mixed, B_to_mixed], answers: 'Of bins unanimous in the reference, how many keep that sign in every compared sample? Mixed outcomes count against retention. More samples tighten the rule.'}
+      - {step: concordance, table: by_chrom, column: pearson, answers: 'Where is E1 least correlated across conditions? The per-chromosome range over map pairs and the lowest pair.'}
       - {step: concordance, table: consensus_switches, column: switched_consistent, answers: 'Another question: the switches every sample shows; the rule tightens with the number of samples, so a small share is no absence of switching'}
       - {step: concordance, table: split_switching, column: n_same_way, also: [expected_same_way, over_chance_low, over_chance_high], answers: 'Another question: one map a side, the switches on both read halves against chance within the reference class (the chromosome-block interval of their ratio to chance)'}
       - {step: transitions, table: summary, column: same_class_share, answers: 'Another question: the class transition table, the share of each map''s bins in the same quartile class (Strong A, Weak A, Weak B, Strong B: ranks within each map) as on the reference''s pooled map, and where each reference class went (transitions.tsv; figure compartment_transitions); ranks within each map cannot show the whole E1 moving one way'}
@@ -47,11 +49,16 @@ steps:
 retired:
   balance_scope: 'balancing replaced it: balance_scope=cis-only is balancing=cis_ice, balance_scope=stored is balancing=stored (a .hic is now read with its stored SCALE or KR; balancing=genome_ice balances it genome-wide as before)'
 parameters:
-  reference: {default: null, level: question, source: the reference condition (for instance normal tissue); its mean E1 is the baseline}
+  reference: {default: null, level: question, source: the reference condition (for instance normal tissue); its maps define the fixed baseline}
   condition: {default: null, level: question, source: the condition compared with the reference}
   others: {default: all, level: question, source: 'other conditions, each placed against the reference on its own (all = every other registered condition; [] = none); no order between them'}
   samples: {default: all, level: question, source: 'all = every sample of the conditions with a map; or a list of sample names'}
-  resolution: {default: 100000, level: question, source: 'as compartment_eigenvector (100 kb)', alternatives: {250000: 'the coarse companion to finer-layer held-out H when its interval includes 1 or is unavailable, on samples with 250 kb registered', 50000: 'when maps are deep and the question is about small compartment domains'}}
+  resolution:
+    default: 100000
+    level: question
+    source: 'as compartment_eigenvector (100 kb)'
+    decision: '100 kb by default: eigenvectors pool contacts across whole chromosomes and are not governed by the Rao 2014 per-bin map resolution. Coarsening to 1-2.5 Mb to satisfy that per-bin rule merges compartment domains unnecessarily; move to 250-500 kb when split-half held-out H or within-condition E1 correlation shows the 100 kb axis is noisy.'
+    alternatives: {250000: 'the coarse companion to finer-layer held-out H when its interval includes 1 or is unavailable, on samples with 250 kb registered', 50000: 'when maps are deep and the question is about small compartment domains'}
   chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear], level: question, source: as compartment_eigenvector}
   balancing:
     default: stored

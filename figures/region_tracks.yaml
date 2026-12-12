@@ -1,14 +1,16 @@
 name: region_tracks
 title: Contact map of the region over its tracks, per condition
 measure: [contact_map, contact_map_ratio]
-reads: {contact_map: [pixels.tsv], contact_map_ratio: [ratios.tsv]}
+reads: {contact_map: [pixels.tsv, maps.tsv, axes.tsv], contact_map_ratio: [ratios.tsv, maps.tsv, axes.tsv]}
 # the calls of one measure with the same settings at other regions are one figure, a column each (a panel of loci)
 across: [region]
+when: {region2: null}
+unless: {region: genome}
 # the registered loop calls of the maps' samples (hic register records a CustardPy sample folder's HiCCUPS and Mustache
 # lists as features hiccups_<norm> and mustache_<scale>): drawn on the map of their condition (parameter loops)
 registered: [hiccups, mustache]
-# the tracks drawn under the map, one row each, from the runs of these measures in the same session (any map of the
-# map's conditions; one line a sample, coloured by condition)
+# Tracks of the maps' samples can use a different bin size from the region.
+track_scope: session
 tracks:
   insulation_track: {file: track.tsv, column: log2_insulation_score, label: 'log2 insulation'}
   multiscale_insulation: {file: track.tsv, column: insulation_score, label: 'insulation (CustardPy)'}
@@ -22,9 +24,10 @@ look_for: >-
   every sample of one condition and in none of the other. With the ratio row, red is more contacts in the condition
   than in the reference and blue fewer: a change confined to a square or a dot is local; one that follows distance from
   the diagonal is a change of the contact decay (values oe divide it out). Isolated pixels of either colour are noise.
-  The ratio row is drawn to be read by eye: a pixel where either map has no contacts is blank, the maps are merged to
-  at most ratio_bins bins across the region before the ratio, and the ratio is smoothed by the median of each 3x3
-  square (as the lab's ratio maps are); its title says what was done. A change at one fine pixel is not shown this
+  The ratio row is drawn to be read by eye: a pixel where either map has no contacts is blank, unfiltered maps are merged to
+  at most ratio_bins bins across the region before the ratio, and their ratio is smoothed by the median of each 3x3
+  square. A ratio filtered by the measure stays at its original resolution, with no further filtering.
+  The title says what was done. A change at one fine pixel is not shown this
   way: ratio_layer 1, ratio_smooth 1 and ratio_mask none draw the call's ratio pixel by pixel. Rings mark the
   registered loop calls of the maps' samples (on the map of their condition; the ratio row rings every loop), ticks on
   the base their anchors: a loop gained or lost sits under a red or blue ring.
@@ -33,7 +36,7 @@ parameters:
   max_maps: {default: 4, type: int, level: convention, source: 'one map row a condition and one ratio row a condition after the reference: more than four of each leave too little height for each at report size'}
   max_loci: {default: 8, type: int, level: convention, source: 'one column a region: more than eight columns leave each triangle too narrow to read at report size'}
   max_samples: {default: 8, type: int, level: convention, source: 'one line a sample in each track: more than eight lines in one track cannot be told apart'}
-  ratio_layer: {default: auto, type: str, level: convention, source: 'auto = the maps merged in blocks of k x k pixels (their mean, the call''s pseudocount added after) so that the region has at most ratio_bins bins, before the log2 ratio; a number = blocks of that many bins; 1 = the call''s own bins. HiCExplorer compares matrices with bins merged first (docs/tools/hicCompareMatrices.md:33 at d8ed7103: hicMergeMatrixBins, 50 bins merged to about 30 kb, before --operation log2ratio; docs/example-usage.md:71)', decision: 'At 10-25 kb the ratio of two maps of a few Mb is speckle that cannot be read by eye; merging bins trades position for counts. A change at one fine pixel (a loop) needs 1, read beside the call''s ratio table.'}
+  ratio_layer: {default: auto, type: str, level: convention, source: 'auto = the maps merged in blocks of k x k pixels (their mean, the call''s pseudocount added after) so that the region has at most ratio_bins bins, before the log2 ratio; a number = blocks of that many bins; 1 = the call''s own bins. A ratio already filtered by the measure keeps its original bins. HiCExplorer compares matrices with bins merged first (docs/tools/hicCompareMatrices.md:33 at d8ed7103: hicMergeMatrixBins, 50 bins merged to about 30 kb, before --operation log2ratio; docs/example-usage.md:71)', decision: 'At 10-25 kb the ratio of two maps of a few Mb is speckle that cannot be read by eye; merging bins trades position for counts. A change at one fine pixel (a loop) needs 1, read beside the call''s ratio table.'}
   ratio_bins: {default: 100, type: int, level: convention, source: 'the most bins across a region the ratio row is drawn at with ratio_layer auto: a 2 Mb region at 25 kb (80 bins) keeps its bins, at 10 kb (200 bins) is drawn at 20 kb'}
   ratio_smooth: {default: 3, type: int, level: convention, source: 'the median of each 3 x 3 square of the log2 ratio, as CustardPy smooths its ratio matrices (custardpy 3.6.1 DirectionalRelativeFreq.py:13-21, make3dmatrixRatio with smooth_median_filter = 3 at line 66; plotHiCfeature_module.py:52, 100); 1 = none. Not applied when the call smoothed its ratio already (contact_map_ratio median_filter above 1)'}
   ratio_mask: {default: zero, choices: [zero, none], type: str, level: convention, source: 'zero = a pixel where either map has no contacts is blank, as HiCExplorer drops zero pixels from a log2ratio (cpp/tools/hicCompareMatrices.cpp:178-183 at d8ed7103: eliminate_zeros on the product of one matrix and the other''s reciprocal) and FAN-C compares only pixels non-zero in both with --ignore-zero (fanc/commands/fanc_commands.py:3433, architecture/comparisons.py:303 at d5d86085); none = every pixel with the pseudocount'}

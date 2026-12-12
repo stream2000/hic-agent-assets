@@ -8,14 +8,38 @@ says: >-
   bins and between them. The log2 strength is the sum of log2(AA/AB) and log2(BB/AB). The defaults match the
   FAN-C workflow: whole chromosomes, the outer 20% on each side, no trimmed tails, and all cis distances.
   GENOVA uses the same product with a per-arm view. The sum ratio is kept for comparison with cooltools.
+  Across conditions, a supplied compartment_baseline result brings each map’s own E1 strength beside it.
+  For registered time series, a compartment_eigenvector result also gives strength on one fixed track
+  from compartment_baseline over all selected maps. These readings use full depth and the E1 column
+  with axes both measures support (E1, genes or gc, oriented by GC or gene density).
 read_first:
-  - 'The track picks the corner bins, and which track is set by the question, not by the data; the facts name it from the track''s source (grouping: own, baseline, pooled, or file for a given file). Each map''s own E1 (Schwarzer et al. 2017; cooltools saddle tutorial) asks how strongly the map segregates on its own layout. A fixed reference track (the reference condition''s pooled-map E1, or a control''s E1) asks how much of the reference layout is left in the map: a low reading on a layout unlike the reference is the signal itself, and the reference samples'' own selection is only a part of it. A map pooled over the compared conditions, each drawn to equal cis contacts (compartment_baseline; the conditions'' shares in its facts), is the library''s own construct with no paper reading strength on it: a sensitivity reading of which condition chose the corners. Say which track each claim uses.'
+  - 'Which layout segregates? Each map’s own E1 measures separation on its own layout (Schwarzer et al. 2017). A fixed compartment_baseline measures separation of the same regions across maps. A reference-only track asks how much of that layout remains (Gibcus et al. 2018, Abramo et al. 2019) and favours its members. Pooling the compared maps gives a shared layout as a sensitivity check. For a reference comparison use compartment_segregation or compartment_comparison to see all three together.'
   - 'Compare strength_product on the log2 scale. compare runs the same design on the two side factors (AA_over_AB, BB_over_AB) and reports a side whose change runs against the product: then A and B move in opposite directions and the product alone hides it. Specify distance_bands=[[lo, hi], ...] to read particular cis distance bands (bp, hi -1 = no limit).'
+primary_depth: equal_depth
 methods: [selected_on_the_same_data, depth_dependent_readings]
 per: sample
 recipe: saddle.py
 image: custardpy-3.6.1
 inputs: {map: the sample's balanced map, track: 'an E1 track: the sample''s own (compartment_eigenvector), another sample''s, a pooled map''s (compartment_baseline) or a file; the facts name which (grouping, grouping_from)'}
+beside_input:
+  input: track
+  when: {track_column: E1}
+  params: [resolution, chroms, balancing, weight]
+  inherit: [view, orientation, n_eigs, axis, ignore_diags, clip_percentile, matrix]
+  inputs: [genes]
+  sources:
+    compartment_eigenvector:
+      series: true
+      when: {axis: [E1, genes, gc], orientation: [gc, gene_density]}
+      measure: compartment_baseline
+      column: strength_pooled
+      given_answers: 'own E1, how strongly each map segregates on its own layout'
+      answers: 'fixed E1 pooled across the selected maps (sensitivity check), how strongly the same regions segregate throughout the series'
+    compartment_baseline:
+      measure: compartment_eigenvector
+      column: strength_own
+      given_answers: 'fixed supplied baseline, how strongly its regions still segregate in each map'
+      answers: 'own E1, how strongly each map segregates on its own layout'
 references: [arms]
 outputs:
   strength: {file: strength.tsv, columns: {strength: 'pixel-weighted sum ratio (AA+BB)/(AB+BA), for comparison with cooltools saddle_strength', AA: mean O/E A-A corner, BB: B-B, AB: A-B, strength_product: 'AA × BB / AB² of the selected autosomes (Schwarzer et al. 2017, GENOVA and FAN-C)', AA_over_AB: A-side factor, BB_over_AB: B-side factor}}
@@ -26,7 +50,7 @@ outputs:
   parts: {file: parts.tsv, columns: {part: 'selected autosomes or one sex chromosome (phased copies separate)', strength_product: product saddle strength, regions_without_track: 'regions excluded because the track has too few values or none on weighted bins', corner_pixels: valid corner pixels}}
 summary: {table: strength, columns: [strength_product, AA_over_AB, BB_over_AB, AA, BB, AB, strength]}
 readings:
-  main: {column: strength_product, answers: 'AA × BB / AB² of the selected autosomes only (with none selected, of the first part): X, Y, Z, W and each phased copy are read on corner bins of their own in parts.tsv, never in this reading. Compare on the log2 scale (effect_kind=log2_ratio). On own-E1 corners this in-map reading is the primary one and compartment_split_half heldout_strength is its check: where the two changes have opposite signs the in-map direction is not read, and the held-out direction is claimed only on its own evidence.'}
+  main: {column: strength_product, answers: 'AA × BB / AB² of the selected autosomes only (with none selected, of the first part): X, Y, Z, W and each phased copy are read on corner bins of their own in parts.tsv, never in this reading. Compare on the log2 scale (effect_kind=log2_ratio). For each map’s own E1, compartment_split_half heldout_strength checks selection on the same reads: where the two changes have opposite signs the in-map direction is not read, and the held-out direction is claimed only on its own evidence.'}
   beside:
     - {column: AA_over_AB, answers: 'the A side: A-A over A-B contacts of the same corners', differs_by: 'the side of the saddle read (the two sides add up to the product on the log2 scale)'}
     - {column: BB_over_AB, answers: 'the B side: B-B over A-B contacts of the same corners', differs_by: 'the side of the saddle read (the two sides add up to the product on the log2 scale)'}
@@ -37,6 +61,7 @@ depth_sensitive:
   source: 'asked by the caller: fixed classes keep their expected value at any depth ratio and are read at full depth; own-E1 corners are chosen on each map''s own noise, so a shallower map reads higher (methods/depth_dependent_readings)'
   check: {ratio: 2, facts: {grouping: own}, source: 'library calibration on own-E1 corners (verify-depth, 12-03: 13 compartment questions, 74 pairs of conditions redone at equal depth): the full-depth change of a pair moved at equal depth by a median 7% of its size at depth ratios 1-1.5 (53 pairs), 17% at 1.5-2 (10), 37% at 2-3 (7) and 97% at 3-4 (4), by more than a quarter in 8 of the 11 pairs at 2 or more; every own-E1 map drawn at a ratio of 4 or more read higher after the draw (42 of 42 draws, 1.6-9.8%). Fixed classes moved by about a fifth at every ratio from 1.5 on, with no rise with the ratio (the noise of one draw), so they are not checked. No paper or tool sets a ratio: papers that match depth draw every compared map to the shallowest (Abramo et al. 2019; Yardimci et al. 2019); cooltools sample, HiCExplorer hicNormalize --normalize smallest and chromosight --subsample leave it to the caller; CustardPy does not draw before saddle strength'}
 cost: {cores: 1, minutes_per_sample_100kb: 0.33, minutes_range_100kb: [0.22, 0.61]}
+resolution_scope: aggregate
 retired:
   balance_scope: 'balancing replaced it: balance_scope=cis-only is balancing=cis_ice, balance_scope=stored is balancing=stored (a .hic is now read with its stored SCALE or KR; balancing=genome_ice balances it genome-wide as before)'
 parameters:

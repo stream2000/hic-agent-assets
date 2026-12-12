@@ -13,7 +13,7 @@ import cooler
 import numpy as np
 import pandas as pd
 
-from _hic import (Timer, chromosome_parts, excluding_nonconverged, read_job, read_weights, select_chroms, weight_scope,
+from _hic import (Timer, align_chroms, chromosome_parts, excluding_nonconverged, read_job, read_weights, select_chroms, weight_scope,
                   write_result)
 
 
@@ -59,7 +59,7 @@ def main():
     weight = p['weight']
     bad, notes = read_weights(clr, weight, chroms, scope=p.get('balancing'))
     classes = pd.read_csv(job['inputs']['classes'], sep='\t')
-    classes['chrom'] = classes.chrom.astype(str)
+    classes = align_chroms(classes, clr.chromnames, ('classes', 'map'))
     col = p['class_column']
     rows = []
     for chrom in chroms:

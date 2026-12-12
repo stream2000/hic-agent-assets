@@ -30,7 +30,7 @@ import numpy as np
 import pandas as pd
 
 from _genes import class_test, gene_values, place_in_bins, read_genes, sign_class, value_ids
-from _hic import Timer, read_job, write_result
+from _hic import Timer, align_track, read_job, write_result
 from _spatial import Rotation, arm_blocks, class_reading, dense_grid, headline, method_flags, off_centre
 
 KEY = ['chrom', 'start', 'end']
@@ -170,9 +170,9 @@ def main():
         rows, bin_values = bin_reading(g, track, rows)
     elif p['mode'] == 'by_switch':
         ref, cond = p['reference'], p['condition']
-        frames = {}
+        frames, names = {}, {}
         for item in job['inputs']['tracks']:
-            t = read_track(item['path'], col).set_index(KEY)[col]
+            t = align_track(read_track(item['path'], col), names, item['label']).set_index(KEY)[col]
             frames.setdefault(item.get('group', ''), []).append(t.rename(item['label']))
         for c in (ref, cond):
             if c not in frames:

@@ -288,6 +288,7 @@ assert GATE not in gates and counts(s, 'A') == (7, 0, 7, 0) and counts(s, 'B') =
 assert any('selected these loops the same way' in n for n in res['notes']), res['notes']
 assert gates[CLASSES]['n'] == 2 and (s.n_classes_selected_mixed == 1).all(), (gates, s)
 by_set = pd.read_csv(res['tables']['by_set'], sep='\t').set_index(['loop_set', 'sample'])
+assert set(by_set.loc['changed', 'set_kind']) == {'class'} and (by_set.loc['changed', 'caller_condition'].fillna('') == '').all(), by_set
 assert by_set.loc[('changed', 'B'), ['n_selected_high', 'n_selected_low', 'selected_on_read_mixed']].tolist() == [3, 3, 1]
 assert by_set.loc[('all', 'B'), 'selected_on_read_mixed'] == 0, by_set
 v = pd.read_csv(res['tables']['values'], sep='\t')
@@ -334,4 +335,83 @@ res = job(root / 'chained', 'loop_strength.py', {'maps': maps, 'loops': union['t
 s = pd.read_csv(res['tables']['summary'], sep='\t').set_index('sample')
 assert counts(s, 'A') == (5, 0, 5, 0) and counts(s, 'B') == (8, 0, 8, 0), s
 assert res['facts']['selected_on_from'] == 'table' and 'selected_on' not in res['facts'].get('choices', {}), res['facts']
+# uneven union: by_set_directions tests the same contrast (b vs a) on both callers' own sets, with no threshold
+# and explicit provenance columns (set_kind, caller_condition); printed as a reading, no Validity problem (D2)
+chained_bs = pd.read_csv(res['tables']['by_set'], sep='\t')
+assert set(chained_bs.loc[chained_bs['loop_set'] == 'all', 'set_kind']) == {'all'}, chained_bs
+assert set(chained_bs.loc[chained_bs['loop_set'] != 'all', 'set_kind']) == {'caller'}, chained_bs
+assert dict(chained_bs[chained_bs['set_kind'] == 'caller'][['loop_set', 'caller_condition']].drop_duplicates().values) == {'A': 'a', 'B': 'b'}
+assert 'by_set_direction_differs' not in s.columns, s.columns
+dirs = pd.read_csv(res['tables']['by_set_directions'], sep='\t')
+assert len(dirs) == 1 and dirs.loc[0, 'state'] in ('agree', 'depends on the selected set'), dirs
+assert any('union selection per map' in line for line in res['facts'].get('on_these_data', [])), res['facts']
+assert any('by caller\'s own loop set' in line for line in res['facts'].get('on_these_data', [])), res['facts']
+# synthetic agreement, disagreement, unanimous tie, unavailable set, and explicit provenance checks
+from _loops import by_set_strength_directions, caller_condition_map
+bs_agree = pd.DataFrame([
+    dict(loop_set='all', set_kind='all', caller_condition='', sample='A', condition='a', n_loops=10, center_oe=2.5, own_calls=1),
+    dict(loop_set='all', set_kind='all', caller_condition='', sample='B', condition='b', n_loops=10, center_oe=1.5, own_calls=1),
+    dict(loop_set='A', set_kind='caller', caller_condition='a', sample='A', condition='a', n_loops=6, center_oe=2.8, own_calls=1),
+    dict(loop_set='A', set_kind='caller', caller_condition='a', sample='B', condition='b', n_loops=6, center_oe=1.4, own_calls=0),
+    dict(loop_set='B', set_kind='caller', caller_condition='b', sample='A', condition='a', n_loops=4, center_oe=2.1, own_calls=0),
+    dict(loop_set='B', set_kind='caller', caller_condition='b', sample='B', condition='b', n_loops=4, center_oe=1.7, own_calls=1),
+])
+d_ag, line_ag = by_set_strength_directions(bs_agree, {'A': 'a', 'B': 'b'})
+assert d_ag.loc[0, 'state'] == 'agree' and 'agree' in line_ag, (d_ag, line_ag)
+bs_dis = bs_agree.copy()
+bs_dis.loc[(bs_dis['loop_set'] == 'B') & (bs_dis['sample'] == 'B'), 'center_oe'] = 2.6  # B's own set rises while A's falls
+d_dis, line_dis = by_set_strength_directions(bs_dis, {'A': 'a', 'B': 'b'})
+assert d_dis.loc[0, 'state'] == 'depends on the selected set' and 'depend on the selected set' in line_dis, (d_dis, line_dis)
+# no Validity problem for set dependence (D2)
+assert not any('selected loop set' in p_item['object'] for p_item in spec.get('problems', [])), spec.get('problems')
+# unanimous tie (equal across union and every compared caller set) -> agree
+bs_tie = bs_agree.copy()
+bs_tie['center_oe'] = 2.0
+d_tie, line_tie = by_set_strength_directions(bs_tie, {'A': 'a', 'B': 'b'})
+assert d_tie.loc[0, 'state'] == 'agree' and d_tie.loc[0, 'union_direction'] == 'equal', (d_tie, line_tie)
+# unavailable caller set (NaN) -> not available, never certified as agree
+bs_na = bs_agree.copy()
+bs_na.loc[bs_na['loop_set'] == 'B', 'center_oe'] = np.nan
+d_na, line_na = by_set_strength_directions(bs_na, {'A': 'a', 'B': 'b'})
+assert d_na.loc[0, 'state'] == 'not available' and d_na.loc[0, 'sets_unavailable'] == 'B' and 'not available' in line_na, (d_na, line_na)
+# provenance: class rows named after conditions/pooled suffixes are rejected; explicit caller_condition works without suffix parsing
+cls_trap = pd.DataFrame([
+    dict(loop_set='all', set_kind='all', caller_condition='', sample='A', condition='a', center_oe=2.0, own_calls=0),
+    dict(loop_set='a', set_kind='class', caller_condition='', sample='A', condition='a', center_oe=2.0, own_calls=0),
+    dict(loop_set='b (pooled)', set_kind='class', caller_condition='', sample='B', condition='b', center_oe=2.0, own_calls=0),
+])
+assert caller_condition_map(cls_trap, {'A': 'a', 'B': 'b'}) == {}, caller_condition_map(cls_trap, {'A': 'a', 'B': 'b'})
+assert caller_condition_map(cls_trap.drop(columns=['set_kind', 'caller_condition']), {'A': 'a', 'B': 'b'}) == {}
+custom_pool = pd.DataFrame([
+    dict(loop_set='all', set_kind='all', caller_condition='', sample='A', condition='a', center_oe=2.0, own_calls=1),
+    dict(loop_set='pool_alpha', set_kind='caller', caller_condition='a', sample='A', condition='a', center_oe=2.0, own_calls=1),
+])
+assert caller_condition_map(custom_pool, {'A': 'a'}) == {'pool_alpha': 'a'}
+# C1 item 3: condition with values but no mapped caller stays in the contrast list as 'not available (no caller set of <c>)'
+bs_three = pd.concat([
+    bs_agree,
+    pd.DataFrame([
+        dict(loop_set='all', set_kind='all', caller_condition='', sample='C', condition='c', n_loops=10, center_oe=1.0, own_calls=0),
+        dict(loop_set='A', set_kind='caller', caller_condition='a', sample='C', condition='c', n_loops=6, center_oe=1.1, own_calls=0),
+        dict(loop_set='B', set_kind='caller', caller_condition='b', sample='C', condition='c', n_loops=4, center_oe=1.2, own_calls=0),
+    ]),
+], ignore_index=True)
+d_three, line_three = by_set_strength_directions(bs_three, {'A': 'a', 'B': 'b', 'C': 'c'})
+assert len(d_three) == 3, d_three
+d_three_idx = d_three.set_index(['condition_a', 'condition_b'])
+assert d_three_idx.loc[('a', 'b'), 'state'] == 'agree', d_three
+assert d_three_idx.loc[('a', 'c'), 'state'] == 'not available' and 'no caller set of c' in d_three_idx.loc[('a', 'c'), 'sets_unavailable'], d_three
+assert d_three_idx.loc[('b', 'c'), 'state'] == 'not available' and 'no caller set of c' in d_three_idx.loc[('b', 'c'), 'sets_unavailable'], d_three
+assert '2 of 3 not available' in line_three and 'no caller set of c' in line_three, line_three
+# C1 item 3: pooled caller with no unique loops gets a named unresolved state instead of an empty condition
+pool_loops = loops.head(6).copy()
+pool_loops['samples'] = ['A;P', 'A;P', 'A;P', 'B;P', 'B;P', 'B;P']
+pool_loops['selected_on'] = ['A;B'] * 6
+pool_loops.to_csv(root / 'pooled_shared.tsv', sep='\t', index=False)
+res_pool = job(root / 'pooled_shared', 'loop_strength.py', {'maps': maps, 'loops': str(root / 'pooled_shared.tsv')}, p, nproc=1)
+pool_bs = pd.read_csv(res_pool['tables']['by_set'], sep='\t')
+p_conds = set(pool_bs.loc[pool_bs['loop_set'] == 'P', 'caller_condition'])
+assert len(p_conds) == 1 and next(iter(p_conds)).startswith('unresolved: pooled caller has no unique loops'), p_conds
+assert 'P' not in caller_condition_map(pool_bs, {'A': 'a', 'B': 'b'}), pool_bs
+assert any('unmapped caller set' in x and 'P' in x for x in res_pool['facts'].get('on_these_data', [])), res_pool['facts']
 print('loop_strength against coolpup.py 1.1.0 and Juicer APA, center_oe_ge30bins and the selected_on gate pass')

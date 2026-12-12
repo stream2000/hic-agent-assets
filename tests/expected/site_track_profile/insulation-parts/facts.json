@@ -6,7 +6,10 @@
  "grid": "the track bin holding the reference point and whole bins beside it",
  "missing": "skip",
  "mode": "reference_point",
- "seconds": 0.16,
+ "on_these_data": [
+  "center (offset 0) is relative to the chromosome baseline. Higher scores mean more contacts across the locus. A score alone does not establish a domain. center_minus_flank subtracts the mean at +/-5 kb from center. These are point estimates without intervals."
+ ],
+ "seconds": 0.13,
  "sets": [
   "A"
  ],

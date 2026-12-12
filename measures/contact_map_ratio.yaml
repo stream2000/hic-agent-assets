@@ -11,6 +11,7 @@ says: >-
 read_first:
   - 'A ratio of two merged maps has no replicate spread; read it beside each replicate''s own ratio map before naming a change.'
   - 'Both value scales come from one job: ratios.tsv holds the chosen values (and the figure), ratios_other.tsv the other. Observed ratios follow a change of the distance decay everywhere in the region; the O/E ratio removes it and shows changes of structure (domains, loops, compartments). Read the two together before naming a local change.'
+primary_depth: equal_depth
 methods: [depth_dependent_readings]
 per: group
 recipe: region_ratio.py
@@ -20,6 +21,7 @@ outputs:
   ratios: {file: ratios.tsv, columns: {condition: the condition divided, reference_condition: the divisor, map: 'the map divided (the sample, or merged_<condition>)', reference_map: the divisor map, values: 'observed or oe (the values parameter)', chrom1/start1/end1/chrom2/start2/end2: the pixel, value: log2((a + p) / (b + p)), value_a/value_b: the two maps in RPM (or O/E)}}
   ratios_other: {file: ratios_other.tsv, columns: {values: 'the other scale (oe when values is observed, observed when oe)', value: 'log2 ratio on that scale, same pixels and pseudocount', value_a/value_b: the two maps on that scale}}
   maps: {file: maps.tsv, columns: {map: 'map label (the sample, or merged_<condition>)', members: replicates in the map, n_replicates: replicate maps summed into the map, how: 'merged or the sample itself, and drawn to equal depth where it was', weight: 'the weight column the values are read with (NONE: raw counts)', balance: 'how a merged or drawn map was balanced: the cooler balance settings and whether it converged', cis_contacts_region_chroms: raw cis contacts on the region's chromosomes}}
+  axes: {file: axes.tsv, columns: {map: map label, chrom/start/end: 'ordered spans of the matrix axes, including bins with no pixels (one row per chromosome for genome)', bin_size: bin width in bp}}
   draws: {file: draws.tsv, columns: {map: the map drawn, source/target/realized: 'cis contacts per chromosome before, asked and after the equal-depth draw', depth_seed: the seed of the draw}}
 summary: null
 cost: {cores: 2, minutes_per_sample_100kb: 2.5}
@@ -32,12 +34,12 @@ parameters:
   reference_condition: {default: null, type: str, level: question, source: 'the condition every other map is divided by (the control); required'}
   pseudocount: {default: 1.0, type: float, level: convention, source: 'CustardPy drawSquareRatioPair (log1p of each RPM map, p = 1); in O/E units with values oe'}
   median_filter: {default: 1, type: int, level: convention, source: '1 = none', alternatives: {3: 'when the ratio is speckled at a fine layer (CustardPy ratio maps smooth with 3)'}}
-  ratio_limit: {default: 1.0, type: float, level: convention, source: 'figure only: the fixed symmetric colour scale -1..1 log2'}
+  ratio_limit: {render_only: true, default: 1.0, type: float, level: convention, source: 'figure only: the fixed symmetric colour scale -1..1 log2'}
   equal_depth: {default: false, type: bool, level: convention, source: 'off, as contact_map; the scaling corrects the total but not the sparsity of the shallower map', alternatives: {true: 'when the maps'' cis contacts differ: maps drawn to the lowest cis contacts before the ratio (depth matching before a ratio map is common practice)'},
     says: 'The run log entry gives the depth ratio of the maps and a note gives how far their cis contacts differ: when they differ, the shallower map''s sparse pixels give large ratios, so call again with equal_depth true before reading a pattern.'}
   depth_seed: {default: 0, type: int, level: convention, source: library seed of the equal-depth draw}
-  figure: {default: true, type: bool, level: convention, source: ratio maps on a fixed symmetric scale}
-  shape: {default: square, choices: [square, triangle], type: str, level: convention, source: 'square: the region x region matrix, each map beside the other', alternatives: {triangle: 'the upper triangle turned 45 degrees, diagonal at the bottom, position in Mb along x, each map above the other (CustardPy drawTriangleMulti, the lab''s most used map drawing): for one region against itself (no region2, not region genome)'}}
+  figure: {render_only: true, default: true, type: bool, level: convention, source: ratio maps on a fixed symmetric scale}
+  shape: {render_only: true, default: square, choices: [square, triangle], type: str, level: convention, source: 'square: the region x region matrix, each map beside the other', alternatives: {triangle: 'the upper triangle turned 45 degrees, diagonal at the bottom, position in Mb along x, each map above the other (CustardPy drawTriangleMulti, the lab''s most used map drawing): for one region against itself (no region2, not region genome)'}}
 limits:
   - Pixels with few contacts give large ratios; the pseudocount damps them and a median filter smooths them.
 sources:

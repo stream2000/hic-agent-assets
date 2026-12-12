@@ -19,7 +19,12 @@ cost: {cores: 1, minutes_per_sample_100kb: 0.59, minutes_range_100kb: [0.23, 1.2
 depth_line: false
 parameters:
   resolution: {default: 100000, type: int, level: question, source: the reading measure's resolution}
-  targets: {default: null, type: str, level: question, source: 'hicrun: {chrom: the lowest cis contacts of that chromosome among the compared maps}'}
+  targets:
+    default: null
+    type: str
+    level: question
+    source: 'hicrun takes the minimum cis count per common chromosome across the selected maps. Abramo et al. 2019 matched a whole time course (doi:10.1038/s41556-019-0406-2). Yardımcı et al. 2019 matched each pair (doi:10.1186/s13059-019-1658-7), as GenomeDISCO does. HiCExplorer scales all inputs to the smallest. CustardPy processes one map at a time.'
+    decision: 'Use one call for a series so the reference has one depth throughout. For independent comparisons select only the two conditions per call to keep contacts that a shallower third condition would remove. The reference can then change between pairs.'
   seed: {default: 0, type: int, level: convention, source: 'arbitrary, for reproducibility (one draw, seed 0)'}
   weight: {default: weight, type: str, level: convention, source: the weight column whose balancing settings are reused}
 limits:

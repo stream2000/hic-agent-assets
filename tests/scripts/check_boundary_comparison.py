@@ -152,6 +152,36 @@ COUNT_PARTS = {(depth, side): write(root / 'count_parts' / f'{depth}-{side}.tsv'
     {'part': 'chrX', 'chroms': 'chrX', 'n_boundaries_shared_cutoff': x, 'n_minima_evaluable': 40}])
     for (depth, side), (a, x) in {('equal', 'ref'): (90, 10), ('equal', 'cond'): (85, 5),
                                   ('full', 'ref'): (100, 12), ('full', 'cond'): (96, 8)}.items()}
+# domain_strength: fixed reference domains (c1/c2 higher than t1/t2 on inside_over_between and domain_score;
+# per-distance bands all negative by default, optional flip in MODE['band_flip'])
+DS_IO = {'c1': 1.66, 'c2': 1.68, 't1': 1.63, 't2': 1.63}
+DS_SCORE = {'c1': 0.52, 'c2': 0.54, 't1': 0.51, 't2': 0.52}
+DS_PARTS = {'ref': (1.67, 1.55), 'cond': (1.63, 1.45)}
+
+
+def ds_by_distance(sample, cond):
+    flip = MODE.get('band_flip')
+    vals = {REF: (1.50, 1.70, 1.80), COND: (1.46, 1.65, 1.85 if flip else 1.74)}[cond]
+    if MODE.get('missing_band') and sample == 't2':
+        vals = (*vals[:2], '')
+    weights = MODE.get('band_weights', (0.30, 0.50, 0.20))
+    return write(root / 'ds_dist' / f'{"flip-" if flip else ""}{sample}.tsv', [
+        {'band': b, 'inside_over_between': v, 'weight_share': w}
+        for b, v, w in zip(('0-200kb', '200-500kb', '500kb-1Mb'), vals, weights)] + [
+        {'band': 'all', 'inside_over_between': DS_IO[sample], 'weight_share': 1.0}])
+
+
+def ds_parts(side):
+    a, x = DS_PARTS[side]
+    return write(root / 'ds_parts' / f'{side}.tsv', [
+        {'part': 'autosomes', 'chroms': 'chr1, chr2, chr10', 'inside_over_between': a, 'n_domains': 1800},
+        {'part': 'chrX', 'chroms': 'chrX', 'inside_over_between': x, 'n_domains': 200}])
+
+
+def dihmm_domains_table(sample, cond, depth):
+    size = {('full', REF): 800_000, ('full', COND): 820_000, ('equal', REF): 810_000, ('equal', COND): 840_000}[(depth, cond)]
+    return write(root / 'dihmm_dom' / depth / f'{sample}.tsv', [
+        {'chrom': 'chr1', 'start': 0, 'end': size}, {'chrom': 'chr1', 'start': size, 'end': 2 * size}])
 
 
 def tad_parts(depth):
@@ -273,7 +303,12 @@ def measure(name, ds, **kw):
                 for c in ('chr1', 'chr2', 'chr10') + (() if s in NO_X else ('chrX',))])} for s in names}
         return res
     if name == 'dihmm_domains':
-        return Result(name, [{**per[k], 'n_gap_boundaries': 50} for k in per], {k: Job(k, {}) for k in per})
+        c = lambda k: per[k]['condition']
+        nd = {REF: (1960, 1950), COND: (1840, 1830)}
+        rows = [{**per[k], 'n_gap_boundaries': 50, 'n_domains': nd[c(k)][0] + OFF[k],
+                 'n_domains_equal_depth': nd[c(k)][1] + OFF[k]} for k in per]
+        eq = Result(name, [], {k: Job(k, {'domains': dihmm_domains_table(k, c(k), 'equal')}) for k in per})
+        return Result(name, rows, {k: Job(k, {'domains': dihmm_domains_table(k, c(k), 'full')}) for k in per}, equal=eq)
     if name == 'boundary_consensus_retention':
         write(root / 'by_radius.tsv', [{'caller': 'insulation', 'condition_a': REF, 'condition_b': COND,
                                         'tolerance_bins': t, 'only_A_minus_only_B': d} for t, d in ((1, -3), (2, 5))])
@@ -293,6 +328,25 @@ def measure(name, ds, **kw):
                       {'group': Job('group', {'recovery': recovery()})})
     if name == 'boundary_per_boundary_change':
         return Result(name, PB, {'group': Job('group', {'boundaries': root / 'pb.tsv'})})
+    if name == 'domain_strength':
+        c = lambda k: per[k]['condition']
+        empty = MODE.get('ds_empty')
+        rows = [{**per[k],
+                 'inside_over_between': '' if empty else DS_IO[k],
+                 'inside_over_between_why_empty': 'no region holds a domain' if empty else '',
+                 'domain_score': (0.55 if c(k) == COND else 0.50) if MODE.get('ds_score_flip') else DS_SCORE[k],
+                 'n_domains': 2000,
+                 'n_selected_on_read': 2000 if c(k) == REF else 0} for k in per]
+        def ds_tables(k):
+            t = {'by_distance': ds_by_distance(k, c(k))}
+            if MODE.get('parts'):
+                if k in NO_X:
+                    t['by_chrom'] = write(root / 'ds_no_x' / f'{k}-by_chrom.tsv',
+                                          [{'chrom': ch, 'inside_over_between': DS_IO[k]} for ch in ('chr1', 'chr2', 'chr10')])
+                else:
+                    t['parts'] = ds_parts('ref' if c(k) == REF else 'cond')
+            return t
+        return Result(name, rows, {k: Job(k, ds_tables(k)) for k in per})
     if name == 'insulation_variance':
         return Result(name, [{**per[k], 'residual_iqr': 0.2, 'residual_iqr_equal_depth': 0.18, 'iqr': 0.3,
                               'variance': 0.05} for k in per], {})
@@ -300,6 +354,12 @@ def measure(name, ds, **kw):
         c = lambda k: per[k]['condition']
         rows = [{**per[k], 'n_boundaries': 1000, 'n_boundaries_shared_cutoff': BYCUT['full'][c(k)][1] + OFF[k],
                  'n_boundaries_shared_cutoff_equal_depth': BYCUT['equal'][c(k)][1] + OFF[k],
+                 'n_domains': BYCUT['full'][c(k)][1] - 20 + OFF[k],
+                 'n_domains_equal_depth': BYCUT['equal'][c(k)][1] - 20 + OFF[k],
+                 'median_domain_kb': 900 if c(k) == REF else 950,
+                 'median_domain_kb_equal_depth': 920 if c(k) == REF else 980,
+                 'mean_domain_kb': 1050 if c(k) == REF else 1100,
+                 'mean_domain_kb_equal_depth': 1070 if c(k) == REF else 1120,
                  'n_minima_evaluable': MINIMA[c(k)][0], 'n_minima_evaluable_equal_depth': MINIMA[c(k)][1],
                  'evaluable_mb': 2000, 'window_bp': 500000} for k in per]
         # a map with no chrX (NO_X) has one part: no parts.tsv, its whole count (60) in counts.tsv
@@ -326,6 +386,8 @@ class Compared:
         mean = lambda side: sum(v for k, v in values.items() if k[0] == side) / sum(k[0] == side for k in values)
         e = mean('t') - mean('c')                       # (t1 - c1 + t2 - c2) / 2 with both pairs
         # one metric gets the other sign, so the fixed-position warning must fire
+        if metric == 'inside_over_between' and MODE.get('adjusted'):
+            e = 0.02  # a supplied compare effect with a different sign from the unadjusted map difference
         if metric == 'median_depth':
             e = -e
         p = 0.03 if metric.startswith('n_boundaries') else 0.5
@@ -364,13 +426,14 @@ for step, cols in READ.items():
     declared = (catalog.get(step)[1].get('summary') or {}).get('columns') or []
     extra = cols - set(declared) - {c + EQ for c in declared} - REGISTRY
     assert not extra, (step, sorted(extra))
-assert {'boundary_consensus_retention', 'boundary_count_change', 'boundary_insulation_change'} <= set(READ), READ
+assert {'boundary_consensus_retention', 'boundary_count_change', 'boundary_insulation_change',
+        'domain_strength', 'dihmm_domains'} <= set(READ), READ
 
 # the layer: nearest 40 kb among 25/50/100 kb is 50 kb; the window is the tracks' own (window_bp)
 assert '50 kb' in out.declared['subject'] and 'window 500000' in out.declared['subject'], out.declared['subject']
 assert [s.split(' (')[0] for s in dict.fromkeys(r['section'] for r in R)] == [
-    'sharing', 'change_type', 'insulation_strength', 'lost_or_recovered', 'count'], [r['section'] for r in R]
-assert G == [], G
+    'sharing', 'change_type', 'insulation_strength', 'lost_or_recovered', 'count', 'domains'], [r['section'] for r in R]
+assert len(G) == 1 and 'same-condition range' in G[0]['text'] and 'pooled+units' in G[0]['action'], G
 # the per-pair TADCompare steps' 'one unit a condition' is not this query's design where its own tests read two units a
 # side or more (the core leaves it on the steps' pages); with one unit a side it stays
 two = [{'condition': c, 'unit': f'{c}{i}'} for c in ('ctrl', 'trt') for i in (1, 2)]
@@ -385,6 +448,7 @@ sharing = [r['key'] for r in R if r['section'].startswith('sharing')]
 assert sharing[:4] == ['sharing:insulation', 'sharing:insulation lost', 'sharing:insulation full',
                        'largest:insulation'], sharing
 main = by_key['sharing:insulation']
+assert main['value'].startswith('Single-replicate miss') and main['value'].index('8.0%') < main['value'].index('Consensus overlap'), main
 assert nums(main['value'], f'{REF} 85', f'{COND} 80', 'shared 60', '70.6%', '77.5%', f'{REF}-only 20',
             f'{COND}-only 12'), main
 # the counts per replicate across the conditions in the value's own sentence, each against the same where nothing
@@ -395,6 +459,7 @@ assert nums(main['basis'], '62.5%', '55.0%', '70.0%', f'{REF} 5') and 'among the
 # DI-HMM's shared count carries the same reading where nothing changed (by its own calls) in its value, and its counts
 # over the insulation ones (60/85, 55/80) beside it
 dh = by_key['sharing:dihmm_domains']
+assert dh['value'].index('35.0%') < dh['value'].index('no consensus floor'), dh
 assert nums(dh['value'], f'{REF} among themselves 35.0%', f'{COND} among themselves 42.0%'), dh
 assert nums(dh['basis'], f'{REF} 70.6%', f'{COND} 68.8%') and 'over the insulation ones' in dh['basis'], dh
 assert bc._recall_floor({'miss_own_ref': None, 'miss_own_cond': None}, REF, COND) == ''      # one replicate a side
@@ -434,6 +499,9 @@ assert f'matrix 1 = {REF}' in tad_rows[0]['section']
 d = by_key['change:direction']
 assert nums(d['value'], '25.0%', 'of 4 ') and d['conclusion'] == '', d
 assert by_label['non-differential against two maps of one condition']['value'] == 'not run'
+description = by_label['non-differential against two maps of one condition']['basis']
+assert f'Report the class shares as a comparison of the pooled {COND} and {REF} maps' in description, description
+assert 'cannot establish a condition effect' in description
 
 # insulation strength at fixed positions: full depth only (no draws passed); the pooled set says its other sign
 held = by_key['strength:held_out_median_depth']
@@ -477,15 +545,40 @@ assert '.' not in full['basis'].split('mean per map')[1].split(')')[0], full
 assert '12,345,678 cis contacts on 19 chromosomes' in cnt['note'] and 'own Li cutoff' in cnt['note'], cnt
 
 assert set(called) >= {'insulation_track', 'dihmm_domains', 'boundary_consensus_retention', 'reference_boundaries',
-                       'boundary_insulation_change', 'boundary_per_boundary_change', 'insulation_variance',
-                       'boundary_count_change', 'tadcompare_boundary_classes'}, called
+                       'boundary_insulation_change', 'boundary_per_boundary_change', 'domain_strength',
+                       'insulation_variance', 'boundary_count_change', 'tadcompare_boundary_classes'}, called
+assert 'depth_draws' not in kws['domain_strength'] and kws['domain_strength']['resolution'] == 50000
+# domains section: fixed-domain strength (inside_over_between, domain_score) beside re-called domain counts and sizes
+dom_io = by_key['domains:inside_over_between']
+assert 'fixed domains (did contacts within the same domains change)' in dom_io['label'], dom_io
+assert dom_io['value'] == '-0.04' and nums(dom_io['basis'], 'p 0.5',
+                                           f"2,000 fixed domains from {REF}'s pooled map (selected on {REF})"), dom_io
+maps = by_key['domains:per_map']
+assert 'descriptive change in per-map means' in maps['label'] and maps['value'] == '-0.04 (-2.4%)', maps
+assert nums(maps['basis'], f'{REF} 1.67, {COND} 1.63', 'equal weight per map',
+            'same sign in all 3 distance bands (0-200kb to 500kb-1Mb)'), maps
+dom_sc = by_key['domains:domain_score']
+assert 'fixed domains (did contacts within the same domains change): domain score' in dom_sc['label'], dom_sc
+assert dom_sc['value'] == '-0.015' and 'opposite sign' not in dom_sc['basis'], dom_sc
+dom_ins = by_key['domains:recalled insulation']
+assert 're-called domains (did the calls change): insulation' in dom_ins['label'] and 'equal depth' in dom_ins['label'], dom_ins
+assert nums(dom_ins['value'], 'count -50', f'{REF} 470, {COND} 420 per map', 'median size +60 kb',
+            f'{REF} 920 kb, {COND} 980 kb'), dom_ins
+assert nums(dom_ins['basis'], 'mean size:', 'full depth: count -50, median size +50 kb'), dom_ins
+dom_dh = by_key['domains:recalled dihmm']
+assert 're-called domains (did the calls change): DI-HMM' in dom_dh['label'] and 'equal depth' in dom_dh['label'], dom_dh
+assert nums(dom_dh['value'], 'count -120', f'{REF} 1,960, {COND} 1,840 per map', 'median size +30 kb',
+            f'{REF} 810 kb, {COND} 840 kb'), dom_dh
+assert nums(dom_dh['basis'], 'full depth: count -120, median size +20 kb'), dom_dh
 values = list(csv.DictReader(open(folder / 'values.tsv'), delimiter='\t'))
 assert {r['sample']: float(r['held_out_median_depth']) for r in values}['t1'] == 0.9 - 0.1
-assert {'residual_iqr', 'iqr', 'variance'} <= set(values[0]), values[0]
+assert {'residual_iqr', 'iqr', 'variance', 'inside_over_between', 'domain_score', 'fixed_n_domains',
+        'n_domains', 'median_domain_kb', 'dihmm_n_domains', 'dihmm_median_domain_kb'} <= set(values[0]), values[0]
 assert {r['sample']: float(r['n_boundaries_double_cutoff_equal_depth']) for r in values}['t2'] == 290
-# The partial report is available before the consensus, with the strength readings and no sharing yet.
+assert '## Fixed-domain strength by distance band' in out.declared['detail'], out.declared['detail']
+# The partial report is available before the consensus, with the strength and fixed-domain readings and no sharing yet.
 early = partial['report']
-assert '-0.125' in early and 'sharing (' not in early, early
+assert '-0.125' in early and 'sharing (' not in early and 'domains (' in early and 'still to run' in early, early
 
 
 def run_with(**changed):
@@ -496,6 +589,7 @@ def run_with(**changed):
     f.mkdir()
     CUR['folder'] = f
     o = bc.run(hic, Dataset(), {**params, **changed}, f)
+    CUR['detail'] = o.declared['detail']
     return o.declared['readings'], o.declared['forks'], o.declared['gates']
 
 
@@ -514,7 +608,7 @@ MODE['test'] = 'primary'
 # the reference given the other way round: the measure puts it on side A again; a row with the condition on side A
 # is an error
 R2, _, _ = run_with(reference=COND, condition=REF, tadcompare='none')
-assert keyed(R2)['sharing:insulation']['value'].startswith(f'{COND} 85, {REF} 80'), keyed(R2)['sharing:insulation']
+assert f'{COND} 85, {REF} 80' in keyed(R2)['sharing:insulation']['value'], keyed(R2)['sharing:insulation']
 MODE['cons_a'] = COND
 try:
     run_with(tadcompare='none')
@@ -544,7 +638,8 @@ R2, _, _ = run_with(baseline=BASE, tadcompare='none')
 assert kws['boundary_insulation_change']['baseline_condition'] == BASE
 assert 'b1' in [s.name for s in kws['boundary_insulation_change']['samples']]
 assert 'b1' in [s.name for s in kws['insulation_track']['samples']]
-for step in ('boundary_consensus_retention', 'boundary_count_change', 'dihmm_domains', 'boundary_per_boundary_change'):
+for step in ('boundary_consensus_retention', 'boundary_count_change', 'dihmm_domains', 'boundary_per_boundary_change',
+             'domain_strength'):
     assert 'b1' not in [s.name for s in kws[step]['samples']], step
 for bad, why in (({'baseline': REF}, 'is the reference'), ({'baseline': BASE, 'samples': ['c1', 'c2', 't1', 't2']},
                                                             'has no map')):
@@ -561,9 +656,44 @@ assert {s.condition for s in kws['boundary_count_change']['samples']} == {REF, C
 
 # callers=insulation drops DI-HMM only: a row says what was not run; no caller fork
 R2, F2, _ = run_with(callers='insulation')
-assert 'dihmm_domains' not in called and 'tadcompare_boundary_classes' in called, called
-assert any(r['value'] == 'not run' and 'DI-HMM' in r['label'] for r in R2)
+assert 'dihmm_domains' not in called and 'tadcompare_boundary_classes' in called and 'domain_strength' in called, called
+assert any(r['value'] == 'not run' and 'DI-HMM' in r['label'] and r['section'].startswith('sharing') for r in R2)
+assert any(r['value'] == 'not run' and 'DI-HMM' in r['label'] and r['section'].startswith('domains') for r in R2)
 assert not any(f['by'].endswith('by caller') for f in F2)
+# domain_strength edge cases: a distance band flipping sign, domain_score opposite sign, and empty inside_over_between
+MODE['band_flip'] = True
+MODE['ds_score_flip'] = True
+R2, _, _ = run_with(callers='insulation', tadcompare='none')
+k2 = keyed(R2)
+assert 'same sign in 2 of 3 distance bands (80.0% of weight); opposite in 500kb-1Mb (+0.05, weight 20.0%)' in k2['domains:per_map']['basis'], k2['domains:per_map']
+assert 'opposite sign to inside over between' in k2['domains:domain_score']['basis'], k2['domains:domain_score']
+MODE['band_weights'] = (0.30, 0.69979114, 0.00020886)
+tiny = keyed(run_with(callers='insulation', tadcompare='none')[0])['domains:per_map']
+assert '99.979% of weight' in tiny['basis'] and 'weight 0.021%' in tiny['basis'], tiny
+assert '500kb-1Mb | 4/4 | 0.021%' in CUR['detail'], CUR['detail']
+assert [bc._band_weight(w) for w in (0, 1e-9, 1 - 1e-9, 1)] == ['0.0%', '<0.001%', '>99.999%', '100.0%']
+del MODE['band_weights']
+MODE['band_flip'] = False
+MODE['ds_score_flip'] = False
+# A unit- or stratum-adjusted comparison can reverse the sign of the difference in map means.
+MODE['adjusted'] = True
+adjusted = keyed(run_with(callers='insulation', tadcompare='none')[0])
+primary = adjusted['domains:inside_over_between']
+assert primary['value'] == '+0.02' and 'p 0.5' in primary['basis'] and '%' not in primary['basis'], primary
+descriptive = adjusted['domains:per_map']
+assert descriptive['value'] == maps['value'] and 'opposite sign to the design effect' in descriptive['basis'], descriptive
+assert 'opposite sign' not in maps['basis'] and 'same sign in all 3 distance bands' in descriptive['basis']
+assert 'opposite sign' in adjusted['domains:domain_score']['basis']
+MODE['adjusted'] = False
+MODE['missing_band'] = True
+incomplete = keyed(run_with(callers='insulation', tadcompare='none')[0])['domains:per_map']
+assert 'same sign in 2 of 2 distance bands' in incomplete['basis'] and 'fewer maps' in incomplete['basis'], incomplete
+MODE['missing_band'] = False
+MODE['ds_empty'] = True
+R2, _, _ = run_with(callers='insulation', tadcompare='none')
+assert keyed(R2)['domains:inside_over_between']['value'] == 'not read' and 'no region holds a domain' in keyed(R2)['domains:inside_over_between']['basis']
+assert 'domains:per_map' not in keyed(R2)
+MODE['ds_empty'] = False
 # tadcompare=none: no change classes are computed, a row says what they would answer
 R2, F2, _ = run_with(callers='insulation', tadcompare='none')
 assert 'tadcompare_boundary_classes' not in called
@@ -585,6 +715,7 @@ pairs = bc._unit_pairs([Sample(*s) for s in SAMPLES if s[1] != BASE], REF, COND)
 assert [(k, a.name, b.name) for k, a, b in pairs] == [('pair', 'c1', 't1'), ('pair', 'c2', 't2'), ('within', 'c1', 'c2'),
                                                        ('within', 't1', 't2')], pairs
 assert called.count('tadcompare_boundary_classes') == 5, called
+assert '## Problems' in partial['report'] and 'No same-condition range yet' in partial['report']
 assert 'non-differential against two maps of one condition: still to run' in partial['report'], partial['report']
 assert len(G2) == 1 and G2[0]['measure'] == 'tadcompare_boundary_classes', G2
 assert d['conclusion'] == f'stronger in {REF}' and nums(d['value'], '25.0%') and nums(d['basis'], '75.0%', '70.0%',
@@ -608,7 +739,9 @@ SC.update(SC0)
 # two registered pairs of one donor: one donor; no pair within (one unit): no side, and the classes uncalibrated
 same = [('c1', REF, 'u1', ''), ('c2', REF, 'u1', ''), ('t1', COND, 'u1', 'c1'), ('t2', COND, 'u1', 'c2')]
 d, nd, G2 = units(same)
-assert d['conclusion'] == '' and '0.5^0' in d['basis'] and nd['value'] == 'uncalibrated' and G2 == [], (d, nd, G2)
+assert d['conclusion'] == '' and '0.5^0' in d['basis'] and nd['value'] == 'uncalibrated' and len(G2) == 1, (d, nd, G2)
+assert 'Incomplete same-condition range' in G2[0]['text'], G2
+assert 'Report the class shares' in nd['basis'] and 'cannot establish a condition effect' in nd['basis'], nd
 # no registered pair: up to three unregistered pairs across, one per donor; they calibrate, and set a side only beyond
 # every pair within
 free = [('c1', REF, 'u1', ''), ('c2', REF, 'u2', ''), ('t1', COND, 'u1', ''), ('t2', COND, 'u2', '')]
@@ -677,6 +810,9 @@ count = k['count:parts']
 assert nums(count['value'], f'autosomes: {REF} 90, {COND} 85 per map (-5, 50.0% of the difference)',
             f'chrX: {REF} 10, {COND} 5 per map (-5, 50.0% of the difference)') and 'equal depth' in count['label'] \
     and 'first equal-depth draw' in count['basis'], count
+ds_p = k['domains:strength parts']
+assert nums(ds_p['value'], f'autosomes: {REF} 1.67, {COND} 1.63 per map (-0.04)',
+            f'chrX: {REF} 1.55, {COND} 1.45 per map (-0.1)') and 'chrX dosage' in ds_p['basis'], ds_p
 # a map with no chrX: its dosage is empty with the reason, not 0
 NO_X.add('t2')
 R2, F2, _ = run_with()
@@ -693,6 +829,9 @@ assert nums(count['value'], f'autosomes: {REF} 90, {COND} 72 per map (-18, 70.0%
             f'chrX: {REF} 10, {COND} 5 per map (-5, 20.0% of the difference)'), count['value']
 assert nums(count['basis'], 'maps per condition by part: autosomes 2 and 2, chrX 2 and 1',
             f'whole difference -25 ({REF} 100, {COND} 75 per map, every map)'), count['basis']
+ds_p = keyed(R2)['domains:strength parts']
+assert nums(ds_p['basis'], 'maps per condition by part: autosomes 2 and 2, chrX 2 and 1',
+            'treat not given for 1 map: the map has no chrX'), ds_p
 NO_X.clear()
 # without parts (one part read, or no depth line): no row per part
 MODE['parts'] = False

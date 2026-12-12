@@ -41,6 +41,7 @@ readings:
     - {table: by_radius, column: only_A_minus_only_B, where: {caller: insulation}, by: tolerance_bins, param: tolerance_bins, answers: 'the same difference at half and twice the matching radius (also the cluster span): specific counts shrink as it grows'}
     - {table: by_radius, column: share_A_lacking_consensus_in_B, where: {caller: insulation}, by: tolerance_bins, param: tolerance_bins, of: {column: share_A_lacking_consensus_in_B, where: {caller: insulation}}, answers: 'the share of A''s boundaries B lacks at half and twice the matching radius: it shrinks as the radius grows'}
   change: true                    # the readings set against each other are A-minus-B differences of counts
+primary_depth: equal_depth
 methods: [selected_on_the_same_data, depth_dependent_readings]
 per: group
 recipe: boundary_consensus.py

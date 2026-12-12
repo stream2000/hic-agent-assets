@@ -83,4 +83,5 @@ reference: compared with a direct run of juicer_tools 1.22.01 (image custardpy-3
 depth_sensitive:
   draws: 1
   source: 'library convention for counts of called features (one draw, seed 0); domain calls grow with depth for every caller (Forcato et al. 2017 Nat Methods 14:679)'
+primary_depth: equal_depth
 methods: [depth_dependent_readings]

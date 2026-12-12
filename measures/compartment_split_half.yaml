@@ -37,6 +37,7 @@ outputs:
   parts: {file: parts.tsv, columns: {part: 'selected autosomes or one sex chromosome (phased copies separate)', heldout_strength: held-out product strength, bins_compared: bins valid on both halves}}
 summary: {table: split, columns: [sign_agreement, bins_compared, heldout_strength, insample_strength, chance_agreement, sign_kappa]}
 cost: {cores: 4, minutes_per_sample_100kb: 1.9, minutes_range_100kb: [1.3, 4.8]}
+resolution_scope: aggregate
 parameters:
   resolution: {default: 100000, type: int, level: question, source: as compartment_eigenvector}
   chroms: {default: autosomes, choices: [autosomes, autosomes+X, all_nuclear, all], level: question, source: as compartment_eigenvector}

@@ -46,7 +46,7 @@ import cooltools
 import numpy as np
 import pandas as pd
 
-from _hic import Timer, read_job, select_chroms, write_result
+from _hic import Timer, align_chroms, read_job, select_chroms, write_result
 from _stats import block_shuffle_max_run, best_run, integrated_correlation_length
 from region_pairs import read_bed
 
@@ -447,7 +447,7 @@ def main():
     if p['mask'] not in MASKS:
         raise ValueError(f'mask {p["mask"]!r}: each or common')
     notes = []
-    anchors = read_bed(job['inputs']['anchors'])
+    anchors = align_chroms(read_bed(job['inputs']['anchors']), first.chromnames, ('anchors', 'map'))
     anchors = anchors[anchors.chrom.isin(chroms)].reset_index(drop=True)
     if not len(anchors):
         raise ValueError('no anchor lies on the chosen chromosomes')

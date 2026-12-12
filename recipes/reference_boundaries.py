@@ -1,9 +1,10 @@
 """reference_boundaries: the boundaries of one condition's pooled map, the fixed set the other boundary measures read
 every sample at, and the domains between them.
 
-Inputs: maps ([{label, path, group}] the members' cooler URIs at one resolution).
+Inputs: maps ([{label, path, group}] the members' cooler URIs at one resolution), or in lookup mode a finished
+reference_boundaries result (domains and its companion tables).
 Params: resolution, window, chroms, weight, ignore_diags, threshold, support_fraction, crane_flank_bp,
-crane_min_strength, max_iters.
+crane_min_strength, max_iters, locus (optional position or interval).
 
 Pooling (as compartment_baseline): raw counts summed (cooler.merge_coolers), balanced again with the first member's
 stored balancing parameters; one member: its own map. Then insulation_track's recipe on the pooled map.
@@ -19,10 +20,67 @@ import cooler
 import cooltools
 import pandas as pd
 
-from _boundary import domains_between, insulation_frame
+from _boundary import chrom_sizes, domains_between, insulation_frame
 from _boundary_calls import window_on_grid
 from _hic import Timer, name_map, part_counts, pool_maps, read_job, select_chroms, split_parts, write_result
+from _maps import region, sizes_of
 from _selection import join
+
+
+def locus_interval(text, sizes, chroms):
+    """A position is a one-base interval. A chromosome outside the call was never searched."""
+    name, _, span = str(text).partition(':')
+    if not span:
+        raise ValueError('locus needs chrom:position or chrom:start-end in 0-based bp')
+    if '-' not in span:
+        text = f"{name}:{span}-{int(span.replace(',', '')) + 1}"
+    chrom, start, end = region(text, sizes)
+    if chrom not in chroms:
+        raise ValueError(f'locus {text} is outside chroms, include {chrom} in chroms')
+    return chrom, start, end
+
+
+def containing_domains(domains, locus):
+    chrom, start, end = locus
+    return domains.loc[(domains.chrom == chrom) & (domains.start <= start) & (domains.end >= end)]
+
+
+def write_lookup(text, locus, domains, out, tables, facts):
+    hits = containing_domains(domains, locus)
+    tables['containing'] = out / 'containing.tsv'
+    hits.to_csv(tables['containing'], sep='\t', index=False)
+    facts['n_containing'] = len(hits)
+    found = ', '.join(f'{r.chrom}:{r.start}-{r.end}' for r in hits.itertuples())
+    message = (f'{text} lies entirely within {found}.' if found else
+               f'No reference domain contains {text} in full (0 matches).')
+    previous = facts.get('on_these_data')
+    facts['on_these_data'] = [previous, message] if previous else message
+
+
+def lookup_reference(job, out):
+    """Use the original track's scope, including searched chromosomes on which no domain was called."""
+    inputs = job['inputs']
+    if not all(k in inputs for k in ('reference', 'ref_track', 'ref_boundaries', 'ref_summary')):
+        raise ValueError('give reference= the completed reference_boundaries result with its track and summary')
+    shared = {name: inputs['ref_' + name] for name in ('track', 'boundaries', 'summary', 'parts')
+              if 'ref_' + name in inputs}
+    shared['domains'] = inputs['reference']
+    track = pd.read_csv(shared['track'], sep='\t', dtype={'chrom': str}, usecols=['chrom', 'end'], keep_default_na=False)
+    sizes = chrom_sizes({'reference': track})
+    text = job['params']['locus']
+    if not name_map([str(text).partition(':')[0]], sizes):
+        raise ValueError(f'locus {text} is outside the chromosomes searched in the reference')
+    locus = locus_interval(text, sizes, sizes)
+    domains = pd.read_csv(shared['domains'], sep='\t', dtype={'chrom': str}, keep_default_na=False)
+    summary = pd.read_csv(shared['summary'], sep='\t').iloc[0]
+    facts = {k: int(summary[k]) for k in ('n_called', 'n_evaluable', 'n_domains')}
+    facts['chroms'] = list(track.chrom.unique())
+    if 'contact_shares' in summary:
+        facts['on_these_data'] = 'The pooled cis contact shares were ' + summary.contact_shares
+    # Figures use the first table's folder. Only the original call owns the boundary profile.
+    tables = {}
+    write_lookup(text, locus, domains, out, tables, facts)
+    write_result(job, tables={**tables, **shared}, facts=facts)
 
 
 def condition_shares(members, chroms):
@@ -45,6 +103,8 @@ def condition_shares(members, chroms):
 def main():
     job, out = read_job()
     p = job['params']
+    if p.get('mode') == 'lookup':
+        return lookup_reference(job, out)
     timer = Timer()
     members = job['inputs']['maps']
     if not members:
@@ -58,6 +118,7 @@ def main():
     if int(clr.binsize) != int(p['resolution']):
         raise ValueError(f'the maps have {clr.binsize} bp bins, not resolution={p["resolution"]}')
     chroms = select_chroms(clr, p['chroms'])
+    locus = locus_interval(p['locus'], sizes_of(clr), chroms) if p.get('locus') is not None else None
     window = window_on_grid(p['window'], clr.binsize)
     if window != int(p['window']):
         notes.append(f'window {int(p["window"])} bp read as {window} bp, the nearest whole multiple of the {clr.binsize} bp bins '
@@ -104,6 +165,8 @@ def main():
     files = {'pooled_map': out / 'pooled.cool'} if pooling['pooled'] else {}
     tables = {'summary': out / 'summary.tsv', 'boundaries': out / 'boundaries.tsv', 'domains': out / 'domains.tsv',
               'track': out / 'track.tsv'}
+    if locus:
+        write_lookup(p['locus'], locus, domains, out, tables, facts)
     parts = part_counts(split_parts(chroms, map_names=clr.chromnames), n_called=called.chrom,
                         n_evaluable=called.chrom[called.evaluable.astype(bool)], n_domains=domains.chrom)
     if parts is not None:       # the counts per chromosome part (the autosomes and X apart)
