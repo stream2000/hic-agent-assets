@@ -545,10 +545,18 @@ requires equality for each setting present on both jobs (boundary profiles). Reg
 E1 grid. Explicit track calls take precedence for their measures. Numbered captions name the sources and
 identify samples when lines come from different calls. Standalone folders have only job metadata and paths.
 Colour by the registry's conditions
-(`job.conditions`). While a figure loads, its folder and `recipes/` are on the path: `figures/_figure.py` gives what
-figures share (`number`, `condition_colours`, `DASHES`), and a figure may import a recipe helper (`_mapplot`). `reports/default.yaml` orders the figures a session report draws; the report takes one of each
+(`job.conditions`). While a figure loads, its folder, `recipes/` and `rules/` are on the path. `figures/_figure.py` gives what
+figures share (`number`, `condition_colours`, `DASHES`), and `figures/_mapplot.py` draws shared map panels. `reports/default.yaml` orders the figures a session report draws; the report takes one of each
 before a second of any. `tests/definitions/check_figures.py` checks each definition against its measures' outputs and
 draws it from a synthetic table set: a new figure needs a fixture there.
+
+Keep plot settings out of recipe inputs. Mark a measure parameter `render_only: true` only if changing it
+cannot change a computed value. Use `from_job: shape` on the figure parameter to inherit that setting.
+`when` and `unless` select automatic drawings. Set `per_job: true` to draw each job separately and
+`job_file: figure` to expose that image through the returned job's `files` mapping.
+Save the coordinates and labels needed for a redraw alongside the table. For measures with both depths,
+`primary_depth: equal_depth` selects the drawn tables for the main reading and figures. The default is
+`full_depth`. Keep each draw separate and use the same rules for the page and its figures.
 
 ## Method notes
 
